@@ -24,7 +24,9 @@ dist-ssr
 *.sw?
 .vercel
 
-# local env pulled from Vercel
+# local env pulled from Vercel — never commit real values
 .env*.local
 .env
 .env*
+# ...but the template with blank values is meant to be shared
+!.env.example
