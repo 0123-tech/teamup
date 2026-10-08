@@ -1,0 +1,434 @@
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Avatar } from '../components/Avatar'
+import { EventDetail } from '../components/EventDetail'
+import {
+  BookIcon,
+  BriefcaseIcon,
+  ChevronIcon,
+  FlaskIcon,
+  HeartIcon,
+  MicIcon,
+  PenIcon,
+  UsersIcon,
+  ZapIcon,
+} from '../components/Icons'
+import { NewsBlock } from '../components/NewsBlock'
+import { Opportunities } from '../components/Opportunities'
+import { ProfileSetup } from '../components/ProfileSetup'
+import { SecuritySheet } from '../components/SecuritySheet'
+import { SettingsSheet } from '../components/SettingsSheet'
+import { clusterOf, POPULAR_SKILLS } from '../data/domains'
+import { CLASS_CHIPS, SCOUT_PROJECT } from '../data/seed'
+import { rankCandidates } from '../logic/matching'
+import { profileStatus } from '../logic/profile'
+import { useStore } from '../state/store'
+import type { CampusEvent } from '../types'
+
+const TYPE_ICONS: Record<string, ComponentType<{ size?: number }>> = {
+  Hackathon: ZapIcon,
+  'Case competition': BriefcaseIcon,
+  'Art & design show': PenIcon,
+  'Research symposium': FlaskIcon,
+  'Pitch night': MicIcon,
+  'Club fair': UsersIcon,
+  'Service project': HeartIcon,
+  'Engineering expo': BookIcon,
+  'Health & nursing': HeartIcon,
+}
+
+/** category color per event type — from the system palette, no rainbow */
+const TYPE_ACCENTS: Record<string, string> = {
+  Hackathon: 'cobalt',
+  'Pitch night': 'cobalt',
+  'Case competition': 'brass',
+  'Club fair': 'brass',
+  'Engineering expo': 'steel',
+  'Art & design show': 'coral',
+  'Research symposium': 'teal',
+  'Health & nursing': 'teal',
+  'Service project': 'teal',
+}
+const accentOf = (type: string) => TYPE_ACCENTS[type] ?? 'cobalt' // Find/discovery only; Home is achromatic
+
+/** reveal-on-scroll wrapper; instant under reduced motion */
+function Reveal({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.classList.add('revealed')
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            e.target.classList.add('revealed')
+            io.unobserve(e.target)
+          }
+        }
+      },
+      { rootMargin: '0px 0px -60px 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <div ref={ref} className="reveal">
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Home is a three-zone feed: events for your major and classes on top,
+ * a visually distinct UCI news block, then campus-wide discovery so the
+ * app never feels narrow. Everything keys off the user's stable majorId.
+ */
+export function Home({ goFind }: { goFind: () => void }) {
+  const {
+    state,
+    setScope,
+    toggleOpenToJoin,
+    activeProject,
+    activeCourt,
+    userById,
+    openCourtFlow,
+    requestDrafts,
+    dismissProfilePrompt,
+  } = useStore()
+  /** the step ProfileSetup should open on, or null when it's closed */
+  const [editingProfile, setEditingProfile] = useState<number | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [securityOpen, setSecurityOpen] = useState(false)
+  const [openEventId, setOpenEventId] = useState<string | null>(null)
+
+  const homeCluster = clusterOf(state.me)
+  const profile = profileStatus(state.me)
+  const myClassCodes = state.me.classes.filter((c) => c.visible).map((c) => c.code)
+
+  // Zone 1: events in the user's field; general all-campus events when the
+  // field has nothing in seed (never a CS default)
+  const { forYou, elsewhere } = useMemo(() => {
+    if (!homeCluster) return { forYou: state.events.slice(0, 3), elsewhere: state.events.slice(3) }
+    const mine = state.events.filter((e) => e.domains?.includes(homeCluster.id))
+    const rest = state.events.filter((e) => !e.domains?.includes(homeCluster.id))
+    if (mine.length === 0) {
+      const general = state.events.filter((e) => (e.domains ?? []).length === 0)
+      return {
+        forYou: general.length > 0 ? general : state.events.slice(0, 2),
+        elsewhere: state.events.filter((e) => !general.includes(e)),
+      }
+    }
+    return { forYou: mine, elsewhere: rest }
+  }, [state.events, homeCluster])
+
+  // Zone 3: people worth a look, ranked by the real algorithm
+  const discover = useMemo(() => {
+    const placed = [
+      ...(activeCourt?.spots ?? []).map((s) => s.occupantId),
+      ...(activeCourt?.bench ?? []),
+    ].filter((id): id is string => !!id)
+    return rankCandidates(
+      state.users.filter((u) => !placed.includes(u.id)),
+      {
+        viewer: state.me,
+        project: activeProject ?? SCOUT_PROJECT,
+        teammates: placed.map((id) => userById(id)!).filter(Boolean),
+        incomingDrafts: requestDrafts,
+        events: state.events,
+      },
+    ).slice(0, 5)
+  }, [state, activeProject, activeCourt, userById, requestDrafts])
+
+  const suggestedSkills = POPULAR_SKILLS.filter(
+    (s) => !state.me.skills.some((k) => k.name === s),
+  ).slice(0, 3)
+
+  const openClass = (code: string) => {
+    setScope({ kind: 'class', id: code })
+    goFind()
+  }
+  const findTeamFor = (id: string) => {
+    // no court yet: build one for this event first (creation flow prefills it)
+    if (!activeCourt) {
+      openCourtFlow(id)
+      return
+    }
+    setScope({ kind: 'event', id })
+    goFind()
+  }
+
+  const heroCard = (e: CampusEvent, tagged: boolean) => {
+    const Icon = TYPE_ICONS[e.type] ?? ZapIcon
+    return (
+      <button
+        className={`hero-event enter ${e.imageUrl ? 'photo' : ''}`}
+        style={e.imageUrl ? { backgroundImage: `url(${e.imageUrl})` } : undefined}
+        onClick={() => setOpenEventId(e.id)}
+      >
+        <span className="hero-event-scrim" aria-hidden="true" />
+        <span className="hero-event-top">
+          <span className="cat-pill">
+            <Icon size={13} /> {e.type}
+          </span>
+          {e.hot ? (
+            <span className="bento-hot">Filling up</span>
+          ) : tagged && homeCluster ? (
+            <span className="bento-hot major">For your major</span>
+          ) : null}
+        </span>
+        <span className="hero-event-body">
+          <h3>{e.name}</h3>
+          <span className="hero-event-meta">
+            {e.date}
+            {e.time ? ` · ${e.time}` : ''} · {e.location}
+          </span>
+          <span className="hero-event-foot">
+            <span className="hero-forming">{e.teamsForming} teams forming</span>
+            <span className="hero-cta">See details</span>
+          </span>
+        </span>
+      </button>
+    )
+  }
+
+  const railCard = (e: CampusEvent, i: number) => {
+    return (
+      <button
+        key={e.id}
+        className="rail-card enter"
+        style={{ ['--i' as string]: i + 1 }}
+        onClick={() => setOpenEventId(e.id)}
+      >
+        <span
+          className="rail-img"
+          style={e.imageUrl ? { backgroundImage: `url(${e.imageUrl})` } : undefined}
+          aria-hidden="true"
+        />
+        <span className="rail-body">
+          <h3>{e.name}</h3>
+          <span className="rail-meta">
+            {e.date} · {e.teamsForming} teams
+          </span>
+          <span className="tag-pill">{e.type}</span>
+        </span>
+      </button>
+    )
+  }
+
+  return (
+    <div className="screen home">
+      <header className="screen-head row hero">
+        <div>
+          <h1>
+            Find your
+            <br />
+            next team.
+          </h1>
+          <p className="subtitle">
+            {homeCluster
+              ? `Events, people, and perks picked for ${state.me.major}.`
+              : 'Events, people, and perks across UC Irvine.'}
+          </p>
+        </div>
+        <button
+          className="me-button"
+          onClick={() => setSettingsOpen(true)}
+          aria-label="Open settings"
+        >
+          <Avatar name={state.me.name} photoUrl={state.me.photoUrl} size={40} />
+        </button>
+      </header>
+
+      {/* Setup is skippable, so an unfinished profile gets an honest nudge
+          instead of the app quietly inventing a major for you. */}
+      {!profile.complete && !state.profilePromptDismissed && (
+        <section className="profile-resume" aria-labelledby="resume-h">
+          <div className="profile-resume-text">
+            <h2 id="resume-h">Finish setting up your profile</h2>
+            <p>
+              You're {profile.percent}% done. Up next: <strong>{profile.nextLabel}</strong>. Until
+              you fill this in we show you everything on campus rather than guessing what you're
+              into.
+            </p>
+            <ul className="profile-resume-checks">
+              {profile.checks.map((c) => (
+                <li key={c.step} className={c.done ? 'done' : ''}>
+                  {c.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="profile-resume-actions">
+            <button className="btn primary" onClick={() => setEditingProfile(profile.nextStep)}>
+              Continue setup
+            </button>
+            <button className="btn ghost" onClick={dismissProfilePrompt}>
+              Come back later
+            </button>
+          </div>
+        </section>
+      )}
+
+      <div className="stat-row" aria-label="This week at a glance">
+        <span className="stat-block">
+          <strong>{state.events.length}</strong> events
+        </span>
+        <span className="stat-block">
+          <strong>{state.events.reduce((s, e) => s + e.teamsForming, 0)}</strong> teams forming
+        </span>
+        <span className="stat-block">
+          <strong>{state.users.length}</strong> people scouting
+        </span>
+      </div>
+
+      {/* ZONE 1 — events for your major & classes: hero + rail, sky-paper band */}
+      <section aria-labelledby="zone1-h" className="events-zone">
+        <h2 id="zone1-h" className="section-h">
+          {homeCluster ? 'Events for you' : 'Events on campus'}
+        </h2>
+        {forYou.length > 0 && heroCard(forYou[0], true)}
+        {forYou.length > 1 && (
+          <div className="event-rail">{forYou.slice(1).map((e, i) => railCard(e, i))}</div>
+        )}
+
+        <div className="class-strip">
+          <span className="class-strip-label">Team up in your classes</span>
+          <span className="chip-row tight">
+            {[...myClassCodes, ...CLASS_CHIPS]
+              .filter((code, i, arr) => arr.indexOf(code) === i)
+              .slice(0, 6)
+              .map((code) => (
+                <button key={code} className="class-chip clickable" onClick={() => openClass(code)}>
+                  {code}
+                </button>
+              ))}
+          </span>
+        </div>
+      </section>
+
+      {/* OPPORTUNITIES — tailored perks, clubs, workshops */}
+      <Reveal>
+        <Opportunities />
+      </Reveal>
+
+      {/* ZONE 2 — campus bulletin, visually its own block */}
+      <Reveal>
+        <NewsBlock />
+      </Reveal>
+
+      {/* ZONE 3 — discovery beyond your major */}
+      <section aria-labelledby="zone3-h" className="discover-zone">
+        <h2 id="zone3-h" className="section-h">
+          Around campus
+        </h2>
+
+        {discover.length > 0 && (
+          <div className="discover-row">
+            {discover.map((r) => (
+              <button
+                key={r.user.id}
+                className="person-mini"
+                onClick={goFind}
+                aria-label={`${r.user.name}, ${r.percent} percent fit — open Find`}
+              >
+                <Avatar name={r.user.name} photoUrl={r.user.photoUrl} size={52} />
+                <strong>{r.user.name.split(' ')[0]}</strong>
+                <span>{r.user.major}</span>
+                <em>{r.percent}%</em>
+              </button>
+            ))}
+            <button className="person-mini more" onClick={goFind} aria-label="See everyone in Find">
+              <span className="more-circle">
+                <ChevronIcon size={16} />
+              </span>
+              <strong>See all</strong>
+            </button>
+          </div>
+        )}
+
+        {elsewhere.length > 0 && (
+          <ul className="mini-events">
+            {elsewhere.map((e) => {
+              const Icon = TYPE_ICONS[e.type] ?? ZapIcon
+              return (
+                <li key={e.id}>
+                  <button className="mini-event" onClick={() => setOpenEventId(e.id)}>
+                    <span className={`mini-event-icon ${accentOf(e.type)}`}>
+                      <Icon size={18} />
+                    </span>
+                    <span className="mini-event-text">
+                      <strong>{e.name}</strong>
+                      <span>
+                        {e.type} · {e.date}
+                      </span>
+                    </span>
+                    <span className="mini-event-forming">{e.teamsForming} teams</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+
+        {suggestedSkills.length > 0 && (
+          <div className="suggest-skills">
+            <span className="bento-meta">Round out your profile:</span>
+            <span className="chip-row tight">
+              {suggestedSkills.map((s) => (
+                <button key={s} className="skill-chip small" onClick={() => setEditingProfile(1)}>
+                  + {s}
+                </button>
+              ))}
+            </span>
+          </div>
+        )}
+
+      </section>
+
+      {/* settings: L1 action cards on canvas — act-on-this zones stay light */}
+      <section className="settings-stack" aria-label="Your settings">
+        <label className="bento-card toggle-cell">
+          <span className="bento-body">
+            <h3>Open to join</h3>
+            <span className="bento-meta">Let others find you without building a court.</span>
+          </span>
+          <span className={`switch ${state.openToJoin ? 'on' : ''}`}>
+            <input type="checkbox" checked={state.openToJoin} onChange={toggleOpenToJoin} />
+          </span>
+        </label>
+        <button className="bento-card toggle-cell" onClick={() => setSettingsOpen(true)}>
+          <span className="bento-body">
+            <h3>Settings</h3>
+            <span className="bento-meta">Profile, matching, account security.</span>
+          </span>
+          <span className="row-chevron" aria-hidden="true">
+            <ChevronIcon />
+          </span>
+        </button>
+      </section>
+
+      {editingProfile !== null && (
+        <ProfileSetup
+          editMode
+          startStep={editingProfile}
+          onDone={() => setEditingProfile(null)}
+        />
+      )}
+      {securityOpen && <SecuritySheet onClose={() => setSecurityOpen(false)} />}
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+      {openEventId && (
+        <EventDetail
+          event={state.events.find((e) => e.id === openEventId)!}
+          onFindTeam={() => {
+            setOpenEventId(null)
+            findTeamFor(openEventId)
+          }}
+          onClose={() => setOpenEventId(null)}
+        />
+      )}
+    </div>
+  )
+}

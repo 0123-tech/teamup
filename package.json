@@ -1,0 +1,36 @@
+{
+  "name": "teamup",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "vercel dev",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "env:pull": "vercel env pull .env.local",
+    "db:push": "tsx --env-file-if-exists=.env.local db/migrate.ts",
+    "db:courses": "tsx --env-file-if-exists=.env.local db/courses.ts"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.4.1",
+    "@capacitor/ios": "^8.4.1",
+    "@neondatabase/serverless": "^1.1.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.4.1",
+    "@types/node": "^24.13.2",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vercel/node": "^13.0.1",
+    "@vitejs/plugin-react": "^6.0.3",
+    "oxlint": "^1.71.0",
+    "tsx": "^4.23.13",
+    "typescript": "~6.0.2",
+    "vercel": "^59.23.2",
+    "vite": "^8.1.1"
+  }
+}

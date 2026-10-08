@@ -1,0 +1,491 @@
+import { useEffect, useRef, useState } from 'react'
+import { Avatar } from '../components/Avatar'
+import { BackIcon, SendIcon, UsersIcon, XIcon } from '../components/Icons'
+import { ME_ID, useStore } from '../state/store'
+import type { GroupChat } from '../types'
+
+const GROUP_HUES = [212, 28, 158, 92]
+
+/**
+ * Chat: 1:1 threads per confirmed teammate, plus user-created GROUP chats
+ * (Messages/Snapchat style). Groups are created and joined by explicit
+ * invitation only — never auto-generated from club fields, since club
+ * membership is self-reported and unverified.
+ */
+export function Chat({ goFind }: { goFind: () => void }) {
+  const {
+    state,
+    matches,
+    userById,
+    sendMessage,
+    sendGroupMessage,
+    createGroup,
+    addToGroup,
+    leaveGroup,
+    icebreakers,
+    unreadByThread,
+    markThreadRead,
+  } = useStore()
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
+  const [text, setText] = useState('')
+  const endRef = useRef<HTMLDivElement>(null)
+
+  const thread = matches.find((m) => m.id === openId)
+  const group = state.groups.find((g) => g.id === openId)
+  const other = thread ? userById(thread.userId) : undefined
+  const messages = state.messages.filter((m) => m.matchId === openId)
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' })
+  }, [messages.length, openId])
+
+  // Reading is "having it on screen": mark on open and again whenever a
+  // message lands while it's open, so a reply you're looking at never badges.
+  useEffect(() => {
+    if (openId) markThreadRead(openId)
+  }, [openId, messages.length, markThreadRead])
+
+  const send = (t: string) => {
+    const trimmed = t.trim()
+    if (!trimmed) return
+    if (group) sendGroupMessage(group.id, trimmed)
+    else if (thread) sendMessage(thread.id, thread.userId, trimmed)
+    setText('')
+  }
+
+  // ---------- group thread ----------
+  if (group) {
+    return (
+      <div className="screen chat thread-open">
+        <header className="thread-head">
+          <button className="back-btn" onClick={() => setOpenId(null)} aria-label="Back to chats">
+            <BackIcon />
+          </button>
+          <Avatar name={group.name} photoUrl={`gen:${group.imageHue}`} size={36} />
+          <div>
+            <strong>{group.name}</strong>
+            <span className="thread-sub">{group.memberIds.length + 1} members</span>
+          </div>
+          <button
+            className="btn ghost small members-btn"
+            onClick={() => setMembersOpen(true)}
+            aria-label="Group members"
+          >
+            <UsersIcon size={16} />
+          </button>
+        </header>
+
+        <div className="messages" role="log" aria-live="polite">
+          {messages.length === 0 && (
+            <p className="empty-sub" style={{ margin: 'auto' }}>
+              You started {group.name}. Say something.
+            </p>
+          )}
+          {messages.map((m) => {
+            const mine = m.fromId === ME_ID
+            const sender = mine ? null : userById(m.fromId)
+            return (
+              <div key={m.id} className={`bubble-wrap ${mine ? 'mine' : ''}`}>
+                {sender && <span className="bubble-sender">{sender.name.split(' ')[0]}</span>}
+                <p className={`bubble ${mine ? 'mine' : 'theirs'}`}>{m.text}</p>
+              </div>
+            )
+          })}
+          <div ref={endRef} />
+        </div>
+
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault()
+            send(text)
+          }}
+        >
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={`Message ${group.name}…`}
+            aria-label={`Message ${group.name}`}
+          />
+          <button className="send-btn" type="submit" disabled={!text.trim()} aria-label="Send">
+            <SendIcon />
+          </button>
+        </form>
+
+        {membersOpen && (
+          <GroupMembers
+            group={group}
+            onAdd={(ids) => addToGroup(group.id, ids)}
+            onLeave={() => {
+              leaveGroup(group.id)
+              setMembersOpen(false)
+              setOpenId(null)
+            }}
+            onClose={() => setMembersOpen(false)}
+          />
+        )}
+      </div>
+    )
+  }
+
+  // ---------- 1:1 thread ----------
+  if (thread && other) {
+    return (
+      <div className="screen chat thread-open">
+        <header className="thread-head">
+          <button className="back-btn" onClick={() => setOpenId(null)} aria-label="Back to chats">
+            <BackIcon />
+          </button>
+          <Avatar name={other.name} photoUrl={other.photoUrl} size={36} />
+          <div>
+            <strong>{other.name}</strong>
+            <span className="thread-sub">
+              teammates on{' '}
+              {state.projects.find((p) => p.id === thread.projectId)?.name ??
+                state.openTeams.find((t) => t.id === thread.projectId)?.name}
+            </span>
+          </div>
+        </header>
+
+        <div className="messages" role="log" aria-live="polite">
+          {messages.length === 0 && (
+            <div className="icebreakers">
+              <p className="dim">Break the ice:</p>
+              {icebreakers(other.id).map((ib) => (
+                <button key={ib} className="icebreaker" onClick={() => send(ib)}>
+                  {ib}
+                </button>
+              ))}
+            </div>
+          )}
+          {messages.map((m) => (
+            <p key={m.id} className={`bubble ${m.fromId === ME_ID ? 'mine' : 'theirs'}`}>
+              {m.text}
+            </p>
+          ))}
+          <div ref={endRef} />
+        </div>
+
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault()
+            send(text)
+          }}
+        >
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={`Message ${other.name.split(' ')[0]}…`}
+            aria-label={`Message ${other.name}`}
+          />
+          <button className="send-btn" type="submit" disabled={!text.trim()} aria-label="Send">
+            <SendIcon />
+          </button>
+        </form>
+      </div>
+    )
+  }
+
+  // ---------- list ----------
+  return (
+    <div className="screen chat">
+      <header className="screen-head row">
+        <div>
+          <h1>Chat</h1>
+          <p className="subtitle">Teammates and your groups</p>
+        </div>
+        <button className="btn primary small" onClick={() => setCreating(true)}>
+          New group
+        </button>
+      </header>
+
+      {state.groups.length === 0 && matches.length === 0 ? (
+        <div className="empty">
+          <p>Nothing here yet</p>
+          <p className="empty-sub">
+            Chats open when a teammate confirms, or start a group for your club or project.
+          </p>
+          <button className="btn primary" onClick={goFind}>
+            Find teammates
+          </button>
+        </div>
+      ) : (
+        <ul className="thread-list">
+          {state.groups.map((g) => {
+            const last = [...state.messages].reverse().find((msg) => msg.matchId === g.id)
+            return (
+              <li key={g.id}>
+                <button className="thread-item" onClick={() => setOpenId(g.id)}>
+                  <Avatar name={g.name} photoUrl={`gen:${g.imageHue}`} size={48} />
+                  <div className="thread-text">
+                    <strong>{g.name}</strong>
+                    <span className="thread-last">
+                      {last ? last.text : `${g.memberIds.length + 1} members`}
+                    </span>
+                  </div>
+                  {unreadByThread[g.id] ? (
+                    <span className="badge thread-badge">{unreadByThread[g.id]}</span>
+                  ) : (
+                    <span className="thread-group-tag">Group</span>
+                  )}
+                </button>
+              </li>
+            )
+          })}
+          {matches.map((m) => {
+            const u = userById(m.userId)!
+            const last = [...state.messages].reverse().find((msg) => msg.matchId === m.id)
+            return (
+              <li key={m.id}>
+                <button className="thread-item" onClick={() => setOpenId(m.id)}>
+                  <Avatar name={u.name} photoUrl={u.photoUrl} size={48} />
+                  <div className="thread-text">
+                    <strong>{u.name}</strong>
+                    <span className="thread-last">{last ? last.text : 'New teammate. Say hi.'}</span>
+                  </div>
+                  {last ? (
+                    unreadByThread[m.id] ? (
+                      <span className="badge thread-badge">{unreadByThread[m.id]}</span>
+                    ) : null
+                  ) : (
+                    <span className="thread-new">NEW</span>
+                  )}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {creating && (
+        <CreateGroup
+          onCreate={(name, memberIds, hue) => {
+            const id = createGroup(name, memberIds, hue)
+            setCreating(false)
+            setOpenId(id)
+          }}
+          onClose={() => setCreating(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+function CreateGroup({
+  onCreate,
+  onClose,
+}: {
+  onCreate: (name: string, memberIds: string[], hue: number) => void
+  onClose: () => void
+}) {
+  const { state } = useStore()
+  const [name, setName] = useState('')
+  const [hue, setHue] = useState(GROUP_HUES[0])
+  const [memberIds, setMemberIds] = useState<string[]>([])
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    nameRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const toggle = (id: string) =>
+    setMemberIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+
+  return (
+    <div className="sheet-backdrop setup-backdrop" onClick={onClose}>
+      <div
+        className="setup"
+        role="dialog"
+        aria-modal="true"
+        aria-label="New group chat"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="setup-head">
+          <div>
+            <p className="setup-step-label">Group chat</p>
+            <h2>New group</h2>
+          </div>
+          <button className="sheet-close static" onClick={onClose} aria-label="Close">
+            <XIcon size={14} />
+          </button>
+        </header>
+        <div className="setup-body">
+          <div className="group-identity">
+            <Avatar name={name || 'New group'} photoUrl={`gen:${hue}`} size={56} />
+            <div className="photo-presets">
+              {GROUP_HUES.map((h) => (
+                <button
+                  key={h}
+                  className={`photo-preset ${hue === h ? 'on' : ''}`}
+                  onClick={() => setHue(h)}
+                  aria-label="Group color"
+                >
+                  <Avatar name={name || 'G'} photoUrl={`gen:${h}`} size={30} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="field">
+            Group name
+            <input
+              ref={nameRef}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={40}
+              placeholder="e.g. UCI AI Club — Winter Projects"
+            />
+          </label>
+
+          <h4 className="skill-cluster-h">
+            Invite people <em>added by your invitation only</em>
+          </h4>
+          <ul className="invite-list">
+            {state.users.map((u) => (
+              <li key={u.id}>
+                <label className="invite-row">
+                  <Avatar name={u.name} photoUrl={u.photoUrl} size={36} />
+                  <span className="invite-text">
+                    <strong>{u.name}</strong>
+                    <span>{u.major}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={memberIds.includes(u.id)}
+                    onChange={() => toggle(u.id)}
+                    aria-label={`Invite ${u.name}`}
+                  />
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <footer className="setup-foot">
+          <span className="panel-hint" style={{ color: 'var(--secondary)' }}>
+            {memberIds.length} invited
+          </span>
+          <button
+            className="btn primary"
+            disabled={!name.trim() || memberIds.length === 0}
+            onClick={() => onCreate(name.trim(), memberIds, hue)}
+          >
+            Create group
+          </button>
+        </footer>
+      </div>
+    </div>
+  )
+}
+
+function GroupMembers({
+  group,
+  onAdd,
+  onLeave,
+  onClose,
+}: {
+  group: GroupChat
+  onAdd: (ids: string[]) => void
+  onLeave: () => void
+  onClose: () => void
+}) {
+  const { state, userById } = useStore()
+  const [adding, setAdding] = useState(false)
+  const nonMembers = state.users.filter((u) => !group.memberIds.includes(u.id))
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="sheet-backdrop setup-backdrop" onClick={onClose}>
+      <div
+        className="setup"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Group members"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="setup-head">
+          <div>
+            <p className="setup-step-label">{group.name}</p>
+            <h2>Members</h2>
+          </div>
+          <button className="sheet-close static" onClick={onClose} aria-label="Close">
+            <XIcon size={14} />
+          </button>
+        </header>
+        <div className="setup-body">
+          <ul className="invite-list">
+            <li>
+              <div className="invite-row">
+                <Avatar name={state.me.name} photoUrl={state.me.photoUrl} size={36} />
+                <span className="invite-text">
+                  <strong>You</strong>
+                  <span>created this group</span>
+                </span>
+              </div>
+            </li>
+            {group.memberIds.map((id) => {
+              const u = userById(id)
+              if (!u) return null
+              return (
+                <li key={id}>
+                  <div className="invite-row">
+                    <Avatar name={u.name} photoUrl={u.photoUrl} size={36} />
+                    <span className="invite-text">
+                      <strong>{u.name}</strong>
+                      <span>{u.major}</span>
+                    </span>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          {adding ? (
+            <>
+              <h4 className="skill-cluster-h" style={{ marginTop: 16 }}>
+                Add people
+              </h4>
+              <ul className="invite-list">
+                {nonMembers.map((u) => (
+                  <li key={u.id}>
+                    <div className="invite-row">
+                      <Avatar name={u.name} photoUrl={u.photoUrl} size={36} />
+                      <span className="invite-text">
+                        <strong>{u.name}</strong>
+                        <span>{u.major}</span>
+                      </span>
+                      <button className="btn ghost small" onClick={() => onAdd([u.id])}>
+                        Add
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <button className="btn ghost" style={{ marginTop: 14 }} onClick={() => setAdding(true)}>
+              Add more people
+            </button>
+          )}
+        </div>
+        <footer className="setup-foot">
+          <button className="btn ghost danger-text" onClick={onLeave}>
+            Leave group
+          </button>
+          <button className="btn primary" onClick={onClose}>
+            Done
+          </button>
+        </footer>
+      </div>
+    </div>
+  )
+}
