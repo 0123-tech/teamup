@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from 'react'
+import { profileLine, profileStatus } from '../logic/profile'
+import { useStore } from '../state/store'
+import { Avatar } from './Avatar'
+import { ChevronIcon, XIcon } from './Icons'
+import { ProfileSetup } from './ProfileSetup'
+import { SecuritySheet } from './SecuritySheet'
+
+/**
+ * The settings hub: everything collected at signup is editable here at any
+ * time. Profile fields (name, photo, year, major, bio, skills, classes,
+ * clubs, commitment, year-matching) live in the ProfileSetup editor; the
+ * quick toggles and account security sit inline.
+ */
+export function SettingsSheet({ onClose }: { onClose: () => void }) {
+  const { state, matches, toggleOpenToJoin, updateMe, signOut } = useStore()
+  const me = state.me
+  const [editingProfile, setEditingProfile] = useState<number | null>(null)
+  const [securityOpen, setSecurityOpen] = useState(false)
+  const profile = profileStatus(me)
+  const closeRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    closeRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="sheet-backdrop setup-backdrop" onClick={onClose}>
+      <div
+        className="setup settings-hub"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="setup-head">
+          <div>
+            <p className="setup-step-label">Your account</p>
+            <h2>Settings</h2>
+          </div>
+          <button ref={closeRef} className="sheet-close static" onClick={onClose} aria-label="Close">
+            <XIcon size={14} />
+          </button>
+        </header>
+
+        <div className="setup-body">
+          <button className="settings-profile" onClick={() => setEditingProfile(profile.nextStep)}>
+            <Avatar name={me.name} photoUrl={me.photoUrl} size={52} />
+            <span className="settings-profile-text">
+              <strong>{me.name}</strong>
+              <span>{profileLine(me)}</span>
+              <em>
+                {me.skills.length} skills · {me.classes.length} classes ·{' '}
+                {me.clubs?.length ?? 0} clubs
+              </em>
+            </span>
+            <span className="row-chevron" aria-hidden="true">
+              <ChevronIcon />
+            </span>
+          </button>
+          <p className="settings-note-line">
+            {profile.complete
+              ? 'Edit your name, photo, year, major, bio, skills, classes, clubs, and commitment.'
+              : `Profile ${profile.percent}% complete — next up: ${profile.nextLabel}.`}
+          </p>
+
+          <div className="sec-row">
+            <div className="sec-row-text">
+              <strong>Open to join</strong>
+              <span>Let others find you without building a court.</span>
+            </div>
+            <span className={`switch ${state.openToJoin ? 'on' : ''}`}>
+              <input type="checkbox" checked={state.openToJoin} onChange={toggleOpenToJoin} />
+            </span>
+          </div>
+
+          <div className="sec-row">
+            <div className="sec-row-text">
+              <strong>Use my year in matching</strong>
+              <span>A gentle similar-year nudge. Optional, never a filter.</span>
+            </div>
+            <span className={`switch ${me.matchOnYear !== false ? 'on' : ''}`}>
+              <input
+                type="checkbox"
+                checked={me.matchOnYear !== false}
+                onChange={() => updateMe({ matchOnYear: me.matchOnYear === false })}
+              />
+            </span>
+          </div>
+
+          {/* Say plainly whether anything is being saved. Someone filling in a
+              profile deserves to know it evaporates on refresh. */}
+          {state.backend !== 'live' && (
+            <p className="settings-note-line warn">
+              {state.backend === 'checking'
+                ? 'Checking for a connection…'
+                : 'Preview mode — this device is running on sample data and nothing you change is saved.'}
+            </p>
+          )}
+
+          <div className="sec-row">
+            <div className="sec-row-text">
+              <strong>Account &amp; security</strong>
+              <span>
+                {me.email ?? 'UCI email'} · 2FA {me.totpEnabled ? 'on' : 'off'} ·{' '}
+                {matches.length} teammates
+              </span>
+            </div>
+            <button className="btn ghost small" onClick={() => setSecurityOpen(true)}>
+              Manage
+            </button>
+          </div>
+
+          <div className="sec-row">
+            <div className="sec-row-text">
+              <strong>Sign out</strong>
+              <span>Ends this session on this device.</span>
+            </div>
+            <button className="btn ghost small" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </div>
+        </div>
+
+        {editingProfile !== null && (
+          <ProfileSetup editMode startStep={editingProfile} onDone={() => setEditingProfile(null)} />
+        )}
+        {securityOpen && <SecuritySheet onClose={() => setSecurityOpen(false)} />}
+      </div>
+    </div>
+  )
+}
