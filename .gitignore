@@ -30,3 +30,5 @@ dist-ssr
 .env*
 # ...but the template with blank values is meant to be shared
 !.env.example
+.env.vercel
+.env.local.bak

@@ -42,12 +42,13 @@ async function fetchPage(skip: number): Promise<ApiCourse[]> {
 }
 
 async function main() {
-  const url = process.env.DATABASE_URL
+  const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL
   if (!url) {
-    console.error('DATABASE_URL is not set. Run `npm run env:pull` first.')
+    console.error('DATABASE_URL is not set. Copy .env.example to .env.local first.')
     process.exit(1)
   }
   const sql = neon(url)
+  console.log(`target: ${new URL(url).host}`)
 
   const all: ApiCourse[] = []
   for (let skip = 0; ; skip += PAGE) {
