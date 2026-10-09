@@ -53,9 +53,50 @@ only works for project members, and the account is on the Hobby plan, which is
 single-member — hence the "bring your own database" setup above. Deploys stay
 with the project owner.
 
-House rules: `.env.local` and `.vercel/` are gitignored and must stay that way;
-run `npm run build` (which typechecks `src`, `api`, and `db`) and `npm run lint`
-before pushing.
+`main` is protected: push a branch and open a PR. Zero approvals are required,
+so you can merge your own immediately — the rule exists to stop accidents, not
+to make you wait. Force-pushes and deletion of `main` are blocked.
+
+House rules: `.env.local`, `.env.vercel` and `.vercel/` are gitignored and must
+stay that way; run `npm run build` (which typechecks `src`, `api`, and `db`) and
+`npm run lint` before pushing.
+
+### Which database am I talking to?
+
+Each developer gets their own Neon **branch** of the one project — a
+copy-on-write clone, so it arrives with the full course catalog and events
+already in it and costs nothing extra.
+
+| Branch | Used by |
+| --- | --- |
+| `main` | production only (teamup-delta.vercel.app) |
+| `dev-caiden` | Caiden's local `vercel dev` |
+| `dev-arnav` | Arnav's local `vercel dev` |
+
+```bash
+curl localhost:3000/api/health     # prints the database host it's actually on
+```
+
+**`vercel dev` ignores `.env.local` for this.** It fetches the Vercel project's
+*Development* environment variables and those win — over `.env.local`, over
+`--local`, and over an exported shell variable (all three tested). So the
+branch split lives in Vercel's env scoping: `DATABASE_URL` is set separately
+for Development (dev branch) and for Production/Preview (`main`). To repoint
+your local database you must change the Development variable, not a file:
+
+```bash
+npx neonctl branches create --project-id frosty-cake-84198594 --name dev-you --parent main
+npx neonctl connection-string dev-you --project-id frosty-cake-84198594 --pooled
+vercel env rm DATABASE_URL development --yes
+vercel env add DATABASE_URL development      # paste the pooled string
+```
+
+`npm run env:pull` writes `.env.vercel`, **not** `.env.local`, so pulling can't
+silently drag your local setup back onto production.
+
+Migrations (`db:push`, `db:courses`) use `DATABASE_URL_UNPOOLED` — Neon's
+pooler runs in transaction mode and drops the session state schema work needs.
+Both scripts print the host they are about to write to.
 
 ## Run it on iOS
 

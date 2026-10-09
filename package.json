@@ -9,7 +9,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "env:pull": "vercel env pull .env.local",
+    "env:pull": "vercel env pull .env.vercel",
     "db:push": "tsx --env-file-if-exists=.env.local db/migrate.ts",
     "db:courses": "tsx --env-file-if-exists=.env.local db/courses.ts"
   },
