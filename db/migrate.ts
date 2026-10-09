@@ -62,7 +62,9 @@ function splitStatements(sql: string): string[] {
 }
 
 async function main() {
-  const url = process.env.DATABASE_URL
+  // Neon's guidance: schema work goes over the DIRECT connection, not the
+  // pooled one — PgBouncer runs in transaction mode and drops session state.
+  const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL
   if (!url) {
     console.error(
       'DATABASE_URL is not set.\n' +
@@ -73,6 +75,7 @@ async function main() {
     process.exit(1)
   }
   const sql = neon(url)
+  console.log(`target: ${new URL(url).host}`)
 
   const schema = await readFile(join(here, 'schema.sql'), 'utf8')
   const statements = splitStatements(schema)
