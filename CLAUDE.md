@@ -1,0 +1,159 @@
+# TeamUp — working notes for agents
+
+A UCI app that matches students into project teams. React + Vite SPA, Vercel
+Functions for the API, Neon Postgres, Capacitor for iOS.
+
+**Read `docs/team-model.md` before changing anything about teams, matching, or
+the Find grid.** It is the agreed v2 model and the code is mid-migration
+toward it.
+
+```bash
+npm run dev        # UI only — Vite does not serve /api, falls back to seed data
+npm run dev:api    # app + API together on :3000 (needs .env.local)
+npm run build      # tsc -b (typechecks src, api AND db) + vite build
+npm run lint
+npm run check      # ranking behaviour checks — run after touching matching.ts
+```
+
+---
+
+## Things that will bite you
+
+These are all deliberate. Each one looks like a bug or an oversight and isn't.
+
+### `seedMe` must stay blank — never give it a major
+
+`src/data/seed.ts` seeds the signed-in user with **no major, no year, no
+skills, no classes**. This is load-bearing. It used to seed an Informatics
+profile, which meant anyone who skipped profile setup silently inherited a
+computer-science home feed they never asked for.
+
+Every consumer already handles "no cluster" as "show all of campus" — Home's
+zones, Opportunities, the matcher. A blank profile is a **supported state**,
+not a broken one. If you add personalization, it needs a no-cluster branch.
+
+### Email verification is off on purpose, not broken
+
+There is no code step at sign-in and `/api/auth/signin` takes the `@uci.edu`
+address on trust. Do **not** "fix" this by generating a code in the browser and
+checking it in the browser — that verifies nothing, which is exactly why the
+old version was removed. The seam for doing it properly is documented at the
+top of `api/auth/signin.ts`.
+
+Same reason the SMS 2FA factor is gone. TOTP stayed because it genuinely works.
+
+### `vercel dev` ignores `.env.local`
+
+It fetches the Vercel project's **Development** environment variables, and
+those win — over `.env.local`, over `--local`, and over an exported shell
+variable. All three were tested; all three lost.
+
+So each developer's database is set by Vercel env scoping, not by a file:
+
+| Branch | Used by |
+| --- | --- |
+| `main` | production only (teamup-delta.vercel.app) |
+| `dev-caiden` | Caiden's local `vercel dev` |
+| `dev-arnav` | Arnav's local `vercel dev` |
+
+```bash
+curl localhost:3000/api/health      # prints the database host it is ACTUALLY on
+```
+
+Check that before trusting any local database work. Pointing dev at production
+is otherwise an invisible mistake — it is how this was discovered.
+
+### `npm run env:pull` writes `.env.vercel`, not `.env.local`
+
+Deliberate. Pulling into `.env.local` would silently drag a dev setup back onto
+production. `.env.vercel` is reference only; nothing reads it.
+
+### Schema changes need the migrations section
+
+`create table if not exists` only ever CREATES. Editing a create block in
+`db/schema.sql` does **nothing** to a database that already has that table.
+Columns added after a table has shipped go in the explicit migrations section
+at the bottom of the file, and any index depending on a new column must come
+*after* the alter that adds it.
+
+### Migrations use `DATABASE_URL_UNPOOLED`
+
+Neon's pooler runs in transaction mode and drops the session state schema work
+needs. `db:push` and `db:courses` both print the host they are about to write
+to — read it.
+
+### The course catalog is not in the repo
+
+All 9,306 UCI courses live in the `courses` table, imported from Anteater API
+(`npm run db:courses`) and searched over the wire via `/api/courses?q=`. The
+catalog is larger than the app, so it is never bundled. `COURSE_CATALOG` in
+`seed.ts` survives only as an offline fallback.
+
+Search splits a query into letters + number so student shorthand resolves: the
+registrar says `I&C SCI 162`, every student types `ics 162`.
+
+---
+
+## Ranking (`src/logic/matching.ts`)
+
+Four factors. **It only ORDERS the Find grid** — it never decides, filters, or
+hides. That constraint is what lets it stay small; don't add filtering to it.
+
+| Signal | Direction |
+| --- | --- |
+| skills | **DIFFERENT** — reward what they bring that the viewer lacks |
+| commitment | similar |
+| style | similar, dropped when either side skipped the quiz |
+| activity | tiebreaker |
+
+**Never score skills as similarity.** A closeness score ranks the person most
+like you first, and a team of five of you is not a team. Habits should match;
+capabilities should complement. `npm run check` asserts this directly.
+
+A factor with no data **drops out** rather than scoring zero — missing data is
+never a penalty. The final percent is then damped by how much of the model had
+data, so a profile that skipped setup can't show 99% off one shared dropdown
+answer. Damping changes the claim, never the order.
+
+Tune via the `WEIGHTS` object and the two constants above it. Every result
+carries `parts` showing each factor's value.
+
+Deliberately absent: role fit (roles are flavour labels, and it needed a team
+with defined roles — doesn't apply while browsing), year proximity, and any
+shared-context factor (Find is scoped, so everyone in view already shares it).
+
+---
+
+## Mid-migration: what still exists but shouldn't
+
+Per `docs/team-model.md`, these are on the way out. Don't build new things on
+them:
+
+- **`OpenTeam`** — "other people's teams", seeded fiction. No code path ever
+  creates one. Collapses into one `Team` type alongside `Project`/`Court`.
+- **`Court.bench`** — did two unrelated jobs at once (a private shortlist AND a
+  matching signal), which is why it never read as either. Ranking no longer
+  touches it.
+- **`Match` carries `projectId` and `strength`** — in v2 a match is a plain
+  person-to-person connection, not a roster seat. Anything reading those fields
+  breaks when this lands.
+
+Demo scaffolding also lives in `src/state/store.tsx` and should come out with
+the real backend: `answerInvite` accepts on a `setTimeout`, `cannedReply` fakes
+chat replies, `requestJoin` fakes the owner's answer.
+
+---
+
+## Conventions
+
+- **`main` is protected.** Push a branch, open a PR. Zero approvals required,
+  so you can merge your own immediately — the rule exists to stop accidents.
+- `npm run build` and `npm run lint` before pushing. Build typechecks `api/`
+  and `db/` too, not just `src/`.
+- **Never commit `.env.local`, `.env.vercel`, or `.vercel/`.** `.env.example` IS
+  committed (there's a `!.env.example` negation; the `.env*` rule was
+  swallowing it).
+- Minimal dependencies. No framework or abstraction that wasn't asked for.
+- Match the surrounding comment density. Comments here explain *why*, not what
+  — particularly where a choice looks wrong and isn't.
+- Tests are plain `tsx` scripts under `scripts/`, no test framework.
