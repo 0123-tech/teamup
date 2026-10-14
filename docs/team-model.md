@@ -174,14 +174,103 @@ already on it, with every member's card clickable through to their profile.
 
 ---
 
-## Still to decide
+## Ownership, leaving, and one-team-per-event
 
-- Can one person hold two teams for the **same event**? Probably shouldn't, but
-  nothing currently prevents it.
-- Can an owner **leave** or **transfer** a team they own?
-- Does a **declined** request allow a retry, and after how long?
-- For a 300-person lecture, does scope need **sub-filtering** (by skill, by
-  commitment) on top of ranking?
+**At most one OWNED team per event.** Owning two teams at the same hackathon
+is the organiser's problem as much as ours, and it makes "whose team is this"
+unanswerable.
+
+Membership is separate: a person may be a **member** of many teams across the
+app — a class project and a hackathon team and a film crew.
+
+### Creating a second team for an event you already own one for
+
+This is **blocked**, not confirmed-and-overwritten.
+
+The original sketch was a "are you sure? this will trash the other one"
+prompt. That can't be right once the first team has members: three people
+agreed to be on that roster, and a prompt shown to one person silently
+disbands something three others are relying on. Destroying a team has to be
+its own deliberate act, not a side effect of creating a different one.
+
+So: the owner must first either **transfer ownership** or **disband** (which
+notifies every member). Then they can create the new one. A team whose only
+member is the owner disbands outright — there's nobody to transfer to and
+nothing to notify.
+
+### Accepting an invite to another team at the same event
+
+Same constraint, from the other side. If you own a team for an event and
+accept an invite to a different team at that event, you are **leaving the team
+you own**, which requires picking a new owner first — or disbanding it if
+you're the only member.
+
+> **Assumption, flag if wrong:** this rule is scoped to *the same event*.
+> Owning a class-project team must not block accepting a hackathon invite, so
+> the check is per-event, not global.
+
+> **Open:** can you be a *member* of two teams at the **same event**? Stated as
+> yes for teams generally, but most hackathons forbid competing on two teams,
+> and an organiser-facing rule may want to override the app's.
+
+---
+
+## Request throttling
+
+A decline is not necessarily a rejection of the person — a team fills up, a
+spot reopens later. But repeated asking is harassment, so requests are capped.
+
+Per (person, team):
+
+1. Up to **3 requests**. Each may be declined.
+2. After the 3rd decline, the person is **suspended from requesting that team
+   for one week**.
+3. After the week, **one final request**. If that is declined too, they can
+   never request *that team* again.
+
+> **Assumption, flag if wrong:** step 3 is my reading. As stated — "3 times,
+> then suspended for a week, then never again" — the week does no work, since
+> a permanent block follows it regardless. A cooldown that leads to one last
+> chance is the version where the week means something. If you really want it
+> permanent at 3, drop step 3 and the suspension with it.
+
+**The block applies to requests, never to invites.** An owner can always
+invite someone who has been blocked from requesting. Without that escape
+hatch, three unlucky declines would permanently prevent a team from recruiting
+someone it later decides it wants — the rule would end up working against the
+owner it exists to protect.
+
+The block is per **team**, not per person and not per event: being declined by
+one team at ZotHacks says nothing about the others.
+
+---
+
+## Sub-filtering large pools
+
+Ranking alone isn't enough in a 300-person lecture, but filtering on *skills*
+doesn't describe what someone actually wants to do. Two filters that do:
+
+- **Desired role** — what they want to play on a team
+- **Commitment** — how much time they'll put in (already collected, 1–4)
+
+### This needs a new profile field
+
+Role labels today are **per-domain flavour** (`DOMAINS` in `src/data/domains.ts`
+gives a hackathon Sharpshooter/Anchor and a film crew DP/Editor/Sound). They
+are assigned per-spot by the team, and nothing on a profile says what a person
+wants to be.
+
+So a filter on role requires users to declare one, and it has to be
+domain-neutral to be filterable across a mixed pool. A short universal set that
+maps onto every domain:
+
+> Builder · Designer · Researcher · Writer · Presenter · Organiser · Analyst
+
+Multi-select, optional, on the profile. Distinct from skills (what you can do)
+and from the per-spot flavour labels (what a given team calls the position).
+
+> **Open:** is that the right vocabulary? It's the one new piece of profile
+> data v2 asks for, so it's worth getting right before the UI is built.
 
 ---
 
