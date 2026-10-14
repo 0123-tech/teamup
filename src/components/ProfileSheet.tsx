@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { SCOUT_PROJECT } from '../data/seed'
 import type { Scored } from '../logic/matching'
 import { useStore } from '../state/store'
-import type { DraftTarget, User } from '../types'
 import { Avatar } from './Avatar'
-import { CourtManager } from './CourtManager'
 import { StarIcon, XIcon } from './Icons'
 
 /** % that counts up on open; respects reduced motion */
@@ -30,31 +27,62 @@ function CountUp({ value }: { value: number }) {
 }
 
 /**
- * Photo-forward profile sheet. "Add to bench" benches the person without
- * leaving the profile; "Open MyCourt" opens the full roster board where the
- * bench is a tray at the bottom — drag anyone from it onto the floor.
+ * Photo-forward profile sheet — the action surface for discovery.
+ *
+ * v2 actions, in the order they matter: say you're interested (mutual = a
+ * match and a chat), set them aside for later, save them privately, or — if
+ * you own a team with a seat free — invite them to it. If THEY own a public
+ * team with an open role, you can ask to join from here too.
+ *
+ * What's gone: "Add to bench" and dragging them onto your court. Recruiting
+ * is a formal handshake in v2, so a gesture can't put anyone on a roster.
  */
 export function ProfileSheet({
   scored,
-  onDrafted,
+  onInterested,
   onClose,
 }: {
   scored: Scored
-  onDrafted: (target: DraftTarget) => void
+  /** fired after a mutual-capable 'yes', so Find can toast */
+  onInterested: () => void
   onClose: () => void
 }) {
   const { user, percent, why, wantsYou } = scored
-  const { state, activeProject, activeCourt, draft, openCourtFlow, requestJoin, joinRequestFor, setDeprioritized } =
-    useStore()
-  const ownTeam = state.openTeams.find((t) => t.ownerId === user.id)
-  const ownAsk = ownTeam ? joinRequestFor(ownTeam.id) : undefined
-  const project = activeProject ?? SCOUT_PROJECT
-  const needed = new Set(project.neededRoles.map((r) => r.toLowerCase()))
+  const {
+    state,
+    activeTeam,
+    setInterest,
+    toggleSaved,
+    requestJoin,
+    myRequestFor,
+    requestGate,
+    inviteToTeam,
+    availableTeams,
+    rosterOf,
+    matches,
+    deprioritized,
+    activeSpots,
+  } = useStore()
 
-  const onCourtNow = activeCourt?.spots.some((s) => s.occupantId === user.id) ?? false
-  const onBenchNow = activeCourt?.bench.includes(user.id) ?? false
+  // a public team of THEIRS with a seat free — you can ask to join from here
+  const ownTeam = availableTeams().find((t) => t.ownerId === user.id)
+  const ownAsk = ownTeam ? myRequestFor(ownTeam.id) : undefined
+  const ownGate = ownTeam ? requestGate(ownTeam.id) : undefined
+  const ownRoster = ownTeam ? rosterOf(ownTeam.id) : []
+  const ownOpenRoles = ownTeam
+    ? ownTeam.roles.filter((r) => !ownRoster.map((m) => m.roleLabel).includes(r))
+    : []
 
-  const [courtOpen, setCourtOpen] = useState(false)
+  // roles MY team still needs — only a display cue on their skill chips
+  const needed = new Set((activeTeam?.roles ?? []).map((r) => r.toLowerCase()))
+
+  const matched = matches.some((m) => m.userId === user.id)
+  const setAside = deprioritized.includes(user.id)
+  const savedNow = state.saved.includes(user.id)
+  const onMyTeam = activeSpots.some((sp) => sp.member?.userId === user.id)
+  /** an open seat on my team I could invite them into */
+  const openSeat = activeSpots.find((sp) => !sp.member)
+
   const closeRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -63,20 +91,11 @@ export function ProfileSheet({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      if (courtOpen) setCourtOpen(false)
-      else onClose()
+      if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, courtOpen])
-
-  // Closing the overlay hands back to Find (toast + close) if they got placed
-  const closeOverlay = () => {
-    setCourtOpen(false)
-    if (activeCourt?.spots.some((s) => s.occupantId === user.id)) onDrafted('court')
-    else if (activeCourt?.bench.includes(user.id)) onDrafted('bench')
-  }
+  }, [onClose])
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -180,20 +199,21 @@ export function ProfileSheet({
                     </span>
                   </span>
                   <span className="team-card-count">
-                    {ownTeam.filled}/{ownTeam.size} on
+                    {ownRoster.length + 1}/{ownTeam.size} on
                   </span>
                 </div>
-                <p className="team-card-pitch">{ownTeam.pitch}</p>
-                {ownAsk ? (
+                {ownTeam.blurb && <p className="team-card-pitch">{ownTeam.blurb}</p>}
+                {ownAsk && ownAsk.status !== 'declined' ? (
                   <div className={`team-ask-state ${ownAsk.status}`}>
                     {ownAsk.status === 'pending' &&
                       `Asked to join as ${ownAsk.roleLabel}. Waiting on ${user.name.split(' ')[0]}.`}
                     {ownAsk.status === 'accepted' && `You're on this team as ${ownAsk.roleLabel}.`}
-                    {ownAsk.status === 'declined' && 'They went with someone else this time.'}
                   </div>
-                ) : ownTeam.openRoles.length > 0 ? (
+                ) : ownGate && !ownGate.allowed ? (
+                  <div className="team-ask-state declined">{ownGate.reason}</div>
+                ) : ownOpenRoles.length > 0 ? (
                   <div className="team-roles">
-                    {ownTeam.openRoles.map((role) => (
+                    {ownOpenRoles.map((role) => (
                       <button
                         key={role}
                         className="team-role-btn"
@@ -213,40 +233,62 @@ export function ProfileSheet({
 
         <div className="sheet-actions">
           <div className="sheet-buttons">
-            <button
-              className="btn primary"
-              onClick={() => (activeCourt ? setCourtOpen(true) : openCourtFlow())}
-            >
-              {activeCourt ? 'Open MyCourt' : 'Build a court'}
-            </button>
-            {onCourtNow ? (
+            {/* Interest is the primary action now. Mutual interest is a match,
+                which opens a chat — and the chat is where joining a team
+                actually gets decided. */}
+            {matched ? (
               <button className="btn ghost" disabled>
-                On your court ✓
-              </button>
-            ) : onBenchNow ? (
-              <button className="btn ghost" disabled>
-                On bench ✓
+                Matched ✓
               </button>
             ) : (
               <button
-                className="btn ghost"
-                onClick={() => (activeCourt ? draft(user.id, 'bench') : openCourtFlow())}
+                className="btn primary"
+                onClick={() => {
+                  setInterest(user.id, 'yes')
+                  onInterested()
+                  onClose()
+                }}
               >
-                Add to bench
+                {wantsYou ? `${user.name.split(' ')[0]} is interested — match` : 'Interested'}
               </button>
             )}
+
+            {/* Only the owner of a team with a free seat can invite. This is
+                the formal path onto a roster; there is no gesture for it. */}
+            {activeTeam && openSeat && !onMyTeam && (
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  inviteToTeam(activeTeam.id, user.id, openSeat.roleLabel)
+                  onClose()
+                }}
+                title={`Invites them to ${activeTeam.name} as ${openSeat.roleLabel}. They have to accept.`}
+              >
+                Invite to {activeTeam.name}
+              </button>
+            )}
+            {onMyTeam && (
+              <button className="btn ghost" disabled>
+                On your team ✓
+              </button>
+            )}
+
+            <button className="btn ghost" onClick={() => toggleSaved(user.id)}>
+              {savedNow ? 'Saved ✓' : 'Save'}
+            </button>
+
             {/* A demote, not a block: they drop to the back of the grid and
                 stay fully reachable. Someone may simply not have filled in
                 their bio yet, and in a small class the pool is all you get. */}
-            {state.deprioritized.includes(user.id) ? (
-              <button className="btn ghost" onClick={() => setDeprioritized(user.id, false)}>
+            {setAside ? (
+              <button className="btn ghost" onClick={() => setInterest(user.id, null)}>
                 Move back up
               </button>
             ) : (
               <button
                 className="btn ghost"
                 onClick={() => {
-                  setDeprioritized(user.id, true)
+                  setInterest(user.id, 'later')
                   onClose()
                 }}
                 title="Sends them to the back of your Find grid. Not a block."
@@ -255,68 +297,16 @@ export function ProfileSheet({
               </button>
             )}
             <button className="btn ghost" onClick={onClose}>
-              {onCourtNow || onBenchNow ? 'Done' : 'Skip'}
+              Close
             </button>
           </div>
+          {activeTeam && openSeat && !onMyTeam && (
+            <p className="sheet-actions-note">
+              Inviting is an ask, not an add — they choose whether to accept.
+            </p>
+          )}
         </div>
 
-        {courtOpen && <DraftCourtOverlay candidate={user} onClose={closeOverlay} />}
-      </div>
-    </div>
-  )
-}
-
-function DraftCourtOverlay({ candidate, onClose }: { candidate: User; onClose: () => void }) {
-  const store = useStore()
-  const { draft } = store
-  const activeProject = store.activeProject!
-  const activeCourt = store.activeCourt!
-  const closeRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    closeRef.current?.focus()
-  }, [])
-
-  const courtFull = activeCourt.spots.every((s) => !!s.occupantId)
-  const filled = activeCourt.spots.filter((s) => s.occupantId).length
-  const candidateUnplaced =
-    !activeCourt.spots.some((s) => s.occupantId === candidate.id) &&
-    !activeCourt.bench.includes(candidate.id)
-
-  return (
-    <div className="court-overlay" role="dialog" aria-modal="true" aria-label="Your court">
-      <header className="court-overlay-head">
-        <div>
-          <p className="court-overlay-title">{activeProject.name}</p>
-          <p className="court-overlay-sub">
-            {filled}/{activeProject.teamSize - 1} spots filled · {activeCourt.bench.length} on bench
-          </p>
-        </div>
-        <button ref={closeRef} className="sheet-close static" onClick={onClose} aria-label="Close court">
-          <XIcon size={14} />
-        </button>
-      </header>
-
-      <CourtManager candidate={candidate} />
-
-      <div className="overlay-buttons">
-        {candidateUnplaced && (
-          <>
-            <button
-              className="btn primary small"
-              disabled={courtFull}
-              onClick={() => draft(candidate.id, 'court')}
-            >
-              Invite {candidate.name.split(' ')[0]}
-            </button>
-            <button className="btn ghost small" onClick={() => draft(candidate.id, 'bench')}>
-              Add to bench
-            </button>
-          </>
-        )}
-        <button className="btn ghost small" onClick={onClose}>
-          Done
-        </button>
       </div>
     </div>
   )

@@ -13,24 +13,17 @@ const COMMITMENTS = [
   { level: 4, label: 'All-in' },
 ]
 import { useStore } from '../state/store'
-import type { DraftTarget } from '../types'
 
-export function Find({
-  onDrafted,
-}: {
-  onDrafted: (scored: Scored, target: DraftTarget) => void
-}) {
+export function Find({ onInterested }: { onInterested: (scored: Scored) => void }) {
   const {
     state,
-    activeProject,
-    activeCourt,
-    userById,
+    activeTeam,
     setScope,
-    draft,
-    remove,
-    openCourtFlow,
     interestedInYou,
-    setDeprioritized,
+    deprioritized,
+    setInterest,
+    toggleSaved,
+    activeSpots,
   } = useStore()
   const [roleFilter, setRoleFilter] = useState<string | null>(null)
   const [commitFilter, setCommitFilter] = useState<number | null>(null)
@@ -42,16 +35,14 @@ export function Find({
   const scope = state.findScope
   const scopeEvent = scope.kind === 'event' ? state.events.find((e) => e.id === scope.id) : undefined
 
-  // Only starters leave the grid; benched people stay visible with a filled
-  // save-heart (they're backups, not placed) and roles score against starters.
-  const teammates = useMemo(
-    () =>
-      (activeCourt?.spots ?? [])
-        .map((s) => s.occupantId)
-        .filter((id): id is string => !!id)
-        .map((id) => userById(id)!)
-        .filter(Boolean),
-    [activeCourt, userById],
+  /**
+   * People already on your team drop out of the grid — "find someone" doesn't
+   * mean the person sitting next to you. Saving someone does NOT remove them:
+   * a save is a private bookmark, not a placement.
+   */
+  const teammateIds = useMemo(
+    () => activeSpots.map((sp) => sp.member?.userId).filter((id): id is string => !!id),
+    [activeSpots],
   )
 
   const ranked = useMemo(() => {
@@ -60,12 +51,12 @@ export function Find({
       pool = pool.filter((u) => u.interestedEventIds.includes(scope.id!))
     return rankCandidates(pool, {
       viewer: state.me,
-      exclude: teammates.map((t) => t.id),
+      exclude: teammateIds,
       interestedInYou,
-      deprioritized: state.deprioritized,
+      deprioritized,
       classCode: scope.kind === 'class' ? scope.id : undefined,
     })
-  }, [state, teammates, scope, interestedInYou])
+  }, [state, teammateIds, scope, interestedInYou, deprioritized])
 
   const skills = useMemo(
     () => [...new Set(ranked.flatMap((r) => r.user.skills.map((s) => s.name)))].sort(),
@@ -90,7 +81,7 @@ export function Find({
   const wantsYouCount = ranked.filter((r) => r.wantsYou).length
   // Still highlights skills your own court is short of — a display cue only.
   // It no longer influences the ORDER; ranking dropped role fit entirely.
-  const needed = new Set((activeProject?.neededRoles ?? []).map((r) => r.toLowerCase()))
+  const needed = new Set((activeTeam?.roles ?? []).map((r) => r.toLowerCase()))
 
   return (
     <div className="screen find">
@@ -133,13 +124,13 @@ export function Find({
             {scope.kind === 'event' ? scopeEvent?.name ?? 'Event' : scope.id} ×
           </button>
         )}
-        {state.deprioritized.length > 0 && (
+        {deprioritized.length > 0 && (
           <button
             className="filter-chip"
-            onClick={() => state.deprioritized.forEach((id) => setDeprioritized(id, false))}
+            onClick={() => deprioritized.forEach((id) => setInterest(id, null))}
             title="Bring everyone you've set aside back into the normal order"
           >
-            {state.deprioritized.length} set aside · reset
+            {deprioritized.length} set aside · reset
           </button>
         )}
         <button
@@ -212,39 +203,39 @@ export function Find({
                   <span className="fit-badge">
                     {r.percent}% fit
                     {r.wantsYou && (
-                      <span className="fit-star" title="Has you on their court">
+                      <span className="fit-star" title="Interested in teaming up with you">
                         <StarIcon size={10} />
                       </span>
                     )}
                   </span>
+                  {/* A private bookmark. Needs no team, tells nobody, and
+                      doesn't remove them from the grid. It used to add to the
+                      court's bench, which meant saving someone forced you
+                      through court creation first. */}
                   <span
                     role="button"
                     tabIndex={0}
-                    className={`save-heart ${activeCourt?.bench.includes(r.user.id) ? 'on' : ''}`}
+                    className={`save-heart ${state.saved.includes(r.user.id) ? 'on' : ''}`}
                     aria-label={
-                      activeCourt?.bench.includes(r.user.id)
-                        ? `Remove ${r.user.name} from your bench`
-                        : `Save ${r.user.name} to your bench`
+                      state.saved.includes(r.user.id)
+                        ? `Remove ${r.user.name} from your saved list`
+                        : `Save ${r.user.name} for later`
                     }
                     onClick={(e) => {
                       e.stopPropagation()
-                      if (!activeCourt) openCourtFlow()
-                      else if (activeCourt.bench.includes(r.user.id)) remove(r.user.id)
-                      else draft(r.user.id, 'bench')
+                      toggleSaved(r.user.id)
                     }}
                     onKeyDown={(e) => {
                       if (e.key !== 'Enter' && e.key !== ' ') return
                       e.preventDefault()
                       e.stopPropagation()
-                      if (!activeCourt) openCourtFlow()
-                      else if (activeCourt.bench.includes(r.user.id)) remove(r.user.id)
-                      else draft(r.user.id, 'bench')
+                      toggleSaved(r.user.id)
                     }}
                   >
                     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         d="M12 20.5 5 13.6a4.6 4.6 0 0 1 6.5-6.5l.5.5.5-.5A4.6 4.6 0 0 1 19 13.6Z"
-                        fill={activeCourt?.bench.includes(r.user.id) ? '#f3b61f' : 'rgba(0,0,0,0.42)'}
+                        fill={state.saved.includes(r.user.id) ? '#f3b61f' : 'rgba(0,0,0,0.42)'}
                         stroke="#fff"
                         strokeWidth="1.6"
                       />
@@ -275,7 +266,7 @@ export function Find({
               {r.deprioritized && (
                 <button
                   className="set-aside-undo"
-                  onClick={() => setDeprioritized(r.user.id, false)}
+                  onClick={() => setInterest(r.user.id, null)}
                 >
                   Set aside — move back up
                 </button>
@@ -289,10 +280,7 @@ export function Find({
         <ProfileSheet
           scored={open}
           onClose={() => setOpen(null)}
-          onDrafted={(target) => {
-            setOpen(null)
-            onDrafted(open, target)
-          }}
+          onInterested={() => onInterested(open)}
         />
       )}
     </div>

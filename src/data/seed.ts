@@ -1,4 +1,12 @@
-import type { CampusEvent, Draft, OpenTeam, Opportunity, Project, ProjectType, User } from '../types'
+import type {
+  CampusEvent,
+  Interest,
+  Opportunity,
+  ProjectType,
+  Team,
+  TeamMember,
+  User,
+} from '../types'
 import { DOMAINS } from './domains'
 
 export const ME_ID = 'me'
@@ -314,99 +322,124 @@ export const COURSE_CATALOG: { code: string; title: string }[] = [
   { code: 'FLM&MDA 85A', title: 'Introduction to Film Analysis' },
 ]
 
-/** No preset court: users build their own via the creation flow. This is a
- * neutral stand-in used only to SCORE the Find grid before a court exists. */
-export const SCOUT_PROJECT: Project = {
-  id: 'scout',
-  ownerId: ME_ID,
-  name: 'your next team',
-  type: 'class',
-  teamSize: 4,
-  neededRoles: [],
-}
-
-/** Teams other students are forming — the targets for outbound join
- * requests. Seeded for the tester; a real backend serves these from
- * everyone's actual courts. Owner behavior in the demo: owners on a full
- * team decline, everyone else accepts after a beat. */
-export const OPEN_TEAMS: OpenTeam[] = [
+/**
+ * Other students' teams. In v2 these are ordinary `Team` rows — the same type
+ * the signed-in user creates. v1 had a separate `OpenTeam` type for "other
+ * people's teams" that nothing could ever create, which is what made team
+ * ownership incoherent. One type, many owners.
+ *
+ * All seeded `visibility: 'open'`, so they're listed and take join requests.
+ * A team only appears in browse while it ALSO has a seat free.
+ */
+export const seedTeams: Team[] = [
   {
     id: 't1',
     ownerId: 'u7',
     name: 'Zot n Go',
     type: 'hackathon',
-    eventId: 'e1',
-    pitch: 'Live food-truck tracker for campus. Backend and pitch are covered.',
     size: 5,
-    filled: 3,
-    openRoles: ['Frontend dev', 'UX Design'],
+    roles: ['Frontend dev', 'UX Design'],
+    visibility: 'open',
+    eventId: 'e1',
+    blurb: 'Live food-truck tracker for campus. Backend and pitch are covered.',
   },
   {
     id: 't2',
     ownerId: 'u3',
     name: 'Course Compass',
     type: 'hackathon',
-    eventId: 'e1',
-    pitch: 'A class recommender trained on public course data. Model works, needs an API.',
     size: 4,
-    filled: 3,
-    openRoles: ['Backend dev'],
+    roles: ['Backend dev'],
+    visibility: 'open',
+    eventId: 'e1',
+    blurb: 'A class recommender trained on public course data. Model works, needs an API.',
   },
   {
     id: 't3',
     ownerId: 'u5',
     name: 'Deck Doctors',
     type: 'case',
-    eventId: 'e2',
-    pitch: 'Second run at the Case Classic. We have the story, we need the numbers.',
     size: 4,
-    filled: 2,
-    openRoles: ['Financial Modeling', 'Slides & story'],
+    roles: ['Financial Modeling', 'Slides & story'],
+    visibility: 'open',
+    eventId: 'e2',
+    blurb: 'Second run at the Case Classic. We have the story, we need the numbers.',
   },
   {
     id: 't4',
     ownerId: 'u9',
     name: 'Lab Partners',
     type: 'research',
-    eventId: 'e4',
-    pitch: 'Survey study on sleep and campus dining. IRB done, data incoming.',
     size: 3,
-    filled: 2,
-    openRoles: ['Statistics'],
+    roles: ['Statistics'],
+    visibility: 'open',
+    eventId: 'e4',
+    blurb: 'Survey study on sleep and campus dining. IRB done, data incoming.',
   },
   {
     id: 't5',
     ownerId: 'u8',
     name: 'Campus Closet',
     type: 'startup',
-    eventId: 'e5',
-    pitch: 'Peer-to-peer clothing swaps between dorms. Pitching at ANTrepreneur night.',
     size: 4,
-    filled: 3,
-    openRoles: ['Growth marketing'],
+    roles: ['Growth marketing'],
+    visibility: 'open',
+    eventId: 'e5',
+    blurb: 'Peer-to-peer clothing swaps between dorms. Pitching at ANTrepreneur night.',
   },
   {
     id: 't6',
     ownerId: 'u2',
     name: 'Riso Zine Crew',
     type: 'sideproject',
-    eventId: 'e3',
-    pitch: 'A riso-printed zine for Open Studio Night. Loose, fun, no experience needed.',
     size: 5,
-    filled: 3,
-    openRoles: ['Illustration', 'Writing'],
+    roles: ['Illustration', 'Writing'],
+    visibility: 'open',
+    eventId: 'e3',
+    blurb: 'A riso-printed zine for Open Studio Night. Loose, fun, no experience needed.',
   },
   {
     id: 't7',
     ownerId: 'u4',
     name: 'Bridge Builders',
     type: 'hackathon',
-    eventId: 'e8',
-    pitch: 'Balsa bridge entry for the expo. We weld, we test, we win.',
     size: 4,
-    filled: 3,
-    openRoles: ['CAD & 3D modeling'],
+    roles: ['CAD & 3D modeling'],
+    visibility: 'open',
+    eventId: 'e8',
+    blurb: 'Balsa bridge entry for the expo. We weld, we test, we win.',
   },
+]
+
+/** who already holds the non-owner seats on those teams */
+export const seedMembers: TeamMember[] = [
+  { teamId: 't1', userId: 'u6', roleLabel: 'Frontend dev', status: 'confirmed' },
+  { teamId: 't1', userId: 'u10', roleLabel: 'UX Design', status: 'confirmed' },
+  { teamId: 't2', userId: 'u12', roleLabel: 'Backend dev', status: 'confirmed' },
+  { teamId: 't2', userId: 'u13', roleLabel: 'Teammate', status: 'confirmed' },
+  { teamId: 't3', userId: 'u14', roleLabel: 'Financial Modeling', status: 'confirmed' },
+  { teamId: 't4', userId: 'u1', roleLabel: 'Statistics', status: 'confirmed' },
+  { teamId: 't5', userId: 'u3', roleLabel: 'Growth marketing', status: 'confirmed' },
+  { teamId: 't5', userId: 'u5', roleLabel: 'Teammate', status: 'confirmed' },
+  { teamId: 't6', userId: 'u7', roleLabel: 'Illustration', status: 'confirmed' },
+  { teamId: 't6', userId: 'u8', roleLabel: 'Writing', status: 'confirmed' },
+  { teamId: 't7', userId: 'u9', roleLabel: 'CAD & 3D modeling', status: 'confirmed' },
+  { teamId: 't7', userId: 'u2', roleLabel: 'Teammate', status: 'confirmed' },
+]
+
+/**
+ * People who have already said yes to the signed-in user. One-sided until the
+ * user says yes back, at which point it becomes a match and opens a chat —
+ * which is the whole discovery loop in one line.
+ *
+ * v1 seeded these as `Draft` records with a court/bench target, conflating
+ * "wants to connect" with "wants you on their roster".
+ */
+export const seedInterests: Interest[] = [
+  { fromId: 'u1', toId: ME_ID, choice: 'yes' },
+  { fromId: 'u5', toId: ME_ID, choice: 'yes' },
+  { fromId: 'u2', toId: ME_ID, choice: 'yes' },
+  { fromId: 'u11', toId: ME_ID, choice: 'yes' },
 ]
 
 export interface ProjectTemplate {
@@ -788,14 +821,6 @@ export const seedUsers: User[] = [
     preferredTypes: ['case', 'club', 'class'],
     cannedReply: 'Good call. I’ll draft an agenda for the first meeting, feel free to tear it apart.',
   },
-]
-
-/** Drafts already made BY candidates — these people "want you" on day one. */
-export const seedDrafts: Draft[] = [
-  { byUserId: 'u1', targetUserId: ME_ID, target: 'court' },
-  { byUserId: 'u5', targetUserId: ME_ID, target: 'court' },
-  { byUserId: 'u2', targetUserId: ME_ID, target: 'bench' },
-  { byUserId: 'u11', targetUserId: ME_ID, target: 'bench' },
 ]
 
 /**
