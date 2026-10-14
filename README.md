@@ -135,6 +135,7 @@ full-screen with the app icon, via the bundled web manifest.
 
 | Concern | File |
 | --- | --- |
+| **Agreed v2 team & matching model (read first)** | `docs/team-model.md` |
 | Scoring weights + sub-scores + "why" lines | `src/logic/matching.ts` (`WEIGHTS` — tune here) |
 | API routes + session/db helpers | `api/` (`api/_lib/` is shared) |
 | Client ↔ backend seam, graceful fallback | `src/api/client.ts` |
