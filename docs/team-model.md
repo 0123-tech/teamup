@@ -130,6 +130,20 @@ Each card carries one plain-English line: *"Both all-in · they do design, you
 don't."* If a factor can't be said in a clause like that, it probably
 shouldn't be in the score.
 
+### The percent is damped by how much was known
+
+A viewer who skipped the skills step and the quiz leaves only commitment and
+activity in play — and since commitment is a four-option dropdown, *everyone
+who picked the same option scores identically*. Undamped, that profile saw a
+wall of four **99%** matches derived from nothing but "you both chose Steady":
+useless to scan, and a confidence the data cannot support.
+
+So the score is multiplied by how much of the model had data
+(`CONFIDENCE_FLOOR` in `matching.ts`). Relative **ordering is unchanged** — only
+the claim is. A blank profile now tops out around 77% instead of 99%, and Find
+says why, pointing at the viewer's own profile rather than at the old (and now
+irrelevant) advice about adding needed roles to a project.
+
 ### Dropped from v1
 
 - **Role fit** (was 0.30, the heaviest) — needs a team with defined roles, which
