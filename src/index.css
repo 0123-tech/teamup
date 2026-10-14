@@ -8308,3 +8308,18 @@ button.bento-card.toggle-cell {
   color: var(--label);
   border-color: var(--tertiary);
 }
+
+.setup-status.warn {
+  color: var(--gold-ink);
+  background: var(--gold-soft);
+  padding: 8px 11px;
+  border-radius: var(--r-sm);
+  line-height: 1.5;
+}
+
+.setup-status code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.07);
+}

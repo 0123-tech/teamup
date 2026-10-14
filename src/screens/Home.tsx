@@ -109,7 +109,14 @@ export function Home({ goFind }: { goFind: () => void }) {
   // Zone 1: events in the user's field; general all-campus events when the
   // field has nothing in seed (never a CS default)
   const { forYou, elsewhere } = useMemo(() => {
-    if (!homeCluster) return { forYou: state.events.slice(0, 3), elsewhere: state.events.slice(3) }
+    // No major set: lead with genuinely all-campus events (no domain tags)
+    // rather than the first three in the array, which put a hackathon hero in
+    // front of every undeclared student regardless of what they're into.
+    if (!homeCluster) {
+      const general = state.events.filter((e) => (e.domains ?? []).length === 0)
+      const spread = general.length > 0 ? general : state.events.slice(0, 2)
+      return { forYou: spread, elsewhere: state.events.filter((e) => !spread.includes(e)) }
+    }
     const mine = state.events.filter((e) => e.domains?.includes(homeCluster.id))
     const rest = state.events.filter((e) => !e.domains?.includes(homeCluster.id))
     if (mine.length === 0) {

@@ -40,12 +40,14 @@ export function NewProjectModal({
   const { state, createProject, updateProject } = useStore()
   const [template, setTemplate] = useState(
     editProject
-      ? PROJECT_TEMPLATES.find((t) => t.type === editProject.type) ?? PROJECT_TEMPLATES[1]
-      : PROJECT_TEMPLATES[1],
+      ? PROJECT_TEMPLATES.find((t) => t.type === editProject.type) ?? PROJECT_TEMPLATES[0]
+      // index 0 is the class project. This used to default to [1], Hackathon,
+      // which made "new project" mean "new tech project" for every major.
+      : PROJECT_TEMPLATES[0],
   )
-  const [name, setName] = useState(editProject?.name ?? PROJECT_TEMPLATES[1].defaultName)
-  const [teamSize, setTeamSize] = useState(editProject?.teamSize ?? PROJECT_TEMPLATES[1].teamSize)
-  const [roles, setRoles] = useState<string[]>(editProject?.neededRoles ?? PROJECT_TEMPLATES[1].roles)
+  const [name, setName] = useState(editProject?.name ?? PROJECT_TEMPLATES[0].defaultName)
+  const [teamSize, setTeamSize] = useState(editProject?.teamSize ?? PROJECT_TEMPLATES[0].teamSize)
+  const [roles, setRoles] = useState<string[]>(editProject?.neededRoles ?? PROJECT_TEMPLATES[0].roles)
   const [eventId, setEventId] = useState<string>(editProject?.eventId ?? '')
   const [classCode, setClassCode] = useState<string>(editProject?.classCode ?? '')
   const [deadline, setDeadline] = useState(editProject?.deadline ?? '')

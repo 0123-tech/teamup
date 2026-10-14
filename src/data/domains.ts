@@ -12,48 +12,21 @@ export interface SkillCluster {
   majors: string[]
 }
 
+/**
+ * Campus-wide skill taxonomy. Clusters keep the picker scannable and let
+ * onboarding lead with the cluster that matches someone's major.
+ *
+ * ORDERED ALPHABETICALLY BY LABEL ON PURPOSE. This list used to start with
+ * software, which is what the "browse by area" picker shows first to anyone
+ * without a major set — a thumb on the scale for one school out of twelve.
+ * Alphabetical is arbitrary, and arbitrary is the point.
+ */
 export const SKILL_CLUSTERS: SkillCluster[] = [
-  {
-    id: 'code',
-    label: 'Engineering & code',
-    skills: ['Backend dev', 'Frontend dev', 'Mobile dev', 'Machine learning', 'Data engineering', 'Hardware', 'CAD & 3D modeling', 'Robotics'],
-    majors: ['computer', 'informatics', 'software', 'data science', 'electrical', 'mechanical', 'aerospace', 'engineering'],
-  },
   {
     id: 'business',
     label: 'Business & finance',
     skills: ['Financial Modeling', 'Accounting', 'Consulting', 'Sales', 'Strategy', 'Operations'],
     majors: ['business', 'finance', 'accounting', 'management', 'econ'],
-  },
-  {
-    id: 'design',
-    label: 'Design & arts',
-    skills: ['Graphic Design', 'UX Design', 'Illustration', 'Film & Video', 'Photography', 'Music', 'Animation'],
-    majors: ['art', 'design', 'film', 'media', 'music', 'dance', 'drama', 'fine arts'],
-  },
-  {
-    id: 'science',
-    label: 'Science & research',
-    skills: ['Lab Research', 'Data Analysis', 'Statistics', 'Literature Review', 'Field Work'],
-    majors: ['bio', 'chem', 'physics', 'neuro', 'earth', 'math', 'ecology'],
-  },
-  {
-    id: 'comms',
-    label: 'Writing & comms',
-    skills: ['Writing', 'Editing', 'Marketing', 'Public Relations', 'Public Speaking', 'Social Media'],
-    majors: ['english', 'literary', 'journalism', 'communication', 'humanities', 'history', 'philosophy'],
-  },
-  {
-    id: 'social',
-    label: 'People & policy',
-    skills: ['Survey Design', 'Interviewing', 'Policy Analysis', 'Community Research', 'Advocacy', 'Legal Research', 'Debate'],
-    majors: ['psych', 'socio', 'political', 'anthro', 'social', 'criminology', 'law', 'international'],
-  },
-  {
-    id: 'health',
-    label: 'Health & education',
-    skills: ['Patient Care', 'Health Education', 'Tutoring', 'Curriculum Design'],
-    majors: ['nursing', 'public health', 'pharm', 'education', 'kinesiology', 'medicine'],
   },
   {
     id: 'build',
@@ -62,16 +35,62 @@ export const SKILL_CLUSTERS: SkillCluster[] = [
     majors: ['construction', 'civil', 'architect', 'urban', 'planning'],
   },
   {
+    id: 'design',
+    label: 'Design & arts',
+    skills: ['Graphic Design', 'UX Design', 'Illustration', 'Film & Video', 'Photography', 'Music', 'Animation'],
+    majors: ['art', 'design', 'film', 'media', 'music', 'dance', 'drama', 'fine arts'],
+  },
+  {
+    id: 'making',
+    label: 'Engineering & making',
+    skills: ['Hardware', 'CAD & 3D modeling', 'Robotics', 'Circuits & electronics', 'Prototyping', 'Testing & measurement'],
+    majors: ['mechanical', 'aerospace', 'materials science', 'biomedical', 'chemical engineering', 'electrical'],
+  },
+  {
     id: 'ops',
     label: 'Events & ops',
     skills: ['Event Planning', 'Logistics', 'Project Management', 'Fundraising', 'Volunteer Coordination'],
     majors: [],
   },
   {
+    id: 'health',
+    label: 'Health & education',
+    skills: ['Patient Care', 'Health Education', 'Tutoring', 'Curriculum Design'],
+    majors: ['nursing', 'public health', 'pharm', 'education', 'kinesiology', 'medicine'],
+  },
+  {
+    id: 'social',
+    label: 'People & policy',
+    skills: ['Survey Design', 'Interviewing', 'Policy Analysis', 'Community Research', 'Advocacy', 'Legal Research', 'Debate'],
+    majors: ['psych', 'socio', 'political', 'anthro', 'social', 'criminology', 'law', 'international'],
+  },
+  {
+    id: 'science',
+    label: 'Science & research',
+    skills: ['Lab Research', 'Data Analysis', 'Statistics', 'Literature Review', 'Field Work'],
+    majors: ['bio', 'chem', 'physics', 'neuro', 'earth', 'math', 'ecology'],
+  },
+  {
+    id: 'code',
+    label: 'Software & data',
+    skills: ['Backend dev', 'Frontend dev', 'Mobile dev', 'Machine learning', 'Data engineering'],
+    // NOT a general 'engineering' keyword. This cluster used to swallow every
+    // engineering discipline, so a mechanical engineer was offered Backend dev
+    // and Machine learning as their home skills — the single biggest piece of
+    // "this app is for CS students" left in the data.
+    majors: ['computer science', 'informatics', 'software', 'data science', 'computer engineering'],
+  },
+  {
     id: 'venture',
     label: 'Startup & product',
     skills: ['Pitching', 'Product management', 'Growth marketing', 'Customer Research'],
     majors: ['entrepreneur'],
+  },
+  {
+    id: 'comms',
+    label: 'Writing & comms',
+    skills: ['Writing', 'Editing', 'Marketing', 'Public Relations', 'Public Speaking', 'Social Media'],
+    majors: ['english', 'literary', 'journalism', 'communication', 'humanities', 'history', 'philosophy'],
   },
 ]
 
@@ -105,6 +124,8 @@ export const SKILL_INFO: Record<string, string> = {
   'Field Work': 'Collecting data or samples outside the lab',
   'Consulting': 'Structuring a problem and recommending a plan for a client',
   Hardware: 'Circuits, sensors, soldering, physical prototypes',
+  Prototyping: 'Building rough physical versions to test an idea',
+  'Testing & measurement': 'Instruments, tolerances, and whether it actually holds',
   Surveying: 'Measuring and mapping a site',
 }
 
@@ -118,6 +139,9 @@ export const EVIDENCE_HINTS: Record<string, string> = {
   Hardware: 'e.g. wired the sensor rig for our design project',
   'CAD & 3D modeling': 'e.g. modeled the chassis for our design-build entry',
   Robotics: 'e.g. built the drivetrain for a competition bot',
+  'Circuits & electronics': 'e.g. designed and etched a PCB for a lab project',
+  Prototyping: 'e.g. machined and iterated three versions of a part',
+  'Testing & measurement': 'e.g. ran tensile tests and wrote up the results',
   'Financial Modeling': 'e.g. built a three-statement model for a case comp',
   Accounting: 'e.g. kept the books for a student org budget',
   Consulting: 'e.g. case-comp semifinals with a market-entry rec',
@@ -343,7 +367,10 @@ export const DOMAINS: Record<ProjectType, Domain> = {
   },
 }
 
-export const domainFor = (type: ProjectType): Domain => DOMAINS[type] ?? DOMAINS.hackathon
+// A class project, not a hackathon: it's the one project type every major on
+// campus actually has. The old fallback quietly made 'tech' the default shape
+// of an unknown project.
+export const domainFor = (type: ProjectType): Domain => DOMAINS[type] ?? DOMAINS.class
 export const positionsFor = (type: ProjectType): Position[] => domainFor(type).positions
 export const typeLabel = (type: ProjectType): string => domainFor(type).label
 
@@ -362,15 +389,15 @@ export interface Major {
 const M = (id: string, name: string, cluster: string): Major => ({ id, name, cluster })
 
 export const MAJORS: Major[] = [
-  M('aerospace-eng', 'Aerospace Engineering', 'code'),
+  M('aerospace-eng', 'Aerospace Engineering', 'making'),
   M('anthropology', 'Anthropology', 'social'),
   M('art', 'Art', 'design'),
   M('bio-sci', 'Biological Sciences', 'science'),
   M('biochem', 'Biochemistry and Molecular Biology', 'science'),
-  M('biomed-eng', 'Biomedical Engineering', 'code'),
+  M('biomed-eng', 'Biomedical Engineering', 'making'),
   M('bus-admin', 'Business Administration', 'business'),
   M('bus-econ', 'Business Economics', 'business'),
-  M('chem-eng', 'Chemical Engineering', 'code'),
+  M('chem-eng', 'Chemical Engineering', 'making'),
   M('chemistry', 'Chemistry', 'science'),
   M('civil-eng', 'Civil Engineering', 'build'),
   M('cog-sci', 'Cognitive Sciences', 'social'),
@@ -384,7 +411,7 @@ export const MAJORS: Major[] = [
   M('earth-sys', 'Earth System Science', 'science'),
   M('econ', 'Economics', 'business'),
   M('education', 'Education Sciences', 'health'),
-  M('electrical-eng', 'Electrical Engineering', 'code'),
+  M('electrical-eng', 'Electrical Engineering', 'making'),
   M('english', 'English', 'comms'),
   M('env-sci', 'Environmental Science and Policy', 'science'),
   M('film-media', 'Film and Media Studies', 'design'),
@@ -393,9 +420,9 @@ export const MAJORS: Major[] = [
   M('informatics', 'Informatics', 'code'),
   M('intl-studies', 'International Studies', 'social'),
   M('lit-journalism', 'Literary Journalism', 'comms'),
-  M('materials-eng', 'Materials Science and Engineering', 'code'),
+  M('materials-eng', 'Materials Science and Engineering', 'making'),
   M('math', 'Mathematics', 'science'),
-  M('mech-eng', 'Mechanical Engineering', 'code'),
+  M('mech-eng', 'Mechanical Engineering', 'making'),
   M('music', 'Music', 'design'),
   M('neurobio', 'Neurobiology', 'science'),
   M('nursing', 'Nursing Science', 'health'),
@@ -422,6 +449,37 @@ export function clusterOf(user: { majorId?: string; major: string }): SkillClust
   const byId = majorById(user.majorId)
   if (byId) return SKILL_CLUSTERS.find((c) => c.id === byId.cluster) ?? null
   return clusterForMajor(user.major)
+}
+
+/**
+ * What someone wants to DO on a team, declared on their own profile.
+ *
+ * Deliberately domain-neutral and short. The per-spot labels a team picks
+ * (Sharpshooter, DP, Analyst) are flavour and differ per project type, so they
+ * can't filter a mixed pool — a 300-person lecture needs one vocabulary that
+ * means the same thing to a dancer and a civil engineer.
+ *
+ * Distinct from skills: skills are what you CAN do, this is what you WANT to
+ * be. Someone with design skills may still want to be the presenter.
+ */
+export const TEAM_ROLES = [
+  'Builder',
+  'Designer',
+  'Researcher',
+  'Writer',
+  'Presenter',
+  'Organiser',
+  'Analyst',
+] as const
+
+export const ROLE_INFO: Record<string, string> = {
+  Builder: 'Makes the thing itself — code, hardware, a set, a prototype',
+  Designer: 'How it looks and feels',
+  Researcher: 'Finds out what\u2019s true before the team commits',
+  Writer: 'Words — the report, the script, the pitch copy',
+  Presenter: 'Speaks for the team when it counts',
+  Organiser: 'Keeps the schedule, the logistics, and everyone moving',
+  Analyst: 'Numbers, models, and what the data actually says',
 }
 
 /** cross-domain skills almost every team wants — the "popular" row */
