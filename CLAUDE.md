@@ -170,25 +170,35 @@ shared-context factor (Find is scoped, so everyone in view already shares it).
 
 ---
 
-## Mid-migration: what still exists but shouldn't
+## The team model is v2 — don't look for v1
 
-Per `docs/team-model.md`, these are on the way out. Don't build new things on
-them:
+`Project`, `Court`, `OpenTeam`, `Draft`, `DraftTarget`, `MatchStrength` and
+`SCOUT_PROJECT` are **gone**. If you find a reference, it's a leftover.
 
-- **`OpenTeam`** — "other people's teams", seeded fiction. No code path ever
-  creates one. Collapses into one `Team` type alongside `Project`/`Court`.
-- **`Court.bench`** — did two unrelated jobs at once (a private shortlist AND a
-  matching signal), which is why it never read as either. Ranking no longer
-  touches it.
-- **`Match` carries `projectId` and `strength`** — in v2 a match is a plain
-  person-to-person connection, not a roster seat. Anything reading those fields
-  breaks when this lands.
+- One **`Team`** type, whoever owns it, with **`TeamMember`** roster rows.
+- **`JoinRequest`** is the two-sided handshake (`direction: request | invite`).
+  Nobody joins without the other side accepting — there is no gesture for it.
+- **`Interest`** is a swipe (`yes` | `later`). Mutual `yes` is a **`Match`**,
+  which is a link between two PEOPLE and carries no team.
+- **`state.saved`** is a private bookmark list. Not a signal, not a handshake,
+  no team required. It replaced the bench, which was both a shortlist and a
+  matching signal and so read as neither.
 
-Demo scaffolding also lives in `src/state/store.tsx` and should come out with
-the real backend: `answerInvite` accepts on a `setTimeout`, `cannedReply` fakes
-chat replies, `requestJoin` fakes the owner's answer.
+Rules live in `src/logic/teams.ts`, verified by `scripts/check-teams.ts`:
 
----
+- **One team per event**, owned or joined. Per-event, never global.
+- **Listed ≠ open.** A team shows in browse only when it's public *and* has a
+  seat free. Conflating those makes a full team silently read as private.
+- **Requests are throttled** (3, then a week, then one last try). Throttling
+  applies to requests **only** — an owner can always invite someone who has run
+  out, or three unlucky declines would permanently block a team from recruiting
+  a person it later wants.
+- **Dragging on the court reassigns ROLES** among existing members. It cannot
+  add or remove anyone.
+
+Still client-only: teams, members, requests and interests reset on refresh.
+Demo scaffolding (`answerLater` in the store) fakes the other side of every
+handshake on a timer and comes out with the real backend.
 
 ## Conventions
 

@@ -33,6 +33,17 @@ export function Chat({ goFind }: { goFind: () => void }) {
   const endRef = useRef<HTMLDivElement>(null)
 
   const thread = matches.find((m) => m.id === openId)
+  // what each of you is already on: the thing you'd actually talk about
+  const theirTeams = thread
+    ? state.teams.filter(
+        (t) =>
+          t.ownerId === thread.userId ||
+          state.members.some((m) => m.teamId === t.id && m.userId === thread.userId),
+      )
+    : []
+  const sharedTeams = theirTeams.filter(
+    (t) => t.ownerId === ME_ID || state.members.some((m) => m.teamId === t.id && m.userId === ME_ID),
+  )
   const group = state.groups.find((g) => g.id === openId)
   const other = thread ? userById(thread.userId) : undefined
   const messages = state.messages.filter((m) => m.matchId === openId)
@@ -141,10 +152,15 @@ export function Chat({ goFind }: { goFind: () => void }) {
           <Avatar name={other.name} photoUrl={other.photoUrl} size={36} />
           <div>
             <strong>{other.name}</strong>
+            {/* v2: a match is a connection, not a roster seat, so there is no
+                project to name here. What the thread shows instead is the
+                teams you're each on — that's what the conversation is for. */}
             <span className="thread-sub">
-              teammates on{' '}
-              {state.projects.find((p) => p.id === thread.projectId)?.name ??
-                state.openTeams.find((t) => t.id === thread.projectId)?.name}
+              {sharedTeams.length > 0
+                ? `together on ${sharedTeams.map((t) => t.name).join(', ')}`
+                : theirTeams.length > 0
+                  ? `on ${theirTeams.map((t) => t.name).join(', ')}`
+                  : 'matched — not on a team together yet'}
             </span>
           </div>
         </header>

@@ -32,11 +32,11 @@ const EVENT_TYPE_MAP: Record<string, ProjectType> = {
 }
 
 export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => void }) {
-  const { state, createProject, closeCourtFlow, setScope } = useStore()
+  const { state, createTeam, closeCourtFlow, setScope, myTeams } = useStore()
   const fromEvent = state.courtFlow.eventId
     ? state.events.find((e) => e.id === state.courtFlow.eventId)
     : undefined
-  const firstCourt = state.projects.length === 0
+  const firstCourt = myTeams.length === 0
 
   const [step, setStep] = useState(0)
   const [name, setName] = useState('')
@@ -102,12 +102,15 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
 
   const commitProject = () => {
     const domain = domainFor(type)
-    createProject({
+    createTeam({
       name: name.trim() || (fromEvent ? `${fromEvent.name} team` : `${DOMAINS[type].label} team`),
       type,
-      teamSize,
-      neededRoles: roles.length > 0 ? roles : domain.suggestedRoles.slice(0, 3),
+      size: teamSize,
+      roles: roles.length > 0 ? roles : domain.suggestedRoles.slice(0, 3),
       ownerRole: ownerRole || undefined,
+      // new teams are public by default: the point is to be findable. Flip it
+      // to invite-only from the team's edit sheet.
+      visibility: 'open',
       eventId: fromEvent?.id,
       deadline: deadline.trim() || undefined,
       blurb: blurb.trim() || undefined,

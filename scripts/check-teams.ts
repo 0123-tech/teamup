@@ -1,0 +1,184 @@
+/**
+ * Behaviour checks for the v2 team model. `npm run check`
+ *
+ * These encode decisions from docs/team-model.md, not implementation details.
+ * If one fails, read the spec before "fixing" the test.
+ */
+import {
+  afterDecline,
+  availableTeams,
+  canRequest,
+  conflictForEvent,
+  COOLDOWN_MS,
+  deriveMatchesFrom,
+  filledCount,
+  interestedIn,
+  myTeams,
+  REQUEST_LIMIT,
+  spotsOf,
+} from '../src/logic/teams'
+import type { Interest, JoinRequest, Team, TeamMember } from '../src/types'
+
+const team = (id: string, p: Partial<Team> = {}): Team => ({
+  id,
+  ownerId: 'owner',
+  name: id,
+  type: 'hackathon',
+  size: 4,
+  roles: ['Builder', 'Designer', 'Analyst'],
+  visibility: 'open',
+  ...p,
+})
+const member = (teamId: string, userId: string, p: Partial<TeamMember> = {}): TeamMember => ({
+  teamId,
+  userId,
+  roleLabel: 'Builder',
+  status: 'confirmed',
+  ...p,
+})
+const req = (p: Partial<JoinRequest> = {}): JoinRequest => ({
+  id: 'r1',
+  teamId: 't1',
+  userId: 'me',
+  roleLabel: 'Builder',
+  direction: 'request',
+  status: 'pending',
+  attempts: 1,
+  ...p,
+})
+
+const checks: { label: string; ok: boolean; detail: string }[] = []
+const chk = (label: string, ok: boolean, detail = '') => checks.push({ label, ok, detail })
+
+// ------------------------------------------------------------------ spots
+
+const t1 = team('t1')
+chk(
+  'a team of 4 has 3 non-owner spots — the owner always holds one seat',
+  spotsOf(t1, []).length === 3,
+)
+chk(
+  'spot labels come from the team’s own roles, in order',
+  spotsOf(t1, []).map((s) => s.roleLabel).join(',') === 'Builder,Designer,Analyst',
+)
+chk(
+  'the owner is never a spot occupant',
+  spotsOf(t1, [member('t1', 'owner')]).every((s) => s.member?.userId !== 'owner'),
+)
+chk('filledCount counts the owner', filledCount(t1, []) === 1)
+chk('filledCount counts pending members too', filledCount(t1, [member('t1', 'u1', { status: 'pending' })]) === 2)
+
+// -------------------------------------------------------------- availability
+
+const full = team('t2', { size: 2 })
+chk(
+  'LISTED IS NOT OPEN: a public team with no free seat is not available',
+  availableTeams([full], [member('t2', 'u1')], 'me').length === 0,
+  'a full team must not be offered and then reject people',
+)
+chk(
+  'an invite-only team is never listed',
+  availableTeams([team('t3', { visibility: 'invite' })], [], 'me').length === 0,
+)
+chk('your own team is not something you can join', availableTeams([team('t4', { ownerId: 'me' })], [], 'me').length === 0)
+chk(
+  'a team you are already on is not something you can join',
+  availableTeams([team('t5')], [member('t5', 'me')], 'me').length === 0,
+)
+chk('a public team with a free seat IS available', availableTeams([team('t6')], [], 'me').length === 1)
+chk(
+  'event scope filters the list',
+  availableTeams([team('t7', { eventId: 'e1' }), team('t8', { eventId: 'e2' })], [], 'me', {
+    eventId: 'e1',
+  }).length === 1,
+)
+
+// ------------------------------------------------------- one team per event
+
+const owned = team('t9', { ownerId: 'me', eventId: 'e1' })
+chk(
+  'owning a team at an event conflicts with joining another there',
+  !!conflictForEvent([owned], [], 'me', 'e1'),
+)
+chk(
+  'the limit is PER EVENT, not global — a different event is no conflict',
+  !conflictForEvent([owned], [], 'me', 'e2'),
+  'owning a class team must not block a hackathon invite',
+)
+chk(
+  'sole owner leaving would DISBAND, and the warning must say so',
+  conflictForEvent([owned], [], 'me', 'e1')?.wouldDisband === true,
+)
+chk(
+  'owner with members leaving does NOT disband — it needs a new owner',
+  conflictForEvent([owned], [member('t9', 'u1')], 'me', 'e1')?.wouldDisband === false,
+)
+chk(
+  'merely being a member also conflicts',
+  !!conflictForEvent([team('t10', { eventId: 'e1' })], [member('t10', 'me')], 'me', 'e1'),
+)
+chk('myTeams covers both owned and joined', myTeams([owned, team('t11')], [member('t11', 'me')], 'me').length === 2)
+
+// -------------------------------------------------------------- throttling
+
+chk('a fresh pair may request', canRequest([], 't1', 'me').allowed)
+chk(
+  'you cannot stack a second request while one is pending',
+  !canRequest([req()], 't1', 'me').allowed,
+)
+chk(
+  `after ${REQUEST_LIMIT} declines a cooldown starts`,
+  afterDecline(req({ attempts: REQUEST_LIMIT })).blockedUntil !== undefined,
+)
+chk(
+  'a decline below the limit starts no cooldown',
+  afterDecline(req({ attempts: 1 })).blockedUntil === undefined,
+)
+const cooling = afterDecline(req({ attempts: REQUEST_LIMIT, status: 'declined' }))
+chk('a cooldown blocks further requests', !canRequest([cooling], 't1', 'me').allowed)
+chk(
+  'the cooldown expires',
+  canRequest([cooling], 't1', 'me', Date.now() + COOLDOWN_MS + 1000).allowed,
+)
+chk(
+  'the attempt after the cooldown is the last one',
+  afterDecline(req({ attempts: REQUEST_LIMIT + 1 })).exhausted === true,
+)
+chk(
+  'an exhausted pair can never request again',
+  !canRequest([req({ status: 'declined', exhausted: true })], 't1', 'me').allowed,
+)
+chk(
+  'INVITES are never throttled — an owner can always invite',
+  afterDecline(req({ direction: 'invite', attempts: 9 })).exhausted === undefined,
+  'otherwise three unlucky declines permanently block a team from recruiting someone it later wants',
+)
+
+// ----------------------------------------------------------------- matches
+
+const yes = (fromId: string, toId: string): Interest => ({ fromId, toId, choice: 'yes' })
+chk(
+  'one-sided interest is NOT a match',
+  deriveMatchesFrom([yes('u1', 'me')], 'me').length === 0,
+)
+chk('mutual interest IS a match', deriveMatchesFrom([yes('u1', 'me'), yes('me', 'u1')], 'me').length === 1)
+chk(
+  'a match carries no project — it is a person link',
+  !('projectId' in (deriveMatchesFrom([yes('u1', 'me'), yes('me', 'u1')], 'me')[0] as object)),
+)
+chk(
+  'a `later` from them never becomes a match',
+  deriveMatchesFrom([{ fromId: 'u1', toId: 'me', choice: 'later' }, yes('me', 'u1')], 'me').length === 0,
+)
+chk(
+  'interestedIn lists people waiting on you',
+  interestedIn([yes('u1', 'me'), yes('u2', 'me'), yes('me', 'u3')], 'me').sort().join(',') === 'u1,u2',
+)
+
+let failed = 0
+for (const { label, ok, detail } of checks) {
+  if (!ok) failed++
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? `  [${detail}]` : ''}`)
+}
+console.log(`\n${checks.length - failed}/${checks.length} passed`)
+process.exit(failed ? 1 : 0)

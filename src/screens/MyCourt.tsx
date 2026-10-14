@@ -4,17 +4,20 @@ import { CourtManager } from '../components/CourtManager'
 import { NewProjectModal } from '../components/NewProjectModal'
 import { useStore } from '../state/store'
 
-/** Outbound side of the handshake: teams I asked to join, and where each
- * ask stands. Lives on MyCourt so the whole team picture is one screen. */
+/**
+ * Outbound side of the handshake: teams I asked to join and where each ask
+ * stands. Lives on MyCourt so the whole team picture is one screen.
+ */
 function MyAsks({ goChat }: { goChat: () => void }) {
-  const { state, userById, dismissJoin } = useStore()
-  if (state.joinRequests.length === 0) return null
+  const { state, userById, teamById } = useStore()
+  const mine = state.requests.filter((r) => r.userId === 'me' && r.direction === 'request')
+  if (mine.length === 0) return null
   return (
     <section aria-label="Teams you asked to join">
       <h2 className="section-h">Teams you asked to join</h2>
       <div className="my-asks">
-        {state.joinRequests.map((r) => {
-          const team = state.openTeams.find((t) => t.id === r.teamId)
+        {mine.map((r) => {
+          const team = teamById(r.teamId)
           if (!team) return null
           const owner = userById(team.ownerId)
           const first = owner?.name.split(' ')[0]
@@ -26,17 +29,17 @@ function MyAsks({ goChat }: { goChat: () => void }) {
                 <em>
                   {r.status === 'pending' && `asked as ${r.roleLabel} · waiting on ${first}`}
                   {r.status === 'accepted' && `you're on as ${r.roleLabel} · ${first} said yes`}
-                  {r.status === 'declined' && 'they went with someone else this time'}
+                  {r.status === 'declined' &&
+                    (r.exhausted
+                      ? 'declined · no more requests for this team'
+                      : `declined · ${Math.max(0, 3 - r.attempts)} request${
+                          3 - r.attempts === 1 ? '' : 's'
+                        } left`)}
                 </em>
               </span>
               {r.status === 'accepted' && (
                 <button className="btn primary small" onClick={goChat}>
                   Chat
-                </button>
-              )}
-              {r.status === 'declined' && (
-                <button className="btn ghost small" onClick={() => dismissJoin(team.id)}>
-                  Dismiss
                 </button>
               )}
             </div>
@@ -47,13 +50,29 @@ function MyAsks({ goChat }: { goChat: () => void }) {
   )
 }
 
+/**
+ * MyCourt: the formal side of the app. A court is the committed artifact —
+ * created deliberately, joined only by an accepted request or invite. You
+ * can't drag a stranger onto it; recruiting happens through the handshake.
+ */
 export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => void }) {
   const store = useStore()
-  const { state, matches, userById, setActiveProject, openCourtFlow, pendingRequests, resolveRequest } = store
+  const {
+    userById,
+    setActiveTeam,
+    openCourtFlow,
+    incomingRequests,
+    answerRequest,
+    rosterOf,
+    myTeams,
+    activeSpots,
+  } = store
   const [editing, setEditing] = useState(false)
 
+  const activeTeam = store.activeTeam
+
   // first-timers have no court: the creation experience is the screen
-  if (!store.activeProject || !store.activeCourt) {
+  if (!activeTeam) {
     return (
       <div className="screen mycourt">
         <header className="screen-head">
@@ -61,7 +80,10 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
           <p className="subtitle">You don’t have a court yet.</p>
         </header>
         <div className="build-cta">
-          <p className="build-cta-line">Every team starts with a court.</p>
+          <p className="build-cta-line">
+            Every team starts with a court. You don’t need one to browse people or ask to join
+            someone else’s.
+          </p>
           <button className="btn primary" onClick={() => openCourtFlow()}>
             Build your court
           </button>
@@ -70,39 +92,48 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
       </div>
     )
   }
-  const activeProject = store.activeProject
-  const activeCourt = store.activeCourt
 
-  const projectMatches = matches.filter((m) => m.projectId === activeProject.id)
-  const filled = activeCourt.spots.filter((s) => s.occupantId).length
+  const roster = rosterOf(activeTeam.id)
+  const confirmed = roster.filter((m) => m.status === 'confirmed')
+  const requests = incomingRequests(activeTeam.id)
+  const isOwner = activeTeam.ownerId === 'me'
 
   return (
     <div className="screen mycourt">
       <header className="screen-head row">
         <div>
           <h1>MyCourt</h1>
-          <p className="subtitle">{activeProject.name}</p>
+          <p className="subtitle">
+            {activeTeam.name}
+            {activeTeam.visibility === 'invite' && (
+              <span className="tag-pill" style={{ marginLeft: 8 }}>
+                Invite only
+              </span>
+            )}
+          </p>
         </div>
         <div className="court-head-actions">
-          {state.projects.length > 1 && (
+          {myTeams.length > 1 && (
             <select
               className="project-select"
-              value={activeProject.id}
-              aria-label="Switch project"
-              onChange={(e) => setActiveProject(e.target.value)}
+              value={activeTeam.id}
+              aria-label="Switch team"
+              onChange={(e) => setActiveTeam(e.target.value)}
             >
-              {state.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
+              {myTeams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
                 </option>
               ))}
             </select>
           )}
-          <button className="btn ghost small" onClick={() => setEditing(true)}>
-            Edit
-          </button>
+          {isOwner && (
+            <button className="btn ghost small" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          )}
           <button className="btn ghost small" onClick={() => openCourtFlow()}>
-            + New project
+            + New team
           </button>
         </div>
       </header>
@@ -110,43 +141,46 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
       <div className="scoreboard" role="status">
         <span className="scoreboard-cell">
           <span className="scoreboard-num">
-            {filled}/{activeProject.teamSize - 1}
+            {roster.length}/{activeTeam.size - 1}
           </span>
           <span className="scoreboard-label">Spots</span>
         </span>
         <span className="scoreboard-divider" />
         <span className="scoreboard-cell">
-          <span className="scoreboard-num gold">{projectMatches.length}</span>
-          <span className="scoreboard-label">
-            {projectMatches.length === 1 ? 'Match' : 'Matches'}
-          </span>
+          <span className="scoreboard-num gold">{confirmed.length}</span>
+          <span className="scoreboard-label">Confirmed</span>
         </span>
-        {activeProject.neededRoles.length > 0 && (
+        {activeTeam.roles.length > 0 && (
           <>
             <span className="scoreboard-divider" />
             <span className="scoreboard-cell wide">
-              <span className="scoreboard-roles">{activeProject.neededRoles.join(' · ')}</span>
-              <span className="scoreboard-label">Needed</span>
+              <span className="scoreboard-roles">{activeTeam.roles.join(' · ')}</span>
+              <span className="scoreboard-label">Roles</span>
             </span>
           </>
         )}
       </div>
 
-      {pendingRequests().length > 0 && (
+      {/* Inbound asks. Only the owner can answer them, and accepting is what
+          puts someone on the roster — nothing else does. */}
+      {isOwner && requests.length > 0 && (
         <section className="join-requests" aria-label="Requests to join">
-          {pendingRequests().map((req) => {
+          {requests.map((req) => {
             const u = userById(req.userId)
             if (!u) return null
             return (
               <div key={req.id} className="join-request">
                 <Avatar name={u.name} photoUrl={u.photoUrl} size={38} />
                 <span className="join-request-text">
-                  <strong>{u.name}</strong> asked to join
+                  <strong>{u.name}</strong> asked to join as {req.roleLabel}
                 </span>
-                <button className="btn primary small" onClick={() => resolveRequest(u.id, true)}>
+                <button
+                  className="btn primary small"
+                  onClick={() => answerRequest(req.id, true)}
+                >
                   Accept
                 </button>
-                <button className="btn ghost small" onClick={() => resolveRequest(u.id, false)}>
+                <button className="btn ghost small" onClick={() => answerRequest(req.id, false)}>
                   Decline
                 </button>
               </div>
@@ -159,35 +193,33 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
 
       <MyAsks goChat={goChat} />
 
-      {filled === 0 && activeCourt.bench.length === 0 && (
+      {activeSpots.every((s) => !s.member) && (
         <div className="empty on-court">
-          <p>Your court is empty</p>
+          <p>No one on your court yet</p>
+          <p className="empty-sub">
+            Match with people in Find, talk it through, then invite them. Nobody joins by accident.
+          </p>
           <button className="btn primary" onClick={goFind}>
-            Find teammates
+            Find people
           </button>
         </div>
       )}
 
-      {projectMatches.length > 0 && (
-        <section className="match-list" aria-labelledby="matches-h">
-          <h2 id="matches-h" className="section-h">
-            Matches
+      {confirmed.length > 0 && (
+        <section className="match-list" aria-labelledby="roster-h">
+          <h2 id="roster-h" className="section-h">
+            On this team
           </h2>
           <ul>
-            {projectMatches.map((m) => {
-              const u = userById(m.userId)!
+            {confirmed.map((m) => {
+              const u = userById(m.userId)
+              if (!u) return null
               return (
-                <li key={m.id} className="match-item">
+                <li key={m.userId} className="match-item">
                   <Avatar name={u.name} photoUrl={u.photoUrl} size={40} />
                   <div>
                     <strong>{u.name}</strong>
-                    <span className={`strength ${m.strength}`}>
-                      {m.strength === 'starter'
-                        ? 'starter × starter'
-                        : m.strength === 'bench'
-                          ? 'bench × bench'
-                          : 'starter × bench'}
-                    </span>
+                    <span className="strength">{m.roleLabel}</span>
                   </div>
                   <button className="btn primary small" onClick={goChat}>
                     Chat
@@ -199,7 +231,7 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
         </section>
       )}
 
-      {editing && <NewProjectModal editProject={activeProject} onClose={() => setEditing(false)} />}
+      {editing && <NewProjectModal editProject={activeTeam} onClose={() => setEditing(false)} />}
     </div>
   )
 }

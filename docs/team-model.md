@@ -4,8 +4,9 @@ The model the app is moving to. Written down because it changes the shape of
 `Match`, deletes three types, and repoints the signature drag interaction —
 all of which the UI is built against.
 
-Status: **agreed, not yet implemented.** The code still runs the v1 model
-described at the bottom.
+Status: **data model implemented** (see the implementation notes at the
+bottom). The surfaces work but have not been redesigned around it yet — that's
+the next pass.
 
 ---
 
@@ -322,15 +323,63 @@ majors and must not lead with a CS-cluster major.
 
 ---
 
-## v1, for reference
+## What landed, and what hasn't
 
-What the code does today, until this lands:
+**Implemented.** `src/logic/teams.ts` holds the pure rules (spots,
+availability, one-per-event, throttling, match derivation) with 31 behaviour
+checks in `scripts/check-teams.ts`. The store is rebuilt on
+`teams`/`members`/`requests`/`interests`/`saved`.
 
-- `deriveMatches()` returns **confirmed teammates only** — a match *is* a
-  roster member.
-- Drafting someone to your court creates a pending `TeamInvite`; they accept on
-  a timer (`answerInvite`, demo behaviour).
-- `OPEN_TEAMS` is seeded; `requestJoin` fakes the owner's answer on a timer.
-- Scoring is eight weighted factors in `WEIGHTS` (`src/logic/matching.ts`) with
-  renormalization for absent factors.
-- `FindScope` (`all | event | class`) exists and works, but defaults to `all`.
+| Gone | Replaced by |
+| --- | --- |
+| `Project` + `Court` + `OpenTeam` | one `Team` + `TeamMember` rows |
+| `Court.bench` | `state.saved` — a private bookmark, no team needed |
+| `Draft` / `DraftTarget` | `Interest` (`yes` / `later`) |
+| `Match { projectId, strength }` | `Match { userId }` — a person link |
+| `MatchStrength`, `SCOUT_PROJECT` | nothing; both were artifacts of the old model |
+
+Behaviour that changed where you'll see it:
+
+- **Find's save-heart** is a private bookmark. It used to add to the court's
+  bench, which meant saving someone forced you through court creation first.
+- **ProfileSheet** offers Interested / Invite / Save / Not right now. "Add to
+  bench" and the drag-onto-your-court overlay are gone — a gesture can't put
+  anyone on a roster.
+- **Drag on the court REASSIGNS ROLES** among people already on the team. Drop
+  someone on another position and the two swap labels. The gesture survived;
+  its meaning changed.
+- **The bench tray** is now an "Invited" tray showing who hasn't answered.
+- **MatchCelebration** says "You matched with X", not "X is on your team" — a
+  match never granted a roster seat.
+- **Chat's thread header** shows the teams you're each on instead of naming a
+  project a match no longer has.
+- **Event pages** list available teams (public *and* with a seat free) and warn
+  about the one-team-per-event cost before you ask.
+
+**Not done.** The surfaces are adapted, not redesigned:
+
+- MyCourt and CourtManager still look like v1 with v2 data behind them.
+- There is no dedicated "browse available teams" screen outside event pages.
+- Teams, members, requests and interests are **client-only** — none of it is in
+  Postgres yet, so it all resets on refresh. The tables are sketched below.
+- Sharing a team's roster into a chat isn't built.
+- Demo scaffolding still simulates the other side of every handshake on a
+  timer (`answerLater` in the store).
+
+### Next-pass tables
+
+```
+teams(id, owner_id, name, type, size, visibility, event_id, class_code,
+      deadline, blurb, owner_role)
+team_roles(team_id, idx, role_label)
+team_members(team_id, user_id, role_label, status)
+join_requests(id, team_id, user_id, role_label, direction, status,
+              attempts, blocked_until, exhausted)
+interests(from_id, to_id, choice)
+saved(user_id, saved_user_id)
+messages(id, thread_id, from_id, body, created_at)
+```
+
+The mutual-accept rule should be a database invariant, not just app logic: a
+member row may only reach `confirmed` when a matching accepted request exists.
+Enforce it with a trigger.
