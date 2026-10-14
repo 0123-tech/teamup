@@ -2,7 +2,7 @@ import { useState, type ComponentType } from 'react'
 import { domainFor } from '../data/domains'
 import { CLASS_CHIPS, PROJECT_TEMPLATES } from '../data/seed'
 import { useStore } from '../state/store'
-import type { Project } from '../types'
+import type { Team, TeamVisibility } from '../types'
 import {
   BookIcon,
   BriefcaseIcon,
@@ -35,9 +35,9 @@ export function NewProjectModal({
   editProject,
 }: {
   onClose: () => void
-  editProject?: Project
+  editProject?: Team
 }) {
-  const { state, createProject, updateProject } = useStore()
+  const { state, createTeam, updateTeam, rosterOf } = useStore()
   const [template, setTemplate] = useState(
     editProject
       ? PROJECT_TEMPLATES.find((t) => t.type === editProject.type) ?? PROJECT_TEMPLATES[0]
@@ -46,11 +46,13 @@ export function NewProjectModal({
       : PROJECT_TEMPLATES[0],
   )
   const [name, setName] = useState(editProject?.name ?? PROJECT_TEMPLATES[0].defaultName)
-  const [teamSize, setTeamSize] = useState(editProject?.teamSize ?? PROJECT_TEMPLATES[0].teamSize)
-  const [roles, setRoles] = useState<string[]>(editProject?.neededRoles ?? PROJECT_TEMPLATES[0].roles)
+  const [teamSize, setTeamSize] = useState(editProject?.size ?? PROJECT_TEMPLATES[0].teamSize)
+  const [roles, setRoles] = useState<string[]>(editProject?.roles ?? PROJECT_TEMPLATES[0].roles)
   const [eventId, setEventId] = useState<string>(editProject?.eventId ?? '')
   const [classCode, setClassCode] = useState<string>(editProject?.classCode ?? '')
   const [deadline, setDeadline] = useState(editProject?.deadline ?? '')
+  // Private teams are unlisted and take no requests — the owner invites.
+  const [visibility, setVisibility] = useState<TeamVisibility>(editProject?.visibility ?? 'open')
   const [blurb, setBlurb] = useState(editProject?.blurb ?? '')
 
   // Any kind of project can be tied to an event — a case comp, a research
@@ -86,8 +88,9 @@ export function NewProjectModal({
   const submit = () => {
     const common = {
       name: name.trim() || template.defaultName,
-      teamSize,
-      neededRoles: roles,
+      size: teamSize,
+      roles,
+      visibility,
       eventId: eventId || undefined,
       deadline: deadline.trim() || undefined,
       blurb: blurb.trim() || undefined,
@@ -95,14 +98,12 @@ export function NewProjectModal({
       // `undefined` here would wipe a class the project already had
       ...(ownsClass ? { classCode: classCode || undefined } : {}),
     }
-    if (editProject) updateProject(editProject.id, common)
-    else createProject({ ...common, type: template.type })
+    if (editProject) updateTeam(editProject.id, common)
+    else createTeam({ ...common, type: template.type })
     onClose()
   }
 
-  const filled = editProject
-    ? (state.courts[editProject.id]?.spots.filter(Boolean).length ?? 0)
-    : 0
+  const filled = editProject ? rosterOf(editProject.id).length : 0
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -203,6 +204,26 @@ export function NewProjectModal({
             </select>
           </label>
         )}
+
+        <fieldset className="field">
+          <legend>Who can join?</legend>
+          <div className="chip-row">
+            {([
+              ['open', 'Anyone can ask', 'Listed on its event and class, and takes join requests.'],
+              ['invite', 'Invite only', 'Unlisted. You invite people; nobody can request.'],
+            ] as [TeamVisibility, string, string][]).map(([value, label, hint]) => (
+              <button
+                key={value}
+                className={`filter-chip ${visibility === value ? 'on' : ''}`}
+                aria-pressed={visibility === value}
+                title={hint}
+                onClick={() => setVisibility(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
 
         <label className="field">
           Deadline <span className="dim">(optional)</span>

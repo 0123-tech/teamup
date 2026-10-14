@@ -91,9 +91,9 @@ export function Home({ goFind }: { goFind: () => void }) {
     state,
     setScope,
     toggleOpenToJoin,
-    activeCourt,
-    openCourtFlow,
+    activeSpots,
     interestedInYou,
+    deprioritized,
     dismissProfilePrompt,
   } = useStore()
   /** the step ProfileSetup should open on, or null when it's closed */
@@ -131,17 +131,16 @@ export function Home({ goFind }: { goFind: () => void }) {
 
   // Zone 3: people worth a look, ranked by the real algorithm
   const discover = useMemo(() => {
-    const placed = [
-      ...(activeCourt?.spots ?? []).map((s) => s.occupantId),
-      ...(activeCourt?.bench ?? []),
-    ].filter((id): id is string => !!id)
+    const onMyTeam = activeSpots
+      .map((sp) => sp.member?.userId)
+      .filter((id): id is string => !!id)
     return rankCandidates(state.users, {
       viewer: state.me,
-      exclude: placed,
+      exclude: onMyTeam,
       interestedInYou,
-      deprioritized: state.deprioritized,
+      deprioritized,
     }).slice(0, 5)
-  }, [state, activeCourt, interestedInYou])
+  }, [state, activeSpots, interestedInYou, deprioritized])
 
   const suggestedSkills = POPULAR_SKILLS.filter(
     (s) => !state.me.skills.some((k) => k.name === s),
@@ -151,12 +150,17 @@ export function Home({ goFind }: { goFind: () => void }) {
     setScope({ kind: 'class', id: code })
     goFind()
   }
+  /**
+   * "Find a team for this event" now just scopes Find to it.
+   *
+   * It used to force you through court creation first, which was v1 logic
+   * leaking out: Find was a drafting surface for a court you owned, so you
+   * needed a court before you could look at anyone. That's backwards —
+   * browsing who else is going to an event is the thing you do BEFORE
+   * deciding to start a team, and plenty of people should never start one at
+   * all. Creating a court stays available, deliberately, from MyCourt.
+   */
   const findTeamFor = (id: string) => {
-    // no court yet: build one for this event first (creation flow prefills it)
-    if (!activeCourt) {
-      openCourtFlow(id)
-      return
-    }
     setScope({ kind: 'event', id })
     goFind()
   }

@@ -1,6 +1,11 @@
 /**
  * In-memory state behind a thin API so a real backend can slot in later:
  * components only touch `useStore()` — never the seed modules directly.
+ *
+ * v2 model (docs/team-model.md): ONE `Team` type whoever owns it, roster rows
+ * in `members`, a two-sided `JoinRequest` handshake, and `Interest` swipes
+ * whose mutual 'yes' is a Match between two PEOPLE. v1's Project/Court +
+ * OpenTeam split and the bench are gone.
  */
 import {
   createContext,
@@ -13,21 +18,41 @@ import {
   type ReactNode,
 } from 'react'
 import * as backend from '../api/client'
-import { ICEBREAKERS, ME_ID, OPEN_TEAMS, seedDrafts, seedEvents, seedMe, seedUsers } from '../data/seed'
-import { domainFor } from '../data/domains'
+import {
+  ICEBREAKERS,
+  ME_ID,
+  seedEvents,
+  seedInterests,
+  seedMe,
+  seedMembers,
+  seedTeams,
+  seedUsers,
+} from '../data/seed'
+import {
+  afterDecline,
+  availableTeams,
+  canRequest,
+  conflictForEvent,
+  deriveMatchesFrom,
+  interestedIn,
+  myTeams as myTeamsOf,
+  spotsOf,
+  type EventConflict,
+  type RequestGate,
+  type Spot,
+} from '../logic/teams'
 import type {
   CampusEvent,
-  Court,
-  CourtSpot,
-  DraftTarget,
   FindScope,
   GroupChat,
+  Interest,
   JoinRequest,
   Match,
   Message,
-  OpenTeam,
-  Project,
-  TeamInvite,
+  ProjectType,
+  Team,
+  TeamMember,
+  TeamVisibility,
   User,
 } from '../types'
 
@@ -35,83 +60,53 @@ interface State {
   me: User
   users: User[]
   events: CampusEvent[]
-  projects: Project[]
-  activeProjectId: string
-  courts: Record<string, Court>
-  /** the mutual-accept handshake records (invites out, requests in) */
-  invites: TeamInvite[]
-  /** other students' teams that are recruiting */
-  openTeams: OpenTeam[]
-  /** my outbound asks to join those teams */
-  joinRequests: JoinRequest[]
+
+  // ------------------------------------------------------------- v2 teams
+  /** every team in view, whoever owns it. ONE type for all of them. */
+  teams: Team[]
+  /** roster rows; the owner is implicit and never stored here */
+  members: TeamMember[]
+  /** the two-sided handshake, in both directions, plus throttle state */
+  requests: JoinRequest[]
+  /** which of my teams MyCourt is showing */
+  activeTeamId: string
+
+  // --------------------------------------------------------- v2 discovery
+  /**
+   * Swipes. 'yes' both ways = a match. 'later' is MY demote of someone and
+   * never reaches them. Replaces v1's Draft records, which conflated "wants
+   * to connect" with "wants you on their roster".
+   */
+  interests: Interest[]
+  /** private bookmark list. Not a signal, not a handshake, nobody sees it. */
+  saved: string[]
+
   messages: Message[]
-  /** user-created group chats — invitation only, never auto-generated */
   groups: GroupChat[]
   findScope: FindScope
   openToJoin: boolean
-  /** the court-creation experience overlay; eventId prefills the event beat */
+  /** the team-creation overlay; eventId prefills the event beat */
   courtFlow: { open: boolean; eventId?: string }
   seenMatchIds: string[]
   repliedThreads: string[]
-  /** threadId → when the user last had that thread open, for unread counts */
   readAt: Record<string, number>
-  /**
-   * People the viewer sent to the back of the Find grid. Deliberately a
-   * demote, not a block: the profile stays reachable, it just isn't in front
-   * of you. In a 30-person class, passing on someone before they've filled in
-   * a bio must not remove them from the only pool there is.
-   */
-  deprioritized: string[]
-  /** the user tapped "Not now" on the finish-your-profile card */
   profilePromptDismissed: boolean
-  /**
-   * Whether we're talking to a real backend. 'checking' until the boot probe
-   * answers; 'seeded' means the app is running on in-memory seed data (plain
-   * `npm run dev`, or a deployment with no database yet) and every write
-   * stays local. Components read this to be honest about persistence.
-   */
   backend: 'checking' | 'live' | 'seeded'
-  /** true once the signed-in account has been loaded from the server */
   hydrated: boolean
 }
-
-const emptyCourt = (project: Project): Court => {
-  const domain = domainFor(project.type)
-  return {
-    projectId: project.id,
-    ownerId: project.ownerId,
-    // each spot carries the role it needs: the creator's chosen roles first,
-    // domain defaults for the rest
-    spots: Array.from({ length: project.teamSize - 1 }, (_, i): CourtSpot => ({
-      roleLabel: project.neededRoles[i] ?? domain.positions[i]?.role ?? 'Open role',
-      occupantId: null,
-      status: 'open',
-    })),
-    bench: [],
-  }
-}
-
-const spotOf = (court: Court, userId: string) =>
-  court.spots.findIndex((s) => s.occupantId === userId)
 
 const initialState: State = {
   me: seedMe,
   users: seedUsers,
   events: seedEvents,
-  // no preset court — the creation flow builds the first one
-  projects: [],
-  activeProjectId: '',
-  courts: {},
-  // seed candidates who want in: they've REQUESTED to join your first court
-  invites: seedDrafts.map((d, i) => ({
-    id: `req_${i}`,
-    projectId: '*', // attaches to the user's first-created court
-    userId: d.byUserId,
-    direction: 'request' as const,
-    status: 'pending' as const,
-  })),
-  openTeams: OPEN_TEAMS,
-  joinRequests: [],
+  // other students' teams are ordinary Team rows now
+  teams: seedTeams,
+  members: seedMembers,
+  requests: [],
+  activeTeamId: '',
+  // a few people already said yes to you; say yes back and it's a match
+  interests: seedInterests,
+  saved: [],
   messages: [],
   groups: [],
   findScope: { kind: 'all' },
@@ -120,46 +115,40 @@ const initialState: State = {
   seenMatchIds: [],
   repliedThreads: [],
   readAt: {},
-  deprioritized: [],
   profilePromptDismissed: false,
   backend: 'checking',
   hydrated: false,
 }
 
-/**
- * What an edit may change. Partial on purpose: an OMITTED key is left alone,
- * while a key present as `undefined` clears the field. Callers must therefore
- * only include keys their form actually owns — a form that doesn't show the
- * event picker must not send `eventId` at all.
- */
-export type ProjectPatch = Partial<
-  Pick<
-    Project,
-    | 'name'
-    | 'type'
-    | 'teamSize'
-    | 'neededRoles'
-    | 'eventId'
-    | 'classCode'
-    | 'deadline'
-    | 'blurb'
-    | 'ownerRole'
-  >
->
+export interface NewTeam {
+  name: string
+  type: ProjectType
+  size: number
+  roles: string[]
+  ownerRole?: string
+  visibility: TeamVisibility
+  eventId?: string
+  classCode?: string
+  deadline?: string
+  blurb?: string
+}
+
+export type TeamPatch = Partial<Omit<Team, 'id' | 'ownerId'>>
 
 type Action =
   | { type: 'updateMe'; patch: Partial<User> }
-  | { type: 'draft'; userId: string; target: DraftTarget }
-  | { type: 'placeAt'; userId: string; spotIndex: number }
-  | { type: 'remove'; userId: string }
-  | { type: 'inviteAccepted'; userId: string; projectId: string }
-  | { type: 'resolveRequest'; userId: string; accept: boolean }
-  | { type: 'requestJoin'; teamId: string; roleLabel: string }
-  | { type: 'joinAnswered'; teamId: string; accept: boolean }
-  | { type: 'dismissJoin'; teamId: string }
-  | { type: 'createProject'; project: Project }
-  | { type: 'updateProject'; id: string; patch: ProjectPatch }
-  | { type: 'setActiveProject'; id: string }
+  | { type: 'setInterest'; userId: string; choice: Interest['choice'] | null }
+  | { type: 'toggleSaved'; userId: string }
+  | { type: 'createTeam'; team: Team }
+  | { type: 'updateTeam'; id: string; patch: TeamPatch }
+  | { type: 'disbandTeam'; id: string }
+  | { type: 'transferOwnership'; teamId: string; userId: string }
+  | { type: 'leaveTeam'; teamId: string }
+  | { type: 'openRequest'; request: JoinRequest }
+  | { type: 'answerRequest'; id: string; accept: boolean }
+  | { type: 'assignSpot'; teamId: string; userId: string; roleLabel: string }
+  | { type: 'removeMember'; teamId: string; userId: string }
+  | { type: 'setActiveTeam'; id: string }
   | { type: 'setScope'; scope: FindScope }
   | { type: 'toggleOpenToJoin' }
   | { type: 'openCourtFlow'; eventId?: string }
@@ -171,7 +160,6 @@ type Action =
   | { type: 'markReplied'; matchId: string }
   | { type: 'markMatchSeen'; matchId: string }
   | { type: 'markThreadRead'; threadId: string }
-  | { type: 'setDeprioritized'; userId: string; value: boolean }
   | { type: 'dismissProfilePrompt' }
   | { type: 'setBackend'; backend: State['backend'] }
   | { type: 'hydrate'; me?: User; users?: User[]; events?: CampusEvent[] }
@@ -180,257 +168,150 @@ function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'updateMe':
       return { ...state, me: { ...state.me, ...action.patch, id: state.me.id } }
-    case 'draft': {
-      const court = state.courts[state.activeProjectId]
-      if (!court) return state
-      const cleared = removeFromCourt(court, action.userId)
-      let next: Court
-      let invites = state.invites.filter(
-        (v) => !(v.userId === action.userId && v.projectId === state.activeProjectId && v.status === 'pending' && v.direction === 'invite'),
+
+    case 'setInterest': {
+      // one row per (me → them); choosing again replaces, null clears
+      const rest = state.interests.filter(
+        (i) => !(i.fromId === ME_ID && i.toId === action.userId),
       )
-      if (action.target === 'court') {
-        const openIdx = cleared.spots.findIndex((s) => !s.occupantId)
-        if (openIdx === -1) return state
-        // mutual accept: if they already requested to join, the owner drafting
-        // them completes the handshake — confirmed. Otherwise it's a pending
-        // invite until they accept. NEVER auto-added.
-        const theirRequest = state.invites.find(
-          (v) => v.userId === action.userId && v.direction === 'request' && v.status === 'pending',
-        )
-        const spots = [...cleared.spots]
-        spots[openIdx] = {
-          ...spots[openIdx],
-          occupantId: action.userId,
-          status: theirRequest ? 'confirmed' : 'pending',
-        }
-        next = { ...cleared, spots }
-        if (theirRequest) {
-          invites = invites.map((v) => (v.id === theirRequest.id ? { ...v, status: 'accepted' as const } : v))
-        } else {
-          invites = [
-            ...invites,
-            {
-              id: `inv_${Date.now()}`,
-              projectId: state.activeProjectId,
-              userId: action.userId,
-              direction: 'invite' as const,
-              status: 'pending' as const,
-            },
-          ]
-        }
-      } else {
-        // bench is the owner's private shortlist — no handshake involved
-        next = { ...cleared, bench: [...cleared.bench, action.userId] }
-      }
-      return { ...state, courts: { ...state.courts, [state.activeProjectId]: next }, invites }
-    }
-    case 'placeAt': {
-      const court = state.courts[state.activeProjectId]
-      if (!court || action.spotIndex < 0 || action.spotIndex >= court.spots.length) return state
-      const spots = court.spots.map((s) => ({ ...s }))
-      let bench = court.bench.filter((b) => b !== action.userId)
-      const fromIdx = spotOf(court, action.userId)
-      const occupant = spots[action.spotIndex].occupantId
-      if (occupant === action.userId) return state
-      const movingStatus =
-        fromIdx >= 0
-          ? court.spots[fromIdx].status
-          : state.invites.some(
-                (v) => v.userId === action.userId && v.direction === 'request' && v.status === 'pending',
-              )
-            ? 'confirmed'
-            : 'pending'
-      let invites = state.invites
-      if (fromIdx < 0) {
-        // arriving from the bench/outside: same handshake rules as draft
-        const theirRequest = state.invites.find(
-          (v) => v.userId === action.userId && v.direction === 'request' && v.status === 'pending',
-        )
-        if (theirRequest) {
-          invites = invites.map((v) => (v.id === theirRequest.id ? { ...v, status: 'accepted' as const } : v))
-        } else if (
-          !invites.some(
-            (v) => v.userId === action.userId && v.direction === 'invite' && v.status === 'pending',
-          )
-        ) {
-          invites = [
-            ...invites,
-            {
-              id: `inv_${Date.now()}`,
-              projectId: state.activeProjectId,
-              userId: action.userId,
-              direction: 'invite' as const,
-              status: 'pending' as const,
-            },
-          ]
-        }
-      }
-      if (fromIdx >= 0) {
-        // swap: statuses travel with their occupants; roleLabels stay put
-        spots[fromIdx] = {
-          ...spots[fromIdx],
-          occupantId: occupant,
-          status: occupant ? spots[action.spotIndex].status : 'open',
-        }
-      } else if (occupant) {
-        bench = [...bench, occupant] // displaced player subs to the bench
-      }
-      spots[action.spotIndex] = {
-        ...spots[action.spotIndex],
-        occupantId: action.userId,
-        status: movingStatus === 'open' ? 'pending' : movingStatus,
-      }
       return {
         ...state,
-        courts: { ...state.courts, [state.activeProjectId]: { ...court, spots, bench } },
-        invites,
+        interests: action.choice
+          ? [...rest, { fromId: ME_ID, toId: action.userId, choice: action.choice }]
+          : rest,
       }
     }
-    case 'remove': {
-      const court = state.courts[state.activeProjectId]
-      if (!court) return state
+
+    case 'toggleSaved':
       return {
         ...state,
-        courts: { ...state.courts, [state.activeProjectId]: removeFromCourt(court, action.userId) },
-        invites: state.invites.filter(
-          (v) => !(v.userId === action.userId && v.status === 'pending' && v.direction === 'invite'),
+        saved: state.saved.includes(action.userId)
+          ? state.saved.filter((id) => id !== action.userId)
+          : [...state.saved, action.userId],
+      }
+
+    case 'createTeam':
+      return {
+        ...state,
+        teams: [...state.teams, action.team],
+        activeTeamId: action.team.id,
+      }
+
+    case 'updateTeam':
+      return {
+        ...state,
+        teams: state.teams.map((t) => (t.id === action.id ? { ...t, ...action.patch } : t)),
+      }
+
+    case 'disbandTeam':
+      // the team and every trace of it: roster, handshakes, its chat thread
+      return {
+        ...state,
+        teams: state.teams.filter((t) => t.id !== action.id),
+        members: state.members.filter((m) => m.teamId !== action.id),
+        requests: state.requests.filter((r) => r.teamId !== action.id),
+        activeTeamId: state.activeTeamId === action.id ? '' : state.activeTeamId,
+      }
+
+    case 'transferOwnership': {
+      const team = state.teams.find((t) => t.id === action.teamId)
+      if (!team) return state
+      // the new owner vacates their seat; the old owner takes it, keeping the
+      // roster the same size instead of silently losing a person
+      const theirRow = state.members.find(
+        (m) => m.teamId === team.id && m.userId === action.userId,
+      )
+      return {
+        ...state,
+        teams: state.teams.map((t) =>
+          t.id === team.id ? { ...t, ownerId: action.userId } : t,
         ),
-      }
-    }
-    case 'inviteAccepted': {
-      // the candidate said yes: their pending spot becomes confirmed
-      const court = state.courts[action.projectId]
-      if (!court) return state
-      const idx = spotOf(court, action.userId)
-      if (idx < 0 || court.spots[idx].status !== 'pending') return state
-      const spots = court.spots.map((s, i) => (i === idx ? { ...s, status: 'confirmed' as const } : s))
-      return {
-        ...state,
-        courts: { ...state.courts, [action.projectId]: { ...court, spots } },
-        invites: state.invites.map((v) =>
-          v.userId === action.userId && v.projectId === action.projectId && v.status === 'pending'
-            ? { ...v, status: 'accepted' as const }
-            : v,
-        ),
-      }
-    }
-    case 'resolveRequest': {
-      const request = state.invites.find(
-        (v) => v.userId === action.userId && v.direction === 'request' && v.status === 'pending',
-      )
-      if (!request) return state
-      const invites = state.invites.map((v) =>
-        v.id === request.id ? { ...v, status: action.accept ? ('accepted' as const) : ('declined' as const) } : v,
-      )
-      if (!action.accept) return { ...state, invites }
-      const court = state.courts[state.activeProjectId]
-      if (!court) return { ...state, invites }
-      const openIdx = court.spots.findIndex((s) => !s.occupantId)
-      if (openIdx === -1) return { ...state, invites }
-      // they asked, the owner accepted: mutual — confirmed immediately
-      const spots = court.spots.map((s, i) =>
-        i === openIdx ? { ...s, occupantId: action.userId, status: 'confirmed' as const } : s,
-      )
-      return {
-        ...state,
-        invites,
-        courts: {
-          ...state.courts,
-          [state.activeProjectId]: { ...court, spots, bench: court.bench.filter((b) => b !== action.userId) },
-        },
-      }
-    }
-    case 'requestJoin': {
-      // one live ask per team; asking again after a decline starts fresh
-      if (state.joinRequests.some((r) => r.teamId === action.teamId && r.status === 'pending'))
-        return state
-      return {
-        ...state,
-        joinRequests: [
-          ...state.joinRequests.filter((r) => r.teamId !== action.teamId),
+        members: [
+          ...state.members.filter(
+            (m) => !(m.teamId === team.id && m.userId === action.userId),
+          ),
           {
-            id: `jr_${Date.now()}`,
-            teamId: action.teamId,
-            roleLabel: action.roleLabel,
-            status: 'pending' as const,
+            teamId: team.id,
+            userId: team.ownerId,
+            roleLabel: theirRow?.roleLabel ?? team.ownerRole ?? 'Teammate',
+            status: 'confirmed' as const,
           },
         ],
       }
     }
-    case 'joinAnswered': {
-      const req = state.joinRequests.find(
-        (r) => r.teamId === action.teamId && r.status === 'pending',
-      )
-      if (!req) return state
-      const joinRequests = state.joinRequests.map((r) =>
-        r.id === req.id
-          ? { ...r, status: action.accept ? ('accepted' as const) : ('declined' as const) }
-          : r,
-      )
-      if (!action.accept) return { ...state, joinRequests }
-      // accepted: the team fills that role
-      const openTeams = state.openTeams.map((t) =>
-        t.id === action.teamId
-          ? {
-              ...t,
-              filled: t.filled + 1,
-              openRoles: t.openRoles.filter((r) => r !== req.roleLabel),
-            }
-          : t,
-      )
-      return { ...state, joinRequests, openTeams }
-    }
-    case 'dismissJoin':
+
+    case 'leaveTeam':
       return {
         ...state,
-        joinRequests: state.joinRequests.filter((r) => r.teamId !== action.teamId),
+        members: state.members.filter(
+          (m) => !(m.teamId === action.teamId && m.userId === ME_ID),
+        ),
+        requests: state.requests.filter(
+          (r) => !(r.teamId === action.teamId && r.userId === ME_ID),
+        ),
       }
-    case 'createProject': {
-      const invites = state.invites.map((v) =>
-        v.projectId === '*' ? { ...v, projectId: action.project.id } : v,
+
+    case 'openRequest':
+      return { ...state, requests: [...state.requests, action.request] }
+
+    case 'answerRequest': {
+      const request = state.requests.find((r) => r.id === action.id)
+      if (!request || request.status !== 'pending') return state
+      if (!action.accept) {
+        return {
+          ...state,
+          requests: state.requests.map((r) => (r.id === request.id ? afterDecline(r) : r)),
+        }
+      }
+      // accepted by the other side: both have now agreed, so confirmed
+      const already = state.members.some(
+        (m) => m.teamId === request.teamId && m.userId === request.userId,
       )
       return {
         ...state,
-        invites,
-        projects: [...state.projects, action.project],
-        courts: { ...state.courts, [action.project.id]: emptyCourt(action.project) },
-        activeProjectId: action.project.id,
+        requests: state.requests.map((r) =>
+          r.id === request.id ? { ...r, status: 'accepted' as const } : r,
+        ),
+        members: already
+          ? state.members.map((m) =>
+              m.teamId === request.teamId && m.userId === request.userId
+                ? { ...m, status: 'confirmed' as const }
+                : m,
+            )
+          : [
+              ...state.members,
+              {
+                teamId: request.teamId,
+                userId: request.userId,
+                roleLabel: request.roleLabel,
+                status: 'confirmed' as const,
+              },
+            ],
       }
     }
-    case 'updateProject': {
-      const court = state.courts[action.id]
-      const project = state.projects.find((p) => p.id === action.id)
-      if (!court || !project) return state
-      // merge first, then read: a patch that omits teamSize or type must
-      // resize against the project's own values, not undefined
-      const next = { ...project, ...action.patch }
-      const size = next.teamSize - 1
-      const domain = domainFor(next.type)
-      // resize: keep spot objects; overflow occupants sub to the bench
-      const spots = court.spots.slice(0, size).map((s, i) => ({
-        ...s,
-        roleLabel: next.neededRoles[i] ?? s.roleLabel,
-      }))
-      const overflow = court.spots
-        .slice(size)
-        .map((s) => s.occupantId)
-        .filter((id): id is string => !!id)
-      while (spots.length < size)
-        spots.push({
-          roleLabel:
-            next.neededRoles[spots.length] ?? domain.positions[spots.length]?.role ?? 'Open role',
-          occupantId: null,
-          status: 'open',
-        })
-      const bench = [...court.bench, ...overflow]
+
+    case 'assignSpot':
+      // drag-to-assign among people ALREADY on the roster. Recruiting is
+      // formal in v2, so this only ever relabels, never adds.
       return {
         ...state,
-        projects: state.projects.map((p) => (p.id === action.id ? next : p)),
-        courts: { ...state.courts, [action.id]: { ...court, spots, bench } },
+        members: state.members.map((m) =>
+          m.teamId === action.teamId && m.userId === action.userId
+            ? { ...m, roleLabel: action.roleLabel }
+            : m,
+        ),
       }
-    }
-    case 'setActiveProject':
-      return { ...state, activeProjectId: action.id }
+
+    case 'removeMember':
+      return {
+        ...state,
+        members: state.members.filter(
+          (m) => !(m.teamId === action.teamId && m.userId === action.userId),
+        ),
+      }
+
+    case 'setActiveTeam':
+      return { ...state, activeTeamId: action.id }
     case 'setScope':
       return { ...state, findScope: action.scope }
     case 'toggleOpenToJoin':
@@ -464,13 +345,6 @@ function reducer(state: State, action: Action): State {
       return { ...state, seenMatchIds: [...state.seenMatchIds, action.matchId] }
     case 'markThreadRead':
       return { ...state, readAt: { ...state.readAt, [action.threadId]: Date.now() } }
-    case 'setDeprioritized':
-      return {
-        ...state,
-        deprioritized: action.value
-          ? [...new Set([...state.deprioritized, action.userId])]
-          : state.deprioritized.filter((id) => id !== action.userId),
-      }
     case 'dismissProfilePrompt':
       return { ...state, profilePromptDismissed: true }
     case 'setBackend':
@@ -478,15 +352,10 @@ function reducer(state: State, action: Action): State {
     case 'hydrate':
       return {
         ...state,
-        // the server's copy wins on hydrate, but keep the local id so every
-        // ME_ID reference in the tree stays valid
         me: action.me ? { ...action.me, id: ME_ID } : state.me,
-        // An EMPTY list is treated as "nothing to show yet", not as "the
-        // campus is empty". The pool excludes you, so a brand-new database
-        // always answers [] to its first user — blanking Find on their very
-        // first screen is the worst possible read of that. Once real people
-        // sign up this stops mattering; until then the sample cohort stands
-        // in, and Settings says the app is running partly on sample data.
+        // An EMPTY list means "nothing to show yet", not "the campus is
+        // empty". The pool excludes you, so a brand-new database always
+        // answers [] to its first user.
         users: action.users?.length ? action.users : state.users,
         events: action.events?.length ? action.events : state.events,
         hydrated: true,
@@ -496,73 +365,19 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-function removeFromCourt(court: Court, userId: string): Court {
-  return {
-    ...court,
-    spots: court.spots.map((s) =>
-      s.occupantId === userId ? { ...s, occupantId: null, status: 'open' as const } : s,
-    ),
-    bench: court.bench.filter((b) => b !== userId),
-  }
-}
-
-/** A "match" = a CONFIRMED teammate: both sides said yes (owner invited and
- * they accepted, or they requested and the owner accepted). One-sided is
- * only ever a pending spot, never a match. */
-export function deriveMatches(state: State): Match[] {
-  const matches: Match[] = []
-  for (const project of state.projects) {
-    const court = state.courts[project.id]
-    if (!court) continue
-    for (const s of court.spots) {
-      if (s.occupantId && s.status === 'confirmed') {
-        matches.push({
-          id: `m_${s.occupantId}_${project.id}`,
-          userId: s.occupantId,
-          projectId: project.id,
-          strength: 'starter',
-        })
-      }
-    }
-  }
-  // joining someone ELSE's team is also a mutual accept — an accepted
-  // outbound request is a match with that team's owner
-  for (const r of state.joinRequests) {
-    if (r.status !== 'accepted') continue
-    const team = state.openTeams.find((t) => t.id === r.teamId)
-    if (team) {
-      matches.push({
-        id: `m_join_${team.id}`,
-        userId: team.ownerId,
-        projectId: team.id,
-        strength: 'starter',
-      })
-    }
-  }
-  return matches
-}
-
 /**
- * Unread counts per thread (1:1 matches and groups alike).
- *
- * "Unread" means messages FROM SOMEONE ELSE that arrived after the last time
- * the user had that thread open. The previous rule — "this match has no
- * messages at all" — meant a thread went quiet forever the moment you sent
- * the first message, so replies never badged.
- *
- * The one non-message case kept on purpose: a confirmed teammate you have
- * never opened is worth a single nudge, which is what the NEW pill shows.
+ * Unread per thread. "Unread" = messages FROM SOMEONE ELSE since the last
+ * time the thread was open. A confirmed teammate you've never opened is worth
+ * one nudge, which is what the NEW pill shows.
  */
 export function deriveUnread(state: State, matches: Match[]): Record<string, number> {
   const counts: Record<string, number> = {}
-
   const incomingSinceRead = (threadId: string) => {
     const since = state.readAt[threadId] ?? 0
     return state.messages.filter(
       (m) => m.matchId === threadId && m.fromId !== ME_ID && m.ts > since,
     ).length
   }
-
   for (const match of matches) {
     const unread = incomingSinceRead(match.id)
     if (unread > 0) {
@@ -573,68 +388,81 @@ export function deriveUnread(state: State, matches: Match[]): Record<string, num
       !state.readAt[match.id] && !state.messages.some((m) => m.matchId === match.id)
     if (untouched) counts[match.id] = 1
   }
-
   for (const group of state.groups) {
     const unread = incomingSinceRead(group.id)
     if (unread > 0) counts[group.id] = unread
   }
-
   return counts
 }
 
 interface StoreApi {
   state: State
+  /** mutual-interest connections. People, not roster seats. */
   matches: Match[]
-  /** null until the user builds a court via the creation flow */
-  activeProject: Project | null
-  activeCourt: Court | null
+  /** people who said yes to you first — these float to the top of Find */
+  interestedInYou: string[]
+  /** people you sent to the back of the grid */
+  deprioritized: string[]
   userById: (id: string) => User | undefined
   updateMe: (patch: Partial<User>) => void
-  draft: (userId: string, target: DraftTarget) => void
-  placeAt: (userId: string, spotIndex: number) => void
-  remove: (userId: string) => void
-  createProject: (p: Omit<Project, 'id' | 'ownerId'>) => void
-  updateProject: (id: string, patch: ProjectPatch) => void
-  setActiveProject: (id: string) => void
+
+  // ------------------------------------------------------------- discovery
+  /** say yes (connect) or later (demote); null clears the choice */
+  setInterest: (userId: string, choice: Interest['choice'] | null) => void
+  /** private bookmark. Needs no team and tells nobody. */
+  toggleSaved: (userId: string) => void
+
+  // ----------------------------------------------------------------- teams
+  /** teams you own or are on */
+  myTeams: Team[]
+  activeTeam: Team | null
+  /** the non-owner seats of the active team, in order */
+  activeSpots: Spot[]
+  teamById: (id: string) => Team | undefined
+  rosterOf: (teamId: string) => TeamMember[]
+  /** public teams with a seat free, optionally scoped to an event or class */
+  availableTeams: (scope?: { eventId?: string; classCode?: string }) => Team[]
+  createTeam: (team: NewTeam) => string
+  updateTeam: (id: string, patch: TeamPatch) => void
+  disbandTeam: (id: string) => void
+  transferOwnership: (teamId: string, userId: string) => void
+  leaveTeam: (teamId: string) => void
+  setActiveTeam: (id: string) => void
+  assignSpot: (teamId: string, userId: string, roleLabel: string) => void
+  removeMember: (teamId: string, userId: string) => void
+
+  // ------------------------------------------------------------ handshakes
+  /** ask to join someone's public team */
+  requestJoin: (teamId: string, roleLabel: string) => void
+  /** owner invites someone — allowed even if they're out of requests */
+  inviteToTeam: (teamId: string, userId: string, roleLabel: string) => void
+  answerRequest: (id: string, accept: boolean) => void
+  /** may this person ask this team right now, and why not */
+  requestGate: (teamId: string) => RequestGate
+  /** my outstanding ask for a team, if any */
+  myRequestFor: (teamId: string) => JoinRequest | undefined
+  /** pending asks from others for a team I own */
+  incomingRequests: (teamId: string) => JoinRequest[]
+  /**
+   * What joining this event would cost me — one team per event, so it names
+   * the team I'd leave and whether leaving destroys it.
+   */
+  eventConflict: (eventId?: string, exceptTeamId?: string) => EventConflict | undefined
+
   setScope: (scope: FindScope) => void
   toggleOpenToJoin: () => void
   openCourtFlow: (eventId?: string) => void
   closeCourtFlow: () => void
-  /** pending join-requests for the active court */
-  pendingRequests: () => TeamInvite[]
-  /**
-   * Ids of people who have expressed interest in the viewer. These float to
-   * the top of the Find grid — it's the strongest signal available and it
-   * costs nothing to surface.
-   */
-  interestedInYou: string[]
-  resolveRequest: (userId: string, accept: boolean) => void
-  /** ask to join someone else's team; the demo owner answers after a beat */
-  requestJoin: (teamId: string, roleLabel: string) => void
-  /** clear a declined (or stuck) outbound request from the list */
-  dismissJoin: (teamId: string) => void
-  /** my outbound request for a team, if any */
-  joinRequestFor: (teamId: string) => JoinRequest | undefined
   createGroup: (name: string, memberIds: string[], imageHue: number) => string
   addToGroup: (groupId: string, userIds: string[]) => void
   leaveGroup: (groupId: string) => void
   sendGroupMessage: (groupId: string, text: string) => void
   sendMessage: (matchId: string, toUserId: string, text: string) => void
   markMatchSeen: (matchId: string) => void
-  /** threadId → count of messages from others since you last looked */
   unreadByThread: Record<string, number>
   unreadTotal: number
-  /** call when a thread is on screen; also call as new messages land in it */
   markThreadRead: (threadId: string) => void
-  /** send someone to the back of the grid, or bring them back */
-  setDeprioritized: (userId: string, value: boolean) => void
-  /** hide the finish-your-profile card for this session */
   dismissProfilePrompt: () => void
-  /**
-   * Sign in (or sign up — same call). Resolves once the account exists;
-   * rejects with the server's message so the gate can show it. With no
-   * backend it just records the name locally so the tester still works.
-   */
   signIn: (name: string, email: string) => Promise<void>
   signOut: () => Promise<void>
   icebreakers: (userId: string) => string[]
@@ -647,18 +475,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state)
   stateRef.current = state
 
-  // The boot probe, kept as a promise so anything that needs the answer can
-  // await it instead of racing it — signing in within the first few hundred
-  // milliseconds would otherwise silently take the offline path.
   const probe = useRef<Promise<boolean> | null>(null)
   const backendReady = useCallback(async () => {
-    probe.current ??= backend.probeBackend().then((state) => state === 'ready')
+    probe.current ??= backend.probeBackend().then((st) => st === 'ready')
     return probe.current
   }, [])
 
-  // Boot: find out whether there's a backend, and if there is, pick up any
-  // session this device already has. Everything stays on seed data until and
-  // unless this succeeds, so a failure here degrades rather than blocks.
   useEffect(() => {
     let cancelled = false
     void (async () => {
@@ -686,67 +508,77 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [backendReady])
 
-  /** persist a profile patch; local state has already been updated */
+  const userById = useCallback(
+    (id: string) =>
+      id === ME_ID ? stateRef.current.me : stateRef.current.users.find((u) => u.id === id),
+    [],
+  )
+
   const persistMe = useCallback((patch: Partial<User>) => {
     if (stateRef.current.backend !== 'live') return
     const body = { ...patch }
     // A photo upload is a blob: URL pointing at this tab's memory — storing it
-    // would persist a link that's dead on the next load. Real uploads need a
-    // file store (Vercel Blob); until then the photo stays session-local and
-    // the generated initials tile is what everyone else sees.
+    // would persist a link that's dead on the next load.
     if (body.photoUrl?.startsWith('blob:')) delete body.photoUrl
     backend.saveProfile(body).catch((err: unknown) => {
       console.error('[teamup] profile save failed', err)
     })
   }, [])
 
-  const signIn = useCallback(async (name: string, email: string) => {
-    if (!(await backendReady())) {
-      dispatch({ type: 'updateMe', patch: { name, email } })
-      return
-    }
-    // mark live here too: the boot effect gets there on its own, but a profile
-    // save that lands first would otherwise be dropped as "offline"
-    dispatch({ type: 'setBackend', backend: 'live' })
-    const me = await backend.signIn(name, email)
-    dispatch({ type: 'hydrate', me })
-    try {
-      dispatch({ type: 'hydrate', me, users: await backend.fetchUsers() })
-    } catch {
-      // the pool can wait; being signed in is the part that mattered
-    }
-  }, [backendReady])
+  const signIn = useCallback(
+    async (name: string, email: string) => {
+      if (!(await backendReady())) {
+        dispatch({ type: 'updateMe', patch: { name, email } })
+        return
+      }
+      dispatch({ type: 'setBackend', backend: 'live' })
+      const me = await backend.signIn(name, email)
+      dispatch({ type: 'hydrate', me })
+      try {
+        dispatch({ type: 'hydrate', me, users: await backend.fetchUsers() })
+      } catch {
+        // the pool can wait; being signed in is the part that mattered
+      }
+    },
+    [backendReady],
+  )
 
   const signOut = useCallback(async () => {
     if (stateRef.current.backend === 'live') await backend.signOut().catch(() => {})
     window.location.reload()
   }, [])
 
-  const userById = useCallback(
-    (id: string) => (id === ME_ID ? stateRef.current.me : stateRef.current.users.find((u) => u.id === id)),
-    [],
-  )
-
-  const answerInvite = useCallback((userId: string) => {
-    // Demo dynamics: seed candidates answer a pending invite after a beat.
-    // Almost everyone accepts; someone already on a full team declines by
-    // never confirming (their spot stays visibly pending).
-    const candidate = stateRef.current.users.find((u) => u.id === userId)
-    if (!candidate || candidate.onFullTeam) return
-    const delay = candidate.willReciprocate ? 1500 : 3200 + Math.random() * 2500
-    const projectId = stateRef.current.activeProjectId
-    window.setTimeout(() => dispatch({ type: 'inviteAccepted', userId, projectId }), delay)
+  /**
+   * DEMO DYNAMICS — all of this comes out with the real backend.
+   * The other side of every handshake is simulated on a timer: seeded people
+   * answer invites and requests after a beat, and `willReciprocate` decides
+   * who says yes back to an expression of interest.
+   */
+  const answerLater = useCallback((fn: () => void, min = 1500, spread = 2200) => {
+    window.setTimeout(fn, min + Math.random() * spread)
   }, [])
 
-  const draft = useCallback(
-    (userId: string, target: DraftTarget) => {
-      const hadRequest = stateRef.current.invites.some(
-        (v) => v.userId === userId && v.direction === 'request' && v.status === 'pending',
+  const setInterest = useCallback(
+    (userId: string, choice: Interest['choice'] | null) => {
+      dispatch({ type: 'setInterest', userId, choice })
+      if (choice !== 'yes') return
+      const them = stateRef.current.users.find((u) => u.id === userId)
+      const alreadyMutual = stateRef.current.interests.some(
+        (i) => i.fromId === userId && i.toId === ME_ID && i.choice === 'yes',
       )
-      dispatch({ type: 'draft', userId, target })
-      if (target === 'court' && !hadRequest) answerInvite(userId)
+      // demo: people who'd reciprocate say yes back shortly, which lands as a
+      // match. Anyone already on a full team simply never answers.
+      if (!alreadyMutual && them?.willReciprocate && !them.onFullTeam) {
+        answerLater(() =>
+          dispatch({
+            type: 'setInterest',
+            userId,
+            choice: 'yes',
+          }),
+        )
+      }
     },
-    [answerInvite],
+    [answerLater],
   )
 
   const sendMessage = useCallback((matchId: string, toUserId: string, text: string) => {
@@ -761,7 +593,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         window.setTimeout(() => {
           dispatch({
             type: 'send',
-            message: { id: `msg_${Date.now()}_r`, matchId, fromId: toUserId, text: reply, ts: Date.now() },
+            message: {
+              id: `msg_${Date.now()}_r`,
+              matchId,
+              fromId: toUserId,
+              text: reply,
+              ts: Date.now(),
+            },
           })
         }, 1400)
       }
@@ -769,46 +607,105 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const api = useMemo<StoreApi>(() => {
-    const activeProject = state.projects.find((p) => p.id === state.activeProjectId) ?? null
-    const matches = deriveMatches(state)
+    const matches = deriveMatchesFrom(state.interests, ME_ID)
     const unreadByThread = deriveUnread(state, matches)
-    // anyone with a live request to join one of your courts has, by any
-    // reasonable reading, expressed interest in you
-    const interestedInYou = [
-      ...new Set(
-        state.invites
-          .filter((v) => v.direction === 'request' && v.status !== 'declined')
-          .map((v) => v.userId),
-      ),
-    ]
+    const mine = myTeamsOf(state.teams, state.members, ME_ID)
+    const activeTeam = mine.find((t) => t.id === state.activeTeamId) ?? mine[0] ?? null
+
     return {
       state,
       matches,
-      unreadByThread,
-      unreadTotal: Object.values(unreadByThread).reduce((sum, n) => sum + n, 0),
-      interestedInYou,
-      activeProject,
-      activeCourt: state.courts[state.activeProjectId] ?? null,
+      interestedInYou: interestedIn(state.interests, ME_ID),
+      deprioritized: state.interests
+        .filter((i) => i.fromId === ME_ID && i.choice === 'later')
+        .map((i) => i.toId),
       userById,
       updateMe: (patch) => {
         dispatch({ type: 'updateMe', patch })
         persistMe(patch)
       },
-      draft,
-      placeAt: (userId, spotIndex) => {
-        const court = state.courts[state.activeProjectId]
-        const wasOnCourt = court?.spots.some((s) => s.occupantId === userId)
-        const hadRequest = state.invites.some(
-          (v) => v.userId === userId && v.direction === 'request' && v.status === 'pending',
-        )
-        dispatch({ type: 'placeAt', userId, spotIndex })
-        if (!wasOnCourt && !hadRequest) answerInvite(userId)
+
+      setInterest,
+      toggleSaved: (userId) => dispatch({ type: 'toggleSaved', userId }),
+
+      myTeams: mine,
+      activeTeam,
+      activeSpots: activeTeam ? spotsOf(activeTeam, state.members) : [],
+      teamById: (id) => state.teams.find((t) => t.id === id),
+      rosterOf: (teamId) => state.members.filter((m) => m.teamId === teamId),
+      availableTeams: (scope) => availableTeams(state.teams, state.members, ME_ID, scope),
+
+      createTeam: (team) => {
+        const id = `t_${Date.now()}`
+        dispatch({ type: 'createTeam', team: { ...team, id, ownerId: ME_ID } })
+        return id
       },
-      remove: (userId) => dispatch({ type: 'remove', userId }),
-      createProject: (p) =>
-        dispatch({ type: 'createProject', project: { ...p, id: `p_${Date.now()}`, ownerId: ME_ID } }),
-      updateProject: (id, patch) => dispatch({ type: 'updateProject', id, patch }),
-      setActiveProject: (id) => dispatch({ type: 'setActiveProject', id }),
+      updateTeam: (id, patch) => dispatch({ type: 'updateTeam', id, patch }),
+      disbandTeam: (id) => dispatch({ type: 'disbandTeam', id }),
+      transferOwnership: (teamId, userId) =>
+        dispatch({ type: 'transferOwnership', teamId, userId }),
+      leaveTeam: (teamId) => dispatch({ type: 'leaveTeam', teamId }),
+      setActiveTeam: (id) => dispatch({ type: 'setActiveTeam', id }),
+      assignSpot: (teamId, userId, roleLabel) =>
+        dispatch({ type: 'assignSpot', teamId, userId, roleLabel }),
+      removeMember: (teamId, userId) => dispatch({ type: 'removeMember', teamId, userId }),
+
+      requestJoin: (teamId, roleLabel) => {
+        const gate = canRequest(stateRef.current.requests, teamId, ME_ID)
+        if (!gate.allowed) return
+        const id = `jr_${Date.now()}`
+        dispatch({
+          type: 'openRequest',
+          request: {
+            id,
+            teamId,
+            userId: ME_ID,
+            roleLabel,
+            direction: 'request',
+            status: 'pending',
+            attempts: gate.attemptsUsed + 1,
+          },
+        })
+        // demo: the owner answers after a beat. Owners already on a full team
+        // decline; everyone else accepts.
+        const team = stateRef.current.teams.find((t) => t.id === teamId)
+        const owner = stateRef.current.users.find((u) => u.id === team?.ownerId)
+        answerLater(() => dispatch({ type: 'answerRequest', id, accept: !owner?.onFullTeam }), 2200)
+      },
+
+      inviteToTeam: (teamId, userId, roleLabel) => {
+        const id = `inv_${Date.now()}`
+        dispatch({
+          type: 'openRequest',
+          request: {
+            id,
+            teamId,
+            userId,
+            roleLabel,
+            direction: 'invite',
+            status: 'pending',
+            attempts: 0,
+          },
+        })
+        const them = stateRef.current.users.find((u) => u.id === userId)
+        if (!them?.onFullTeam) {
+          answerLater(() => dispatch({ type: 'answerRequest', id, accept: true }))
+        }
+      },
+
+      answerRequest: (id, accept) => dispatch({ type: 'answerRequest', id, accept }),
+      requestGate: (teamId) => canRequest(state.requests, teamId, ME_ID),
+      myRequestFor: (teamId) =>
+        [...state.requests]
+          .reverse()
+          .find((r) => r.teamId === teamId && r.userId === ME_ID && r.direction === 'request'),
+      incomingRequests: (teamId) =>
+        state.requests.filter(
+          (r) => r.teamId === teamId && r.direction === 'request' && r.status === 'pending',
+        ),
+      eventConflict: (eventId, exceptTeamId) =>
+        conflictForEvent(state.teams, state.members, ME_ID, eventId, exceptTeamId),
+
       setScope: (scope) => dispatch({ type: 'setScope', scope }),
       toggleOpenToJoin: () => {
         dispatch({ type: 'toggleOpenToJoin' })
@@ -816,36 +713,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       openCourtFlow: (eventId) => dispatch({ type: 'openCourtFlow', eventId }),
       closeCourtFlow: () => dispatch({ type: 'closeCourtFlow' }),
-      pendingRequests: () =>
-        state.invites.filter(
-          (v) =>
-            v.direction === 'request' &&
-            v.status === 'pending' &&
-            (v.projectId === state.activeProjectId || v.projectId === '*'),
-        ),
-      resolveRequest: (userId, accept) => dispatch({ type: 'resolveRequest', userId, accept }),
-      requestJoin: (teamId, roleLabel) => {
-        const team = stateRef.current.openTeams.find((t) => t.id === teamId)
-        if (!team || stateRef.current.joinRequests.some((r) => r.teamId === teamId && r.status === 'pending'))
-          return
-        dispatch({ type: 'requestJoin', teamId, roleLabel })
-        // demo dynamics: owners already on a full team decline, everyone
-        // else accepts. A real backend replaces this with the owner's call.
-        const owner = stateRef.current.users.find((u) => u.id === team.ownerId)
-        const accept = !owner?.onFullTeam
-        window.setTimeout(
-          () => dispatch({ type: 'joinAnswered', teamId, accept }),
-          2200 + Math.random() * 2600,
-        )
-      },
-      dismissJoin: (teamId) => dispatch({ type: 'dismissJoin', teamId }),
-      joinRequestFor: (teamId) => state.joinRequests.find((r) => r.teamId === teamId),
+
       createGroup: (name, memberIds, imageHue) => {
         const id = `g_${Date.now()}`
-        dispatch({
-          type: 'createGroup',
-          group: { id, name, imageHue, memberIds, createdBy: ME_ID },
-        })
+        dispatch({ type: 'createGroup', group: { id, name, imageHue, memberIds, createdBy: ME_ID } })
         return id
       },
       addToGroup: (groupId, userIds) => dispatch({ type: 'addToGroup', groupId, userIds }),
@@ -855,7 +726,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           type: 'send',
           message: { id: `msg_${Date.now()}`, matchId: groupId, fromId: ME_ID, text, ts: Date.now() },
         })
-        // demo dynamics: one member replies once per thread
         if (!stateRef.current.repliedThreads.includes(groupId)) {
           dispatch({ type: 'markReplied', matchId: groupId })
           const group = stateRef.current.groups.find((g) => g.id === groupId)
@@ -880,18 +750,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       sendMessage,
       markMatchSeen: (matchId) => dispatch({ type: 'markMatchSeen', matchId }),
+      unreadByThread,
+      unreadTotal: Object.values(unreadByThread).reduce((sum, n) => sum + n, 0),
       markThreadRead: (threadId) => dispatch({ type: 'markThreadRead', threadId }),
-      setDeprioritized: (userId, value) =>
-        dispatch({ type: 'setDeprioritized', userId, value }),
       dismissProfilePrompt: () => dispatch({ type: 'dismissProfilePrompt' }),
       signIn,
       signOut,
       icebreakers: (userId) => {
         const u = state.users.find((x) => x.id === userId)
-        return u ? ICEBREAKERS(u.name, activeProject?.name ?? 'a project') : []
+        // v2: joining is decided in conversation, so the openers ask the
+        // questions that actually decide it
+        return u ? ICEBREAKERS(u.name, activeTeam?.name ?? 'a project') : []
       },
     }
-  }, [state, userById, draft, sendMessage, answerInvite, persistMe, signIn, signOut])
+  }, [state, userById, persistMe, setInterest, sendMessage, answerLater, signIn, signOut])
 
   return <StoreContext.Provider value={api}>{children}</StoreContext.Provider>
 }

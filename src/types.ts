@@ -69,21 +69,6 @@ export interface User {
   cannedReply: string
 }
 
-export interface Project {
-  id: string
-  ownerId: string
-  name: string
-  type: ProjectType
-  teamSize: number // 2–6, set by creator
-  neededRoles: string[]
-  eventId?: string
-  classCode?: string
-  deadline?: string
-  blurb?: string
-  /** the owner's own position label (they occupy the point) */
-  ownerRole?: string
-}
-
 export interface CampusEvent {
   id: string
   name: string
@@ -146,71 +131,103 @@ export interface Opportunity {
   cta: 'Claim' | 'Learn more' | 'RSVP'
 }
 
-export type DraftTarget = 'court' | 'bench'
+/**
+ * ============================ v2 TEAM MODEL ============================
+ * See docs/team-model.md. Two layers, deliberately different in weight:
+ *
+ *   DISCOVERY  casual, reversible. Find → interest → mutual = Match → chat.
+ *              A match is a connection between two PEOPLE. It says nothing
+ *              about teams.
+ *   TEAMS      formal. One owner. Joined only by an explicit request or
+ *              invite that the other side accepts. Never by a gesture.
+ *
+ * v1 modelled "my team" (Project + Court) and "other people's teams"
+ * (OpenTeam) as unrelated types, and nothing could create an OpenTeam — they
+ * were seeded fiction. That contradiction is what made the bench incoherent:
+ * it was half-connect, half-join, so it read as neither.
+ * =======================================================================
+ */
 
-export interface Draft {
-  byUserId: string
-  targetUserId: string
-  target: DraftTarget
-}
+/** open = listed and accepts requests · invite = unlisted, owner invites only */
+export type TeamVisibility = 'open' | 'invite'
 
-export type SpotStatus = 'open' | 'pending' | 'confirmed'
-
-/** one position on a court: the role it needs, who's slotted, and whether
- * both sides have agreed (joining is always a mutual accept) */
-export interface CourtSpot {
-  roleLabel: string
-  occupantId: string | null
-  status: SpotStatus
-}
-
-export interface Court {
-  projectId: string
-  ownerId: string
-  spots: CourtSpot[] // length === teamSize - 1 (the owner holds the point)
-  bench: string[] // owner's private shortlist — no consent involved
-}
-
-/** the two-sided handshake: owner invites, or candidate requests to join */
-export interface TeamInvite {
-  id: string
-  projectId: string
-  userId: string // the candidate
-  direction: 'invite' | 'request'
-  status: 'pending' | 'accepted' | 'declined'
-}
-
-/** another student's team that's recruiting — the target of an outbound
- * join request. Same mutual-accept rule, from the other side: you ask,
- * the owner accepts, THEN you're on. */
-export interface OpenTeam {
+/**
+ * A team. ONE type for every team on campus, whoever owns it.
+ * `roles` are the labels for the non-owner spots — flavour, not commitments.
+ */
+export interface Team {
   id: string
   ownerId: string
   name: string
   type: ProjectType
-  eventId?: string
-  pitch: string
+  /** total seats including the owner, 2–6 */
   size: number
-  /** members already on the team, owner included */
-  filled: number
-  openRoles: string[]
+  /** spot labels for the non-owner seats, in order */
+  roles: string[]
+  /** the owner's own label */
+  ownerRole?: string
+  visibility: TeamVisibility
+  eventId?: string
+  classCode?: string
+  deadline?: string
+  blurb?: string
 }
 
-/** my outbound ask to join someone else's team */
+/** `pending` = one side has agreed, `confirmed` = both have */
+export type MemberStatus = 'pending' | 'confirmed'
+
+export interface TeamMember {
+  teamId: string
+  userId: string
+  roleLabel: string
+  status: MemberStatus
+}
+
+/**
+ * The two-sided handshake. `request` = they asked to join; `invite` = the
+ * owner asked them. Either way the OTHER side has to accept.
+ *
+ * `attempts` backs the throttle: 3 requests, a week's cooldown, one final
+ * try, then never again for that team. The cap applies to requests only —
+ * an owner can always invite someone who has run out of requests, or three
+ * unlucky declines would permanently block a team from recruiting someone
+ * it later decides it wants.
+ */
 export interface JoinRequest {
   id: string
   teamId: string
+  userId: string
   roleLabel: string
+  direction: 'request' | 'invite'
   status: 'pending' | 'accepted' | 'declined'
+  /** requests this person has made to this team, declines included */
+  attempts: number
+  /** epoch ms; set when a cooldown starts */
+  blockedUntil?: number
+  /** no further requests ever, for this team */
+  exhausted?: boolean
 }
 
-export type MatchStrength = 'starter' | 'mixed' | 'bench'
+/**
+ * A swipe. `yes` = want to connect, `later` = send to the back of the grid.
+ * `later` is a DEMOTE, never a block: in a 30-person class, passing on
+ * someone before they've written a bio must not remove them from the only
+ * pool there is.
+ */
+export interface Interest {
+  fromId: string
+  toId: string
+  choice: 'yes' | 'later'
+}
 
+/**
+ * Mutual `yes`. A connection between two people — NOT a roster seat.
+ * (v1's Match carried projectId and strength; both are gone.)
+ */
 export interface Match {
   id: string
-  userId: string // the other person
-  projectId: string
-  strength: MatchStrength
+  /** the other person, from the viewer's perspective */
+  userId: string
 }
 
 export interface Message {

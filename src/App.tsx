@@ -208,11 +208,11 @@ function Shell() {
         {tab === 'home' && <Home goFind={() => setTab('find')} />}
         {tab === 'find' && (
           <Find
-            onDrafted={(scored, target) =>
+            onInterested={(scored) =>
               showToast(
-                target === 'court'
-                  ? `Invite sent to ${scored.user.name.split(' ')[0]}`
-                  : `${scored.user.name.split(' ')[0]} moved to your bench`,
+                scored.wantsYou
+                  ? `It's a match with ${scored.user.name.split(' ')[0]}`
+                  : `${scored.user.name.split(' ')[0]} will see you're interested`,
               )
             }
           />

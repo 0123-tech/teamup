@@ -20,8 +20,16 @@ export function EventDetail({
   onClose: () => void
 }) {
   const closeRef = useRef<HTMLButtonElement>(null)
-  const { state, userById, requestJoin, joinRequestFor } = useStore()
-  const teams = state.openTeams.filter((t) => t.eventId === event.id)
+  const { userById, requestJoin, myRequestFor, requestGate, availableTeams, rosterOf, eventConflict } =
+    useStore()
+  /**
+   * AVAILABLE teams only: public, and with a seat actually free. A full team
+   * stays off this list rather than appearing and rejecting people — "listed"
+   * and "accepts requests" are separate conditions on purpose.
+   */
+  const teams = availableTeams({ eventId: event.id })
+  /** one team per event: name what joining would cost before they ask */
+  const conflict = eventConflict(event.id)
 
   useEffect(() => {
     closeRef.current?.focus()
@@ -109,9 +117,22 @@ export function EventDetail({
               <p className="event-teams-sub">
                 Ask for an open role. You&apos;re on the team once the owner accepts.
               </p>
+              {conflict && (
+                <p className="event-teams-warn">
+                  You&apos;re already on <strong>{conflict.team.name}</strong> for this event.
+                  Joining another means leaving it
+                  {conflict.wouldDisband
+                    ? ' — and since you\u2019re its only member, it would be disbanded.'
+                    : ', and naming a new owner if it\u2019s yours.'}
+                </p>
+              )}
               {teams.map((t) => {
                 const owner = userById(t.ownerId)
-                const ask = joinRequestFor(t.id)
+                const ask = myRequestFor(t.id)
+                const gate = requestGate(t.id)
+                const roster = rosterOf(t.id)
+                const taken = roster.map((m) => m.roleLabel)
+                const openRoles = t.roles.filter((r) => !taken.includes(r))
                 return (
                   <article key={t.id} className="team-card">
                     <div className="team-card-top">
@@ -123,20 +144,21 @@ export function EventDetail({
                         </span>
                       </span>
                       <span className="team-card-count">
-                        {t.filled}/{t.size} on
+                        {roster.length + 1}/{t.size} on
                       </span>
                     </div>
-                    <p className="team-card-pitch">{t.pitch}</p>
-                    {ask ? (
+                    {t.blurb && <p className="team-card-pitch">{t.blurb}</p>}
+                    {ask && ask.status !== 'declined' ? (
                       <div className={`team-ask-state ${ask.status}`}>
                         {ask.status === 'pending' &&
                           `Asked to join as ${ask.roleLabel}. Waiting on ${owner?.name.split(' ')[0]}.`}
                         {ask.status === 'accepted' && `You're on this team as ${ask.roleLabel}.`}
-                        {ask.status === 'declined' && 'They went with someone else this time.'}
                       </div>
-                    ) : t.openRoles.length > 0 ? (
+                    ) : !gate.allowed ? (
+                      <div className="team-ask-state declined">{gate.reason}</div>
+                    ) : openRoles.length > 0 ? (
                       <div className="team-roles">
-                        {t.openRoles.map((role) => (
+                        {openRoles.map((role) => (
                           <button
                             key={role}
                             className="team-role-btn"

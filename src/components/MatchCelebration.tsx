@@ -3,7 +3,14 @@ import { useStore } from '../state/store'
 import type { Match } from '../types'
 import { Avatar } from './Avatar'
 
-/** Full-screen mutual-match moment — the one place we go big. */
+/**
+ * Full-screen mutual-match moment — the one place we go big.
+ *
+ * v2: a match is a CONNECTION between two people, not a roster seat. It opens
+ * a chat and nothing else; whether either of you joins the other's team is
+ * decided in that conversation. The old copy ("X is on your team", "You're on
+ * Zot n Go") claimed a team outcome a match never granted.
+ */
 export function MatchCelebration({
   match,
   onChat,
@@ -15,10 +22,6 @@ export function MatchCelebration({
 }) {
   const { state, userById } = useStore()
   const other = userById(match.userId)
-  // accepted outbound ask: the direction flips — you joined THEIR team
-  const joinedTeam = match.id.startsWith('m_join_')
-    ? state.openTeams.find((t) => t.id === match.projectId)
-    : undefined
   const chatRef = useRef<HTMLButtonElement>(null)
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -41,12 +44,8 @@ export function MatchCelebration({
         </div>
       )}
       <div className="celebrate">
-        <p className="celebrate-kicker">It’s official</p>
-        <h2>
-          {joinedTeam
-            ? `You're on ${joinedTeam.name}`
-            : `${other.name.split(' ')[0]} is on your team`}
-        </h2>
+        <p className="celebrate-kicker">You both said yes</p>
+        <h2>You matched with {other.name.split(' ')[0]}</h2>
         <div className="celebrate-pair">
           <Avatar name={state.me.name} photoUrl={state.me.photoUrl} size={88} className="pair-a" />
           <span className="pair-line" aria-hidden="true" />
@@ -54,7 +53,7 @@ export function MatchCelebration({
         </div>
         <p className="celebrate-names">
           You + {other.name.split(' ')[0]}
-          <span className="strength-tag">Both sides said yes</span>
+          <span className="strength-tag">Chat is open — take it from there</span>
         </p>
         <div className="sheet-buttons center">
           <button ref={chatRef} className="btn primary" onClick={onChat}>
