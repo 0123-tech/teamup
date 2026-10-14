@@ -42,6 +42,12 @@ export interface User {
   /** self-reported UCI clubs/orgs — never verified, shown so people can
    * find teammates in their orgs. Opt-in by adding. */
   clubs?: string[]
+  /**
+   * What they want to DO on a team, from TEAM_ROLES. Domain-neutral on
+   * purpose: it's the filter that makes a 300-person lecture browsable, so it
+   * has to mean the same thing across every school. Not the same as skills.
+   */
+  desiredRoles?: string[]
   commitment: 1 | 2 | 3 | 4 // casual … intense
   /**
    * working-style axes, each 0..1:

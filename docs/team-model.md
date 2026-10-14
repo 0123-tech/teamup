@@ -289,8 +289,36 @@ maps onto every domain:
 Multi-select, optional, on the profile. Distinct from skills (what you can do)
 and from the per-spot flavour labels (what a given team calls the position).
 
-> **Open:** is that the right vocabulary? It's the one new piece of profile
-> data v2 asks for, so it's worth getting right before the UI is built.
+**Agreed and implemented.** Multi-select, optional, on the "How you work" step
+of profile setup. Stored in `user_roles`; `TEAM_ROLES` and `ROLE_INFO` live in
+`src/data/domains.ts`. Find filters on role and commitment side by side.
+
+---
+
+## De-biasing beyond the major field
+
+Removing the seeded Informatics major fixed the obvious case. These were the
+structural ones left, each of which quietly made the app feel like it was for
+one school:
+
+| Was | Now |
+| --- | --- |
+| `code` cluster = "Engineering & code", swallowing every engineering major | split into `code` "Software & data" and `making` "Engineering & making" |
+| Mech/Aero/Materials/Biomed/Chem/Electrical → `code` | → `making` |
+| `SKILL_CLUSTERS` started with software — what the area browser shows first | ordered alphabetically by label |
+| `domainFor()` fell back to `hackathon` | falls back to `class` |
+| New-project default was `PROJECT_TEMPLATES[1]`, Hackathon | `[0]`, Class project |
+| Blank profile's Home hero was `events.slice(0,3)[0]` — a hackathon | all-campus events (no domain tags) first |
+| Engineering Expo tagged `['build', 'code']` | `['build', 'making']` |
+
+The worst of these was the cluster. A Mechanical Engineering student opening
+the skills step was offered **Backend dev, Frontend dev, Mobile dev, Machine
+learning, Data engineering** as their home skills — the app had decided
+"engineering" meant "software". Splitting it gives them Hardware, CAD,
+Robotics, Circuits, Prototyping, and Testing instead.
+
+Guarded by `npm run check`: a blank profile's top five must span four or more
+majors and must not lead with a CS-cluster major.
 
 ---
 
