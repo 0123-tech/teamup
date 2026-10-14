@@ -13,7 +13,7 @@ import { loadUser } from './_lib/users.js'
  * never worse than no save.
  */
 
-const MAX = { name: 60, major: 40, bio: 160, lookingFor: 80, skills: 40, classes: 12, clubs: 8 }
+const MAX = { name: 60, major: 40, bio: 160, lookingFor: 80, skills: 40, classes: 12, clubs: 8, roles: 7 }
 
 export default route({
   GET: async (req) => ({ user: await loadUser(await requireUserId(req)) }),
@@ -90,6 +90,16 @@ export default route({
       await db`delete from user_clubs where user_id = ${userId}`
       for (const club of names) {
         await db`insert into user_clubs (user_id, club) values (${userId}, ${club})
+                 on conflict do nothing`
+      }
+    }
+
+    const desiredRoles = arr(body, 'desiredRoles')
+    if (desiredRoles) {
+      const names = dedupe(desiredRoles.map((r) => text(r, 'desiredRoles', 40))).slice(0, MAX.roles)
+      await db`delete from user_roles where user_id = ${userId}`
+      for (const role of names) {
+        await db`insert into user_roles (user_id, role) values (${userId}, ${role})
                  on conflict do nothing`
       }
     }

@@ -2,8 +2,16 @@ import { useMemo, useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { StarIcon } from '../components/Icons'
 import { ProfileSheet } from '../components/ProfileSheet'
-import { SCOUT_PROJECT } from '../data/seed'
+import { TEAM_ROLES } from '../data/domains'
 import { rankCandidates, type Scored } from '../logic/matching'
+
+/** commitment labels mirror ProfileSetup so the filter reads the same */
+const COMMITMENTS = [
+  { level: 1, label: 'Casual' },
+  { level: 2, label: 'Steady' },
+  { level: 3, label: 'Serious' },
+  { level: 4, label: 'All-in' },
+]
 import { useStore } from '../state/store'
 import type { DraftTarget } from '../types'
 
@@ -24,7 +32,8 @@ export function Find({
     interestedInYou,
     setDeprioritized,
   } = useStore()
-  const project = activeProject ?? SCOUT_PROJECT
+  const [roleFilter, setRoleFilter] = useState<string | null>(null)
+  const [commitFilter, setCommitFilter] = useState<number | null>(null)
   const [skillFilter, setSkillFilter] = useState<string | null>(null)
   const [clubFilter, setClubFilter] = useState<string | null>(null)
   const [wantsYouOnly, setWantsYouOnly] = useState(false)
@@ -70,18 +79,40 @@ export function Find({
   const visible = ranked.filter(
     (r) =>
       (!wantsYouOnly || r.wantsYou) &&
+      // role + commitment are the two filters that actually describe what
+      // someone wants, which is what makes a 300-person lecture browsable.
+      // Filtering on skills alone says what they can do, not what they'd take on.
+      (!roleFilter || (r.user.desiredRoles ?? []).includes(roleFilter)) &&
+      (!commitFilter || r.user.commitment === commitFilter) &&
       (!skillFilter || r.user.skills.some((s) => s.name === skillFilter)) &&
       (!clubFilter || (r.user.clubs ?? []).includes(clubFilter)),
   )
   const wantsYouCount = ranked.filter((r) => r.wantsYou).length
-  const needed = new Set(project.neededRoles.map((r) => r.toLowerCase()))
+  // Still highlights skills your own court is short of — a display cue only.
+  // It no longer influences the ORDER; ranking dropped role fit entirely.
+  const needed = new Set((activeProject?.neededRoles ?? []).map((r) => r.toLowerCase()))
 
   return (
     <div className="screen find">
       <header className="screen-head">
         <h1>Find</h1>
+        {/* Find is a scoped people browser, not a drafting surface for one
+            project. Say what the pool IS — the scope is the thing that makes
+            manual browsing work at all. */}
         <p className="subtitle">
-          Drafting for <strong>{project.name}</strong>
+          {scope.kind === 'class' ? (
+            <>
+              Everyone open to teaming up in <strong>{scope.id}</strong>
+            </>
+          ) : scope.kind === 'event' ? (
+            <>
+              Everyone interested in <strong>{scopeEvent?.name ?? 'this event'}</strong>
+            </>
+          ) : (
+            <>
+              <strong>{visible.length}</strong> people across UC Irvine
+            </>
+          )}
         </p>
       </header>
 
@@ -118,6 +149,28 @@ export function Find({
         >
           <StarIcon /> Wants you ({wantsYouCount})
         </button>
+        {TEAM_ROLES.filter((role) => ranked.some((r) => (r.user.desiredRoles ?? []).includes(role))).map(
+          (role) => (
+            <button
+              key={`role-${role}`}
+              className={`filter-chip ${roleFilter === role ? 'on' : ''}`}
+              aria-pressed={roleFilter === role}
+              onClick={() => setRoleFilter((cur) => (cur === role ? null : role))}
+            >
+              {role}
+            </button>
+          ),
+        )}
+        {COMMITMENTS.map((c) => (
+          <button
+            key={`commit-${c.level}`}
+            className={`filter-chip ${commitFilter === c.level ? 'on' : ''}`}
+            aria-pressed={commitFilter === c.level}
+            onClick={() => setCommitFilter((cur) => (cur === c.level ? null : c.level))}
+          >
+            {c.label}
+          </button>
+        ))}
         {skills.map((s) => (
           <button
             key={s}

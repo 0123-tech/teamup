@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchCourses } from '../api/client'
-import { ALL_SKILLS, clusterOf, EVIDENCE_HINTS, MAJORS, POPULAR_SKILLS, SKILL_CLUSTERS, SKILL_INFO } from '../data/domains'
+import { ALL_SKILLS, clusterOf, EVIDENCE_HINTS, MAJORS, POPULAR_SKILLS, ROLE_INFO, SKILL_CLUSTERS, SKILL_INFO, TEAM_ROLES } from '../data/domains'
 import { CLUB_LIST, COURSE_CATALOG } from '../data/seed'
 import { useStore } from '../state/store'
 import type { ClassRef, Skill, SkillLevel } from '../types'
@@ -64,6 +64,7 @@ export function ProfileSetup({
   )
   const [classes, setClasses] = useState<ClassRef[]>(me.classes)
   const [classQuery, setClassQuery] = useState('')
+  const [desiredRoles, setDesiredRoles] = useState<string[]>(me.desiredRoles ?? [])
   const [clubs, setClubs] = useState<string[]>(me.clubs ?? [])
   const [clubQuery, setClubQuery] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -110,14 +111,18 @@ export function ProfileSetup({
     setSkills((cur) => cur.map((s) => (s.name === name ? { ...s, evidence } : s)))
 
   /**
-   * Course search over the real UCI catalog (~9,300 courses), served by
-   * /api/courses. It's too large to bundle, so this queries as you type,
-   * debounced, and falls back to the small offline sample when there's no
-   * backend. Already-added classes are filtered out client-side so the list
-   * never offers something you've picked.
+   * Course search over the real UCI catalog (9,306 courses, every department),
+   * served by /api/courses. Too large to bundle, so this queries as you type.
+   *
+   * When there's no backend — which is EVERY plain `npm run dev`, since Vite
+   * doesn't serve /api — it falls back to the 20-course offline sample. That
+   * fallback used to be silent, which made the whole catalog look missing:
+   * you'd search for your dance class, get nothing, and reasonably conclude
+   * the app only knows about CS. It now says which list it is searching.
    */
   const [courseHits, setCourseHits] = useState<{ code: string; title: string }[]>([])
   const [searching, setSearching] = useState(false)
+  const offlineCatalog = state.backend !== 'live'
 
   useEffect(() => {
     const q = classQuery.trim()
@@ -186,6 +191,7 @@ export function ProfileSetup({
     updateMe({
       name: name.trim() || me.name,
       clubs,
+      desiredRoles,
       photoUrl,
       year,
       major: major.trim() || me.major,
@@ -468,6 +474,34 @@ export function ProfileSetup({
         {step === 2 && (
           <div className="setup-body">
             <section className="setup-section">
+              <h3 className="setup-section-h">
+                What do you want to do on a team? <em>pick any</em>
+              </h3>
+              <p className="setup-hint">
+                What you want to be, not what you can do — your skills already cover that.
+                Someone with design skills might still want to be the presenter. This is how
+                people filter a 300-person lecture down to the handful worth reading.
+              </p>
+              <div className="chip-row">
+                {TEAM_ROLES.map((role) => (
+                  <button
+                    key={role}
+                    className={`skill-chip pick ${desiredRoles.includes(role) ? 'needed' : ''}`}
+                    aria-pressed={desiredRoles.includes(role)}
+                    title={ROLE_INFO[role]}
+                    onClick={() =>
+                      setDesiredRoles((cur) =>
+                        cur.includes(role) ? cur.filter((r) => r !== role) : [...cur, role],
+                      )
+                    }
+                  >
+                    {role}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="setup-section">
               <h3 className="setup-section-h">How much time can you give?</h3>
               <div className="commit-grid">
                 {COMMITMENTS.map((c) => (
@@ -542,7 +576,18 @@ export function ProfileSetup({
                 placeholder="Search all UCI courses — ics 162, bio 94, databases"
                 aria-label="Search courses"
               />
-              {searching && <p className="setup-status">Searching the UCI catalog…</p>}
+              {searching && (
+              <p className="setup-status">
+                {offlineCatalog ? 'Searching the offline sample…' : 'Searching all 9,306 UCI courses…'}
+              </p>
+            )}
+            {offlineCatalog && !searching && (
+              <p className="setup-status warn">
+                Offline: searching a 20-course sample, not the full catalog. Run{' '}
+                <code>npm run dev:api</code> to search all 9,306 UCI courses. You can still type
+                any course code and add it.
+              </p>
+            )}
               {catalogMatches.length > 0 && (
                 <ul className="course-results">
                   {catalogMatches.map((c) => (
@@ -558,7 +603,11 @@ export function ProfileSetup({
               )}
               {classQuery.trim().length >= 2 && !searching && catalogMatches.length === 0 && (
                 <div className="course-fallback">
-                  <p className="setup-status">No course matches that. You can still add it as typed.</p>
+                  <p className="setup-status">
+                    {offlineCatalog
+                      ? 'Not in the offline sample — add it as typed and it will be kept.'
+                      : 'No UCI course matches that. You can still add it as typed.'}
+                  </p>
                   <button
                     className="btn ghost small"
                     onClick={() => addClass(classQuery.trim().toUpperCase().slice(0, 20))}

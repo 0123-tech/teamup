@@ -21,6 +21,28 @@ npm run check      # ranking behaviour checks — run after touching matching.ts
 
 These are all deliberate. Each one looks like a bug or an oversight and isn't.
 
+### The app is for every major, not just ICS
+
+Beyond the blank `seedMe` below, several structural defaults used to privilege
+one school. They're fixed; don't reintroduce them.
+
+- `SKILL_CLUSTERS` is **alphabetical by label on purpose** — it used to start
+  with software, which is what the area browser shows first to anyone with no
+  major set.
+- The `code` cluster is **"Software & data" only**. Engineering disciplines
+  (mech, aero, materials, biomed, chem, electrical) belong to `making`
+  ("Engineering & making"). The old combined cluster offered a Mechanical
+  Engineering student *Backend dev* and *Machine learning* as home skills.
+- `domainFor()` falls back to `class`, not `hackathon`. A class project is the
+  one project type every major actually has.
+- New-project default is `PROJECT_TEMPLATES[0]` (Class project), not `[1]`
+  (Hackathon).
+- A user with no cluster gets **all-campus events** on Home, never
+  `events.slice(0, 3)` — the array starts with a hackathon.
+
+`npm run check` guards this: a blank profile's top five must span ≥4 majors and
+must not lead with a CS-cluster major.
+
 ### `seedMe` must stay blank — never give it a major
 
 `src/data/seed.ts` seeds the signed-in user with **no major, no year, no
@@ -91,6 +113,13 @@ catalog is larger than the app, so it is never bundled. `COURSE_CATALOG` in
 
 Search splits a query into letters + number so student shorthand resolves: the
 registrar says `I&C SCI 162`, every student types `ics 162`.
+
+Coverage is genuinely campus-wide — `I&C SCI` has **56** courses while `EDUC`
+has 284, `BIO SCI` 267, `PSYCH` 224, `DRAMA` 182, `DANCE` 143. If classes look
+missing, you are almost certainly on the **offline sample**: `npm run dev`
+doesn't serve `/api`, so course search falls back to a 20-course list. The UI
+says so now; it used to fail silently, which read as "this app only knows
+about CS".
 
 ---
 

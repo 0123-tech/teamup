@@ -91,6 +91,16 @@ create table if not exists user_classes (
 
 create index if not exists user_classes_code_idx on user_classes (code) where visible;
 
+-- what someone wants to DO on a team (TEAM_ROLES). Normalized so the
+-- large-pool filter is an index lookup rather than a scan over json.
+create table if not exists user_roles (
+  user_id uuid not null references users (id) on delete cascade,
+  role    text not null,
+  primary key (user_id, role)
+);
+
+create index if not exists user_roles_role_idx on user_roles (role);
+
 create table if not exists user_clubs (
   user_id uuid not null references users (id) on delete cascade,
   club    text not null,
