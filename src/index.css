@@ -8278,3 +8278,33 @@ button.bento-card.toggle-cell {
     transform: none;
   }
 }
+
+/* set-aside people: still in the grid, visibly de-emphasised, one tap back.
+   Not hidden — a demote has to stay reversible and reachable. */
+.find .set-aside .card {
+  opacity: 0.45;
+  filter: saturate(0.5);
+}
+
+.find .set-aside .card:hover {
+  opacity: 0.8;
+}
+
+.set-aside-undo {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--separator);
+  border-radius: var(--r-sm);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.set-aside-undo:hover {
+  color: var(--label);
+  border-color: var(--tertiary);
+}

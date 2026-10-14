@@ -19,7 +19,6 @@ import type {
   CampusEvent,
   Court,
   CourtSpot,
-  Draft,
   DraftTarget,
   FindScope,
   GroupChat,
@@ -56,6 +55,13 @@ interface State {
   repliedThreads: string[]
   /** threadId → when the user last had that thread open, for unread counts */
   readAt: Record<string, number>
+  /**
+   * People the viewer sent to the back of the Find grid. Deliberately a
+   * demote, not a block: the profile stays reachable, it just isn't in front
+   * of you. In a 30-person class, passing on someone before they've filled in
+   * a bio must not remove them from the only pool there is.
+   */
+  deprioritized: string[]
   /** the user tapped "Not now" on the finish-your-profile card */
   profilePromptDismissed: boolean
   /**
@@ -114,6 +120,7 @@ const initialState: State = {
   seenMatchIds: [],
   repliedThreads: [],
   readAt: {},
+  deprioritized: [],
   profilePromptDismissed: false,
   backend: 'checking',
   hydrated: false,
@@ -164,6 +171,7 @@ type Action =
   | { type: 'markReplied'; matchId: string }
   | { type: 'markMatchSeen'; matchId: string }
   | { type: 'markThreadRead'; threadId: string }
+  | { type: 'setDeprioritized'; userId: string; value: boolean }
   | { type: 'dismissProfilePrompt' }
   | { type: 'setBackend'; backend: State['backend'] }
   | { type: 'hydrate'; me?: User; users?: User[]; events?: CampusEvent[] }
@@ -456,6 +464,13 @@ function reducer(state: State, action: Action): State {
       return { ...state, seenMatchIds: [...state.seenMatchIds, action.matchId] }
     case 'markThreadRead':
       return { ...state, readAt: { ...state.readAt, [action.threadId]: Date.now() } }
+    case 'setDeprioritized':
+      return {
+        ...state,
+        deprioritized: action.value
+          ? [...new Set([...state.deprioritized, action.userId])]
+          : state.deprioritized.filter((id) => id !== action.userId),
+      }
     case 'dismissProfilePrompt':
       return { ...state, profilePromptDismissed: true }
     case 'setBackend':
@@ -587,8 +602,12 @@ interface StoreApi {
   closeCourtFlow: () => void
   /** pending join-requests for the active court */
   pendingRequests: () => TeamInvite[]
-  /** join-requests expressed as draft signals for the matching algorithm */
-  requestDrafts: Draft[]
+  /**
+   * Ids of people who have expressed interest in the viewer. These float to
+   * the top of the Find grid — it's the strongest signal available and it
+   * costs nothing to surface.
+   */
+  interestedInYou: string[]
   resolveRequest: (userId: string, accept: boolean) => void
   /** ask to join someone else's team; the demo owner answers after a beat */
   requestJoin: (teamId: string, roleLabel: string) => void
@@ -607,6 +626,8 @@ interface StoreApi {
   unreadTotal: number
   /** call when a thread is on screen; also call as new messages land in it */
   markThreadRead: (threadId: string) => void
+  /** send someone to the back of the grid, or bring them back */
+  setDeprioritized: (userId: string, value: boolean) => void
   /** hide the finish-your-profile card for this session */
   dismissProfilePrompt: () => void
   /**
@@ -751,15 +772,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const activeProject = state.projects.find((p) => p.id === state.activeProjectId) ?? null
     const matches = deriveMatches(state)
     const unreadByThread = deriveUnread(state, matches)
-    const requestDrafts: Draft[] = state.invites
-      .filter((v) => v.direction === 'request' && v.status !== 'declined')
-      .map((v) => ({ byUserId: v.userId, targetUserId: ME_ID, target: 'court' as const }))
+    // anyone with a live request to join one of your courts has, by any
+    // reasonable reading, expressed interest in you
+    const interestedInYou = [
+      ...new Set(
+        state.invites
+          .filter((v) => v.direction === 'request' && v.status !== 'declined')
+          .map((v) => v.userId),
+      ),
+    ]
     return {
       state,
       matches,
       unreadByThread,
       unreadTotal: Object.values(unreadByThread).reduce((sum, n) => sum + n, 0),
-      requestDrafts,
+      interestedInYou,
       activeProject,
       activeCourt: state.courts[state.activeProjectId] ?? null,
       userById,
@@ -854,6 +881,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sendMessage,
       markMatchSeen: (matchId) => dispatch({ type: 'markMatchSeen', matchId }),
       markThreadRead: (threadId) => dispatch({ type: 'markThreadRead', threadId }),
+      setDeprioritized: (userId, value) =>
+        dispatch({ type: 'setDeprioritized', userId, value }),
       dismissProfilePrompt: () => dispatch({ type: 'dismissProfilePrompt' }),
       signIn,
       signOut,

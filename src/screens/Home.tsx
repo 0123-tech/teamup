@@ -18,7 +18,7 @@ import { ProfileSetup } from '../components/ProfileSetup'
 import { SecuritySheet } from '../components/SecuritySheet'
 import { SettingsSheet } from '../components/SettingsSheet'
 import { clusterOf, POPULAR_SKILLS } from '../data/domains'
-import { CLASS_CHIPS, SCOUT_PROJECT } from '../data/seed'
+import { CLASS_CHIPS } from '../data/seed'
 import { rankCandidates } from '../logic/matching'
 import { profileStatus } from '../logic/profile'
 import { useStore } from '../state/store'
@@ -91,11 +91,9 @@ export function Home({ goFind }: { goFind: () => void }) {
     state,
     setScope,
     toggleOpenToJoin,
-    activeProject,
     activeCourt,
-    userById,
     openCourtFlow,
-    requestDrafts,
+    interestedInYou,
     dismissProfilePrompt,
   } = useStore()
   /** the step ProfileSetup should open on, or null when it's closed */
@@ -130,17 +128,13 @@ export function Home({ goFind }: { goFind: () => void }) {
       ...(activeCourt?.spots ?? []).map((s) => s.occupantId),
       ...(activeCourt?.bench ?? []),
     ].filter((id): id is string => !!id)
-    return rankCandidates(
-      state.users.filter((u) => !placed.includes(u.id)),
-      {
-        viewer: state.me,
-        project: activeProject ?? SCOUT_PROJECT,
-        teammates: placed.map((id) => userById(id)!).filter(Boolean),
-        incomingDrafts: requestDrafts,
-        events: state.events,
-      },
-    ).slice(0, 5)
-  }, [state, activeProject, activeCourt, userById, requestDrafts])
+    return rankCandidates(state.users, {
+      viewer: state.me,
+      exclude: placed,
+      interestedInYou,
+      deprioritized: state.deprioritized,
+    }).slice(0, 5)
+  }, [state, activeCourt, interestedInYou])
 
   const suggestedSkills = POPULAR_SKILLS.filter(
     (s) => !state.me.skills.some((k) => k.name === s),
