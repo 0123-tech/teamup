@@ -190,12 +190,12 @@ already on it, with every member's card clickable through to their profile.
 
 ## Ownership, leaving, and one-team-per-event
 
-**At most one OWNED team per event.** Owning two teams at the same hackathon
-is the organiser's problem as much as ours, and it makes "whose team is this"
-unanswerable.
+**One team per event, full stop** — owned or joined. You cannot be on two
+teams at the same hackathon in any capacity. It makes "whose team is this"
+unanswerable, and most organisers forbid competing twice anyway.
 
-Membership is separate: a person may be a **member** of many teams across the
-app — a class project and a hackathon team and a film crew.
+Across *different* events a person may be on many teams: a class project, a
+hackathon team, and a film crew at once. The limit is per-event, never global.
 
 ### Creating a second team for an event you already own one for
 
@@ -223,9 +223,15 @@ you're the only member.
 > Owning a class-project team must not block accepting a hackathon invite, so
 > the check is per-event, not global.
 
-> **Open:** can you be a *member* of two teams at the **same event**? Stated as
-> yes for teams generally, but most hackathons forbid competing on two teams,
-> and an organiser-facing rule may want to override the app's.
+### Joining a second team at an event you're already on one for
+
+Accepting warns you first: **you are leaving the team you're on.** Confirming
+removes you from the old team and adds you to the new one.
+
+If you *owned* the old team, leaving requires naming a new owner — or the team
+disbands, when you were its only member. The warning has to say which of those
+is about to happen, because "you'll be leaving Zot n Go" and "Zot n Go will
+cease to exist" are very different things to confirm.
 
 ---
 

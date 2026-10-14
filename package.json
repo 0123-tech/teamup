@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "env:pull": "vercel env pull .env.vercel",
     "db:push": "tsx --env-file-if-exists=.env.local db/migrate.ts",
-    "db:courses": "tsx --env-file-if-exists=.env.local db/courses.ts"
+    "db:courses": "tsx --env-file-if-exists=.env.local db/courses.ts",
+    "check": "tsx scripts/check-ranking.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.4.1",
