@@ -98,6 +98,23 @@ Columns added after a table has shipped go in the explicit migrations section
 at the bottom of the file, and any index depending on a new column must come
 *after* the alter that adds it.
 
+### Deploying does NOT run migrations
+
+`npm run db:push` targets *your own dev branch*. Production is the separate
+`main` branch, and nothing migrates it automatically. Ship new code against an
+un-migrated production database and the **build goes green while every request
+touching the new table 500s** — it fails at runtime, not at build time.
+
+So whenever `db/schema.sql` changed, before `vercel --prod`:
+
+```bash
+npm run db:push:prod     # applies schema.sql to main, prints the host first
+```
+
+This already nearly shipped broken once: `user_roles` existed only on the dev
+branch, and deploying would have 500'd every sign-in, because loading any user
+joins that table.
+
 ### Migrations use `DATABASE_URL_UNPOOLED`
 
 Neon's pooler runs in transaction mode and drops the session state schema work
