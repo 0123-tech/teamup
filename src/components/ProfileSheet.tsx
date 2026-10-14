@@ -44,7 +44,7 @@ export function ProfileSheet({
   onClose: () => void
 }) {
   const { user, percent, why, wantsYou } = scored
-  const { state, activeProject, activeCourt, draft, openCourtFlow, requestJoin, joinRequestFor } =
+  const { state, activeProject, activeCourt, draft, openCourtFlow, requestJoin, joinRequestFor, setDeprioritized } =
     useStore()
   const ownTeam = state.openTeams.find((t) => t.ownerId === user.id)
   const ownAsk = ownTeam ? joinRequestFor(ownTeam.id) : undefined
@@ -233,6 +233,25 @@ export function ProfileSheet({
                 onClick={() => (activeCourt ? draft(user.id, 'bench') : openCourtFlow())}
               >
                 Add to bench
+              </button>
+            )}
+            {/* A demote, not a block: they drop to the back of the grid and
+                stay fully reachable. Someone may simply not have filled in
+                their bio yet, and in a small class the pool is all you get. */}
+            {state.deprioritized.includes(user.id) ? (
+              <button className="btn ghost" onClick={() => setDeprioritized(user.id, false)}>
+                Move back up
+              </button>
+            ) : (
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  setDeprioritized(user.id, true)
+                  onClose()
+                }}
+                title="Sends them to the back of your Find grid. Not a block."
+              >
+                Not right now
               </button>
             )}
             <button className="btn ghost" onClick={onClose}>

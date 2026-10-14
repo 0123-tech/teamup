@@ -27,7 +27,7 @@ interface Press {
  */
 export function CourtManager({ candidate }: { candidate?: User }) {
   const store = useStore()
-  const { state, matches, userById, draft, placeAt, remove, requestDrafts } = store
+  const { state, matches, userById, draft, placeAt, remove, interestedInYou } = store
   // callers only mount the manager once a court exists (creation flow owns
   // the no-court state), so assert the actives here
   const activeProject = store.activeProject!
@@ -54,10 +54,8 @@ export function CourtManager({ candidate }: { candidate?: User }) {
   const scoreFor = (u: User): Scored =>
     scoreCandidate(u, {
       viewer: state.me,
-      project: activeProject,
-      teammates: placed.filter((p) => p.id !== u.id),
-      incomingDrafts: requestDrafts,
-      events: state.events,
+      interestedInYou,
+      deprioritized: state.deprioritized,
     })
   const spots: SpotView[] = activeCourt.spots.map((s) => {
     const user = s.occupantId ? userById(s.occupantId) ?? null : null

@@ -21,7 +21,8 @@ export function Find({
     draft,
     remove,
     openCourtFlow,
-    requestDrafts,
+    interestedInYou,
+    setDeprioritized,
   } = useStore()
   const project = activeProject ?? SCOUT_PROJECT
   const [skillFilter, setSkillFilter] = useState<string | null>(null)
@@ -50,14 +51,12 @@ export function Find({
       pool = pool.filter((u) => u.interestedEventIds.includes(scope.id!))
     return rankCandidates(pool, {
       viewer: state.me,
-      project,
-      teammates,
-      incomingDrafts: requestDrafts,
-      events: state.events,
+      exclude: teammates.map((t) => t.id),
+      interestedInYou,
+      deprioritized: state.deprioritized,
       classCode: scope.kind === 'class' ? scope.id : undefined,
-      eventId: scope.kind === 'event' ? scope.id : undefined,
     })
-  }, [state, project, teammates, scope, requestDrafts])
+  }, [state, teammates, scope, interestedInYou])
 
   const skills = useMemo(
     () => [...new Set(ranked.flatMap((r) => r.user.skills.map((s) => s.name)))].sort(),
@@ -86,14 +85,30 @@ export function Find({
         </p>
       </header>
 
-      {activeProject && activeProject.neededRoles.length === 0 && (
-        <p className="notice">This project doesn’t have needed roles yet. Add some to sharpen matches.</p>
+      {/* Ranking no longer uses the project's needed roles, so the old
+          "add needed roles to sharpen matches" advice was pointing at the
+          wrong lever. What actually sharpens the order is the viewer's own
+          skills and quiz — those are the factors that drop out when absent. */}
+      {state.me.skills.length === 0 && (
+        <p className="notice">
+          Add a few skills to your profile and these get ordered properly. Right now we only
+          know how much time you want to put in, so most people score about the same.
+        </p>
       )}
 
       <div className="filter-bar" role="toolbar" aria-label="Filters">
         {scope.kind !== 'all' && (
           <button className="filter-chip scope" onClick={() => setScope({ kind: 'all' })}>
             {scope.kind === 'event' ? scopeEvent?.name ?? 'Event' : scope.id} ×
+          </button>
+        )}
+        {state.deprioritized.length > 0 && (
+          <button
+            className="filter-chip"
+            onClick={() => state.deprioritized.forEach((id) => setDeprioritized(id, false))}
+            title="Bring everyone you've set aside back into the normal order"
+          >
+            {state.deprioritized.length} set aside · reset
           </button>
         )}
         <button
@@ -133,7 +148,11 @@ export function Find({
       ) : (
         <ul className="grid">
           {visible.map((r, i) => (
-            <li key={r.user.id} className="enter" style={{ ['--i' as string]: Math.min(i, 8) }}>
+            <li
+              key={r.user.id}
+              className={`enter ${r.deprioritized ? 'set-aside' : ''}`}
+              style={{ ['--i' as string]: Math.min(i, 8) }}
+            >
               <button className="card" onClick={() => setOpen(r)} aria-label={`Open ${r.user.name}'s profile, ${r.percent} percent fit`}>
                 <div className="card-photo">
                   <Avatar name={r.user.name} photoUrl={r.user.photoUrl} size={200} className="card-img" />
@@ -200,6 +219,14 @@ export function Find({
                   View profile →
                 </span>
               </button>
+              {r.deprioritized && (
+                <button
+                  className="set-aside-undo"
+                  onClick={() => setDeprioritized(r.user.id, false)}
+                >
+                  Set aside — move back up
+                </button>
+              )}
             </li>
           ))}
         </ul>
