@@ -1,23 +1,36 @@
 /**
- * A real phone view on the laptop.  `npm run phone`
+ * Phone-sized WebKit window.  `npm run phone`
  *
- * Opens the app in **WebKit** — the engine Safari actually uses — at a real
- * iPhone viewport, with touch events, the right device pixel ratio, and a
- * mobile user agent. Chrome DevTools' device mode only resizes Chrome: you
- * still get Blink, mouse events, and desktop Safari-isms you won't hit on a
- * phone. This is the closest you get without Xcode.
+ * NOT AN EMULATOR, and not a simulator. It is the real WebKit engine running
+ * natively on macOS, in a window sized to an iPhone, with touch events
+ * synthesized and a mobile user agent. Real engine, simulated device.
+ *
+ * Fidelity ladder for this app:
+ *   real iPhone  >  iOS Simulator (needs Xcode)  >  this  >  Chrome DevTools
+ *
+ * You're one rung above DevTools: a Safari-family engine instead of Blink,
+ * and touch instead of mouse. That is enough to catch layout problems at real
+ * phone dimensions, tap-target sizing, touch-vs-hover code paths, and JS
+ * errors that only show up in WebKit.
  *
  *   npm run phone                          iPhone 15 Pro, localhost:3000
  *   npm run phone -- "iPhone SE"           a small screen, which breaks layouts first
  *   npm run phone -- "iPhone 15 Pro Max" https://teamup-delta.vercel.app
  *
- * WHAT THIS DOES NOT SIMULATE, so don't trust it for these:
- *   - safe-area insets. `env(safe-area-inset-*)` resolves to 0 here, so the
- *     tab bar's notch/home-bar padding won't show. A real phone will.
- *   - iOS momentum scrolling and rubber-banding physics.
- *   - the Capacitor native shell (status bar, keyboard behaviour, deep links).
- * For any of those, use a real iPhone on the LAN (`npm run dev:lan`) or the
- * iOS Simulator, which needs Xcode installed.
+ * WHAT IT LIES ABOUT — do not draw conclusions about any of these here:
+ *   - safe-area insets: `env(safe-area-inset-*)` is 0, so the notch and
+ *     home-bar gaps are missing. A real phone has them.
+ *   - scroll physics: macOS scrolling, no momentum or rubber-banding, so it
+ *     cannot settle whether scrolling feels right.
+ *   - the collapsing Safari address bar, and the viewport-height shifts that
+ *     break 100vh layouts.
+ *   - the keyboard: no iOS input zoom, no visualViewport resize behaviour.
+ *   - form controls: <select> and date inputs are macOS widgets, not iOS wheels.
+ *   - the engine build itself: macOS WebKit and iOS WebKit are different
+ *     builds with different edge-case bugs.
+ *
+ * For any of those: a real iPhone over the LAN (`npm run dev:lan`), or the
+ * iOS Simulator, which needs Xcode — not just the Command Line Tools.
  */
 import { devices, webkit } from 'playwright'
 import { mkdirSync } from 'node:fs'
