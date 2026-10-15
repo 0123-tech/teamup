@@ -208,16 +208,23 @@ npm run phone -- "iPhone SE"       # small screen — breaks layouts first
 npm run dev:lan                    # serve on the LAN for a real device
 ```
 
-`npm run phone` (`scripts/phone.ts`) launches **WebKit**, the engine Safari
-uses, with an iPhone viewport, touch events and the right pixel ratio. Chrome
-DevTools device mode only resizes Chrome — you still get Blink and mouse
-events. Page errors and failed requests print to the terminal, which is how
-the render loop below was confirmed fixed.
+`npm run phone` is **not an emulator or a simulator** — it is real WebKit
+running natively on macOS in an iPhone-sized window with synthesized touch.
+Real engine, simulated device. The ladder:
 
-It does **not** simulate safe-area insets (`env(safe-area-inset-*)` is 0), iOS
-scroll physics, or the Capacitor native shell. For those use a real phone via
-`npm run dev:lan`, or the iOS Simulator — which needs Xcode, not just the
-Command Line Tools.
+```
+real iPhone  >  iOS Simulator (needs Xcode)  >  npm run phone  >  Chrome DevTools
+```
+
+Good for: layout at real dimensions, tap targets, touch-vs-hover branches, and
+JS errors in a Safari-family engine. Page errors print to the terminal, which
+is how the render loop below was confirmed fixed and how the one-card pool bug
+was found.
+
+Lies about: safe-area insets (`env(safe-area-inset-*)` is 0), scroll physics,
+the collapsing Safari address bar and its `100vh` consequences, keyboard
+behaviour, native form controls, and iOS-WebKit-specific bugs. Judge none of
+those here — use a real phone via `npm run dev:lan`, or the Simulator.
 
 Playwright also makes it possible to drive the app for real: sign in, click
 through, and assert the page is still responsive. Prefer that over "it
