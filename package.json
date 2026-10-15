@@ -15,7 +15,8 @@
     "check": "tsx scripts/check-ranking.ts && tsx scripts/check-teams.ts",
     "db:push:prod": "tsx scripts/push-prod-schema.ts",
     "phone": "tsx scripts/phone.ts",
-    "dev:lan": "vercel dev --listen 0.0.0.0:3000"
+    "dev:lan": "vercel dev --listen 0.0.0.0:3000",
+    "ios": "tsx scripts/ios.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.4.1",
