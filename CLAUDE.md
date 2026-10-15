@@ -203,10 +203,21 @@ handshake on a timer and comes out with the real backend.
 ## Testing on a phone
 
 ```bash
-npm run phone                      # real WebKit at iPhone 15 Pro size
+npm run phone                      # phone-sized WebKit window
 npm run phone -- "iPhone SE"       # small screen — breaks layouts first
 npm run dev:lan                    # serve on the LAN for a real device
+npm run ios                        # the real iOS Simulator (needs Xcode)
 ```
+
+`npm run ios` is the real thing — the Capacitor native shell, the iOS WebKit
+build, real safe-area insets, the real keyboard, iOS scroll physics. It
+preflights Xcode and prints what's missing instead of failing in xcodebuild.
+
+It builds with `VITE_API_BASE` set, which the native app NEEDS: it serves its
+own files from `capacitor://localhost`, so a relative `/api/...` call resolves
+against the bundle and 404s. The simulator shares the Mac's network stack, so
+`http://localhost:3000` reaches the dev server, and that origin is already in
+the API's CORS allowlist.
 
 `npm run phone` is **not an emulator or a simulator** — it is real WebKit
 running natively on macOS in an iPhone-sized window with synthesized touch.
