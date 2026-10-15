@@ -98,6 +98,23 @@ Migrations (`db:push`, `db:courses`) use `DATABASE_URL_UNPOOLED` — Neon's
 pooler runs in transaction mode and drops the session state schema work needs.
 Both scripts print the host they are about to write to.
 
+## Testing on a phone
+
+```bash
+npm run phone                    # real WebKit at iPhone 15 Pro size
+npm run phone -- "iPhone SE"     # the smallest screen worth supporting
+npm run dev:lan                  # serve on the LAN, then open it on a real phone
+```
+
+`npm run phone` opens the app in **WebKit** — the engine Safari actually uses —
+at a true iPhone viewport with touch events and the right pixel ratio, and
+prints page errors to the terminal. Chrome DevTools device mode only resizes
+Chrome; you still get Blink and mouse events.
+
+It does not simulate safe-area insets, iOS scroll physics, or the Capacitor
+native shell. For those, use a real phone over the LAN or the iOS Simulator
+(which requires Xcode).
+
 ## Run it on iOS
 
 The project ships with a Capacitor iOS app in `ios/`. It needs **Xcode**
