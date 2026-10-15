@@ -106,14 +106,20 @@ npm run phone -- "iPhone SE"     # the smallest screen worth supporting
 npm run dev:lan                  # serve on the LAN, then open it on a real phone
 ```
 
-`npm run phone` opens the app in **WebKit** — the engine Safari actually uses —
-at a true iPhone viewport with touch events and the right pixel ratio, and
-prints page errors to the terminal. Chrome DevTools device mode only resizes
-Chrome; you still get Blink and mouse events.
+`npm run phone` is **not an emulator**. It is real WebKit running natively on
+macOS in an iPhone-sized window with synthesized touch events — real engine,
+simulated device. One rung above Chrome DevTools (Safari-family engine, touch
+instead of mouse), well below a real device:
 
-It does not simulate safe-area insets, iOS scroll physics, or the Capacitor
-native shell. For those, use a real phone over the LAN or the iOS Simulator
-(which requires Xcode).
+```
+real iPhone  >  iOS Simulator (needs Xcode)  >  npm run phone  >  Chrome DevTools
+```
+
+Use it for layout at real dimensions, tap targets, touch-vs-hover branches and
+JS errors; page errors print to the terminal. Do **not** judge safe-area
+insets, scroll physics, `100vh` behaviour under the collapsing address bar,
+the keyboard, or native form controls from it — those need a real phone over
+the LAN, or the Simulator.
 
 ## Run it on iOS
 
