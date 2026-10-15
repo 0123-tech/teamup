@@ -474,9 +474,15 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = (
   roles,
 }))
 
+/**
+ * The sample cohort. Every one of these carries `isSample: true` and renders
+ * with a visible SAMPLE chip — the app mixes them in while the real campus is
+ * thin, and it must never be unclear which profiles are real people.
+ */
 export const seedUsers: User[] = [
   {
     id: 'u1',
+    isSample: true,
     name: 'Maya Chen',
     photoUrl: 'https://i.pravatar.cc/300?img=47',
     year: '3rd year',
@@ -502,6 +508,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u2',
+    isSample: true,
     name: 'Diego Ramirez',
     photoUrl: 'https://i.pravatar.cc/300?img=57',
     year: '2nd year',
@@ -527,6 +534,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u3',
+    isSample: true,
     name: 'Priya Natarajan',
     photoUrl: 'https://i.pravatar.cc/300?img=32',
     year: '4th year',
@@ -555,6 +563,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u4',
+    isSample: true,
     name: 'Ethan Park',
     photoUrl: 'https://i.pravatar.cc/300?img=68',
     year: '3rd year',
@@ -579,6 +588,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u5',
+    isSample: true,
     name: 'Sofia Alvarez',
     photoUrl: 'https://i.pravatar.cc/300?img=44',
     year: '2nd year',
@@ -604,6 +614,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u6',
+    isSample: true,
     name: 'Jordan Lee',
     photoUrl: 'https://i.pravatar.cc/300?img=15',
     year: '1st year',
@@ -626,6 +637,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u7',
+    isSample: true,
     name: 'Aisha Bello',
     photoUrl: 'https://i.pravatar.cc/300?img=26',
     year: '4th year',
@@ -655,6 +667,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u8',
+    isSample: true,
     name: 'Kevin Wu',
     photoUrl: 'https://i.pravatar.cc/300?img=53',
     year: '3rd year',
@@ -677,6 +690,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u9',
+    isSample: true,
     name: 'Hannah Kim',
     photoUrl: 'https://i.pravatar.cc/300?img=31',
     year: '2nd year',
@@ -704,6 +718,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u10',
+    isSample: true,
     name: 'Marcus Johnson',
     photoUrl: 'https://i.pravatar.cc/300?img=59',
     year: '3rd year',
@@ -727,6 +742,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u11',
+    isSample: true,
     name: 'Leila Haddad',
     photoUrl: 'https://i.pravatar.cc/300?img=38',
     year: '3rd year',
@@ -752,6 +768,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u12',
+    isSample: true,
     name: 'Tomás Rivera',
     photoUrl: 'https://i.pravatar.cc/300?img=61',
     year: '2nd year',
@@ -775,6 +792,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u13',
+    isSample: true,
     name: 'Grace Obi',
     photoUrl: 'https://i.pravatar.cc/300?img=5',
     year: '4th year',
@@ -798,6 +816,7 @@ export const seedUsers: User[] = [
   },
   {
     id: 'u14',
+    isSample: true,
     name: 'Daniel Cho',
     photoUrl: 'https://i.pravatar.cc/300?img=64',
     year: '3rd year',

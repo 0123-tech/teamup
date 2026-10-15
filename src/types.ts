@@ -66,6 +66,13 @@ export interface User {
   preferredTypes: ProjectType[]
   /** demo-only: drafts you back a few seconds after you draft them */
   willReciprocate?: boolean
+  /**
+   * A seeded sample profile, not a real student. Rendered with a visible
+   * SAMPLE chip wherever it appears — the app tops the pool up with these
+   * while the real campus is small, and it must never be ambiguous which is
+   * which.
+   */
+  isSample?: boolean
   cannedReply: string
 }
 

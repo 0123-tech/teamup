@@ -296,7 +296,10 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
                   </span>
                 </div>
                 <div className="card-body">
-                  <h3>{r.user.name}</h3>
+                  <h3>
+                    {r.user.name}
+                    {r.user.isSample && <span className="sample-chip">SAMPLE</span>}
+                  </h3>
                   <p className="card-meta">
                     {r.user.year} · {r.user.major}
                   </p>

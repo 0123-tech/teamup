@@ -8350,3 +8350,19 @@ button.bento-card.toggle-cell {
   border-color: var(--red);
   color: #fff;
 }
+
+/* SAMPLE marker — seeded profiles that top up a thin real pool. Must always
+   be legible: mistaking one for a classmate is the failure mode. */
+.sample-chip {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--fill-strong);
+  color: var(--secondary);
+  font-family: var(--font);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  vertical-align: middle;
+}
