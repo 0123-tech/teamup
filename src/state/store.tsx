@@ -166,6 +166,30 @@ type Action =
   | { type: 'setBackend'; backend: State['backend'] }
   | { type: 'hydrate'; me?: User; users?: User[]; events?: CampusEvent[] }
 
+/**
+ * How many people Find needs before the sample cohort stops topping it up.
+ * Below this, a real pool of two blank accounts makes the app look dead and
+ * leaves the matcher with nothing to rank.
+ */
+const MIN_POOL = 12
+
+/**
+ * Real students first, then sample profiles to fill out the grid.
+ *
+ * Replacing the pool outright (the previous rule) meant that the moment ONE
+ * real account existed, the 14-person sample cohort vanished — so early on
+ * Find showed a single profile with no skills and matching had nothing to work
+ * with. Samples carry `isSample`, which the UI renders as a visible chip, so
+ * nobody mistakes one for a classmate.
+ */
+function mergePool(incoming: User[] | undefined, current: User[]): User[] {
+  const real = (incoming ?? []).filter((u) => !u.isSample)
+  if (real.length >= MIN_POOL) return real
+  const samples = current.filter((u) => u.isSample)
+  const realIds = new Set(real.map((u) => u.id))
+  return [...real, ...samples.filter((u) => !realIds.has(u.id))]
+}
+
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'updateMe':
@@ -375,10 +399,7 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         me: action.me ? { ...action.me, id: ME_ID } : state.me,
-        // An EMPTY list means "nothing to show yet", not "the campus is
-        // empty". The pool excludes you, so a brand-new database always
-        // answers [] to its first user.
-        users: action.users?.length ? action.users : state.users,
+        users: mergePool(action.users, state.users),
         events: action.events?.length ? action.events : state.events,
         hydrated: true,
       }

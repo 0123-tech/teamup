@@ -200,6 +200,40 @@ Still client-only: teams, members, requests and interests reset on refresh.
 Demo scaffolding (`answerLater` in the store) fakes the other side of every
 handshake on a timer and comes out with the real backend.
 
+## Testing on a phone
+
+```bash
+npm run phone                      # real WebKit at iPhone 15 Pro size
+npm run phone -- "iPhone SE"       # small screen — breaks layouts first
+npm run dev:lan                    # serve on the LAN for a real device
+```
+
+`npm run phone` (`scripts/phone.ts`) launches **WebKit**, the engine Safari
+uses, with an iPhone viewport, touch events and the right pixel ratio. Chrome
+DevTools device mode only resizes Chrome — you still get Blink and mouse
+events. Page errors and failed requests print to the terminal, which is how
+the render loop below was confirmed fixed.
+
+It does **not** simulate safe-area insets (`env(safe-area-inset-*)` is 0), iOS
+scroll physics, or the Capacitor native shell. For those use a real phone via
+`npm run dev:lan`, or the iOS Simulator — which needs Xcode, not just the
+Command Line Tools.
+
+Playwright also makes it possible to drive the app for real: sign in, click
+through, and assert the page is still responsive. Prefer that over "it
+typechecks" for anything interaction-shaped.
+
+## The sample cohort tops up a thin real pool
+
+`seedUsers` all carry `isSample: true` and render a visible **SAMPLE** chip.
+`mergePool` in the store puts real students first and fills to `MIN_POOL` with
+samples.
+
+This replaced a rule that swapped the pool outright, which meant the moment
+ONE real account existed the 14-person cohort vanished — Find showed a single
+blank profile and the matcher had nothing to rank. Never remove the chip: a
+sample must never be mistakable for a classmate.
+
 ## The render-loop trap (this froze the app once)
 
 Callbacks exposed by the store must have **stable identities** if any component
