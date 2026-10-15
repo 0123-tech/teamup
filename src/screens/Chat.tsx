@@ -411,6 +411,12 @@ function GroupMembers({
 }) {
   const { state, userById } = useStore()
   const [adding, setAdding] = useState(false)
+  /**
+   * Leaving is destructive and irreversible — the thread and its whole
+   * history go with it, and rejoining needs someone to re-invite you. A
+   * single tap next to "Add people" is far too easy to hit by accident.
+   */
+  const [confirmLeave, setConfirmLeave] = useState(false)
   const nonMembers = state.users.filter((u) => !group.memberIds.includes(u.id))
 
   useEffect(() => {
@@ -494,12 +500,32 @@ function GroupMembers({
           )}
         </div>
         <footer className="setup-foot">
-          <button className="btn ghost danger-text" onClick={onLeave}>
-            Leave group
-          </button>
-          <button className="btn primary" onClick={onClose}>
-            Done
-          </button>
+          {confirmLeave ? (
+            <div className="confirm-inline" role="alertdialog" aria-label="Confirm leaving">
+              <span>
+                Leave <strong>{group.name}</strong>? You&apos;ll lose the thread, and someone has
+                to invite you back.
+              </span>
+              <button className="btn ghost small" onClick={() => setConfirmLeave(false)}>
+                Cancel
+              </button>
+              <button className="btn primary small danger" onClick={onLeave}>
+                Leave
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                className="btn ghost danger-text"
+                onClick={() => setConfirmLeave(true)}
+              >
+                Leave group
+              </button>
+              <button className="btn primary" onClick={onClose}>
+                Done
+              </button>
+            </>
+          )}
         </footer>
       </div>
     </div>

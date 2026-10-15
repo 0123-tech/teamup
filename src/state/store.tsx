@@ -138,6 +138,8 @@ export type TeamPatch = Partial<Omit<Team, 'id' | 'ownerId'>>
 type Action =
   | { type: 'updateMe'; patch: Partial<User> }
   | { type: 'setInterest'; userId: string; choice: Interest['choice'] | null }
+  /** demo only: somebody else expressing interest in ME (them → me) */
+  | { type: 'theirInterest'; userId: string }
   | { type: 'toggleSaved'; userId: string }
   | { type: 'createTeam'; team: Team }
   | { type: 'updateTeam'; id: string; patch: TeamPatch }
@@ -179,6 +181,26 @@ function reducer(state: State, action: Action): State {
         interests: action.choice
           ? [...rest, { fromId: ME_ID, toId: action.userId, choice: action.choice }]
           : rest,
+      }
+    }
+
+    case 'theirInterest': {
+      // The OTHER direction (them → me). It needs its own action: reusing
+      // 'setInterest' just rewrote my own row, so a delayed reciprocation
+      // could never complete a mutual pair and no match ever formed.
+      if (
+        state.interests.some(
+          (i) => i.fromId === action.userId && i.toId === ME_ID && i.choice === 'yes',
+        )
+      ) {
+        return state
+      }
+      return {
+        ...state,
+        interests: [
+          ...state.interests,
+          { fromId: action.userId, toId: ME_ID, choice: 'yes' as const },
+        ],
       }
     }
 
@@ -569,17 +591,50 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // demo: people who'd reciprocate say yes back shortly, which lands as a
       // match. Anyone already on a full team simply never answers.
       if (!alreadyMutual && them?.willReciprocate && !them.onFullTeam) {
-        answerLater(() =>
-          dispatch({
-            type: 'setInterest',
-            userId,
-            choice: 'yes',
-          }),
-        )
+        answerLater(() => dispatch({ type: 'theirInterest', userId }))
       }
     },
     [answerLater],
   )
+
+  /**
+   * Pure-dispatch callbacks, memoised ONCE.
+   *
+   * These must have stable identities because components put them in
+   * useEffect dependency arrays. Defining them inside the `api` useMemo
+   * (which depends on `state`) gave them a new identity on every state
+   * change, and Chat's mark-as-read effect then looped forever:
+   *
+   *   effect → dispatch(readAt = Date.now()) → new state → new api object
+   *   → new markThreadRead → effect → …
+   *
+   * `Date.now()` guarantees the state object differs each time, so nothing
+   * ever broke the cycle. It froze the tab whenever a thread was open.
+   */
+  const markThreadRead = useCallback((threadId: string) => {
+    dispatch({ type: 'markThreadRead', threadId })
+  }, [])
+  const markMatchSeen = useCallback((matchId: string) => {
+    dispatch({ type: 'markMatchSeen', matchId })
+  }, [])
+  const setScope = useCallback((scope: FindScope) => {
+    dispatch({ type: 'setScope', scope })
+  }, [])
+  const toggleSaved = useCallback((userId: string) => {
+    dispatch({ type: 'toggleSaved', userId })
+  }, [])
+  const setActiveTeam = useCallback((id: string) => {
+    dispatch({ type: 'setActiveTeam', id })
+  }, [])
+  const dismissProfilePrompt = useCallback(() => {
+    dispatch({ type: 'dismissProfilePrompt' })
+  }, [])
+  const openCourtFlow = useCallback((eventId?: string) => {
+    dispatch({ type: 'openCourtFlow', eventId })
+  }, [])
+  const closeCourtFlow = useCallback(() => {
+    dispatch({ type: 'closeCourtFlow' })
+  }, [])
 
   const sendMessage = useCallback((matchId: string, toUserId: string, text: string) => {
     dispatch({
@@ -606,19 +661,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const matches = useMemo(() => deriveMatchesFrom(state.interests, ME_ID), [state.interests])
+  const interestedInYou = useMemo(() => interestedIn(state.interests, ME_ID), [state.interests])
+  const deprioritized = useMemo(
+    () =>
+      state.interests
+        .filter((i) => i.fromId === ME_ID && i.choice === 'later')
+        .map((i) => i.toId),
+    [state.interests],
+  )
+  const mine = useMemo(
+    () => myTeamsOf(state.teams, state.members, ME_ID),
+    [state.teams, state.members],
+  )
+  const activeTeam = useMemo(
+    () => mine.find((t) => t.id === state.activeTeamId) ?? mine[0] ?? null,
+    [mine, state.activeTeamId],
+  )
+  const activeSpots = useMemo(
+    () => (activeTeam ? spotsOf(activeTeam, state.members) : []),
+    [activeTeam, state.members],
+  )
+
   const api = useMemo<StoreApi>(() => {
-    const matches = deriveMatchesFrom(state.interests, ME_ID)
     const unreadByThread = deriveUnread(state, matches)
-    const mine = myTeamsOf(state.teams, state.members, ME_ID)
-    const activeTeam = mine.find((t) => t.id === state.activeTeamId) ?? mine[0] ?? null
 
     return {
       state,
       matches,
-      interestedInYou: interestedIn(state.interests, ME_ID),
-      deprioritized: state.interests
-        .filter((i) => i.fromId === ME_ID && i.choice === 'later')
-        .map((i) => i.toId),
+      interestedInYou,
+      deprioritized,
       userById,
       updateMe: (patch) => {
         dispatch({ type: 'updateMe', patch })
@@ -626,11 +698,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
 
       setInterest,
-      toggleSaved: (userId) => dispatch({ type: 'toggleSaved', userId }),
+      toggleSaved,
 
       myTeams: mine,
       activeTeam,
-      activeSpots: activeTeam ? spotsOf(activeTeam, state.members) : [],
+      activeSpots,
       teamById: (id) => state.teams.find((t) => t.id === id),
       rosterOf: (teamId) => state.members.filter((m) => m.teamId === teamId),
       availableTeams: (scope) => availableTeams(state.teams, state.members, ME_ID, scope),
@@ -645,7 +717,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       transferOwnership: (teamId, userId) =>
         dispatch({ type: 'transferOwnership', teamId, userId }),
       leaveTeam: (teamId) => dispatch({ type: 'leaveTeam', teamId }),
-      setActiveTeam: (id) => dispatch({ type: 'setActiveTeam', id }),
+      setActiveTeam,
       assignSpot: (teamId, userId, roleLabel) =>
         dispatch({ type: 'assignSpot', teamId, userId, roleLabel }),
       removeMember: (teamId, userId) => dispatch({ type: 'removeMember', teamId, userId }),
@@ -706,13 +778,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       eventConflict: (eventId, exceptTeamId) =>
         conflictForEvent(state.teams, state.members, ME_ID, eventId, exceptTeamId),
 
-      setScope: (scope) => dispatch({ type: 'setScope', scope }),
+      setScope,
       toggleOpenToJoin: () => {
         dispatch({ type: 'toggleOpenToJoin' })
         persistMe({ openToJoin: !state.openToJoin } as Partial<User>)
       },
-      openCourtFlow: (eventId) => dispatch({ type: 'openCourtFlow', eventId }),
-      closeCourtFlow: () => dispatch({ type: 'closeCourtFlow' }),
+      openCourtFlow,
+      closeCourtFlow,
 
       createGroup: (name, memberIds, imageHue) => {
         const id = `g_${Date.now()}`
@@ -749,11 +821,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       },
       sendMessage,
-      markMatchSeen: (matchId) => dispatch({ type: 'markMatchSeen', matchId }),
+      markMatchSeen,
       unreadByThread,
       unreadTotal: Object.values(unreadByThread).reduce((sum, n) => sum + n, 0),
-      markThreadRead: (threadId) => dispatch({ type: 'markThreadRead', threadId }),
-      dismissProfilePrompt: () => dispatch({ type: 'dismissProfilePrompt' }),
+      markThreadRead,
+      dismissProfilePrompt,
       signIn,
       signOut,
       icebreakers: (userId) => {
@@ -763,7 +835,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return u ? ICEBREAKERS(u.name, activeTeam?.name ?? 'a project') : []
       },
     }
-  }, [state, userById, persistMe, setInterest, sendMessage, answerLater, signIn, signOut])
+  }, [
+    state,
+    userById,
+    persistMe,
+    setInterest,
+    sendMessage,
+    answerLater,
+    signIn,
+    signOut,
+    matches,
+    interestedInYou,
+    deprioritized,
+    mine,
+    activeTeam,
+    activeSpots,
+    markThreadRead,
+    markMatchSeen,
+    setScope,
+    toggleSaved,
+    setActiveTeam,
+    dismissProfilePrompt,
+    openCourtFlow,
+    closeCourtFlow,
+  ])
 
   return <StoreContext.Provider value={api}>{children}</StoreContext.Provider>
 }

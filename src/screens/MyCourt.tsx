@@ -58,6 +58,7 @@ function MyAsks({ goChat }: { goChat: () => void }) {
 export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => void }) {
   const store = useStore()
   const {
+    state,
     userById,
     setActiveTeam,
     openCourtFlow,
@@ -94,6 +95,15 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
   }
 
   const roster = rosterOf(activeTeam.id)
+  const assignedEvent = activeTeam.eventId
+    ? state.events.find((e) => e.id === activeTeam.eventId)
+    : undefined
+  /**
+   * A team with no event and no class only ever appears on its owner's
+   * MyCourt — browse lists teams BY event or class. Say so rather than
+   * leaving it quietly invisible.
+   */
+  const unassigned = !activeTeam.eventId && !activeTeam.classCode
   const confirmed = roster.filter((m) => m.status === 'confirmed')
   const requests = incomingRequests(activeTeam.id)
   const isOwner = activeTeam.ownerId === 'me'
@@ -105,6 +115,10 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
           <h1>MyCourt</h1>
           <p className="subtitle">
             {activeTeam.name}
+            {assignedEvent && <span className="tag-pill" style={{ marginLeft: 8 }}>{assignedEvent.name}</span>}
+            {activeTeam.classCode && (
+              <span className="tag-pill" style={{ marginLeft: 8 }}>{activeTeam.classCode}</span>
+            )}
             {activeTeam.visibility === 'invite' && (
               <span className="tag-pill" style={{ marginLeft: 8 }}>
                 Invite only
@@ -137,6 +151,24 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
           </button>
         </div>
       </header>
+
+      {isOwner && unassigned && (
+        <p className="notice">
+          This team isn&apos;t tied to an event or class, so nobody can find it — browse lists
+          teams by event and by class.{' '}
+          <button className="gate-link" onClick={() => setEditing(true)}>
+            Assign one
+          </button>
+        </p>
+      )}
+      {isOwner && !unassigned && activeTeam.visibility === 'invite' && (
+        <p className="notice">
+          Invite only, so it stays off the browse list. You invite people; nobody can request.{' '}
+          <button className="gate-link" onClick={() => setEditing(true)}>
+            Change
+          </button>
+        </p>
+      )}
 
       <div className="scoreboard" role="status">
         <span className="scoreboard-cell">

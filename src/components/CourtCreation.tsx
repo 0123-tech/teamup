@@ -47,6 +47,14 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
   const [roles, setRoles] = useState<string[]>([])
   const [ownerRole, setOwnerRole] = useState('')
   const [deadline, setDeadline] = useState('')
+  /**
+   * What the team is FOR. Prefilled when you arrive from an event page; asked
+   * here otherwise, because a team built from MyCourt used to be permanently
+   * unassigned — nothing ever asked, and nothing showed that it hadn't.
+   * An event or class is also what makes the team findable by other people.
+   */
+  const [eventId, setEventId] = useState(state.courtFlow.eventId ?? '')
+  const [classCode, setClassCode] = useState('')
   const [blurb, setBlurb] = useState('')
 
   const roleOptions = useMemo(() => {
@@ -111,13 +119,14 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
       // new teams are public by default: the point is to be findable. Flip it
       // to invite-only from the team's edit sheet.
       visibility: 'open',
-      eventId: fromEvent?.id,
+      eventId: eventId || undefined,
+      classCode: classCode.trim().toUpperCase() || undefined,
       deadline: deadline.trim() || undefined,
       blurb: blurb.trim() || undefined,
     })
-    if (fromEvent) setScope({ kind: 'event', id: fromEvent.id })
+    if (eventId) setScope({ kind: 'event', id: eventId })
     closeCourtFlow()
-    onDone(fromEvent?.id)
+    onDone(eventId || undefined)
   }
 
   const kicker = fromEvent
@@ -258,6 +267,30 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
             })}
           </div>
           <div className="flow-extras">
+            {/* Unassigned teams are invisible: browse lists teams by event or
+                class, so one with neither only ever appears on your own
+                MyCourt. */}
+            <select
+              className="flow-field"
+              value={eventId}
+              onChange={(e) => setEventId(e.target.value)}
+              aria-label="Which event is this for?"
+            >
+              <option value="">Not tied to an event</option>
+              {state.events.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.name}
+                </option>
+              ))}
+            </select>
+            <input
+              className="flow-field"
+              value={classCode}
+              onChange={(e) => setClassCode(e.target.value)}
+              maxLength={20}
+              placeholder="Class code (optional, e.g. ICS 162)"
+              aria-label="Class code"
+            />
             <input
               className="flow-field"
               value={deadline}
