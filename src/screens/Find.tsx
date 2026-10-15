@@ -30,6 +30,12 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
   const [skillFilter, setSkillFilter] = useState<string | null>(null)
   const [clubFilter, setClubFilter] = useState<string | null>(null)
   const [wantsYouOnly, setWantsYouOnly] = useState(false)
+  /**
+   * Which list you're looking at. `saved` had no surface at all before this —
+   * you could bookmark someone and then never find them again — and set-aside
+   * people were only reachable by scrolling past everyone else.
+   */
+  const [view, setView] = useState<'all' | 'saved' | 'aside'>('all')
   const [open, setOpen] = useState<Scored | null>(null)
 
   const scope = state.findScope
@@ -69,6 +75,11 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
   )
   const visible = ranked.filter(
     (r) =>
+      (view === 'all'
+        ? true
+        : view === 'saved'
+          ? state.saved.includes(r.user.id)
+          : r.deprioritized) &&
       (!wantsYouOnly || r.wantsYou) &&
       // role + commitment are the two filters that actually describe what
       // someone wants, which is what makes a 300-person lecture browsable.
@@ -124,13 +135,29 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
             {scope.kind === 'event' ? scopeEvent?.name ?? 'Event' : scope.id} ×
           </button>
         )}
+        <button
+          className={`filter-chip ${view === 'all' ? 'on' : ''}`}
+          aria-pressed={view === 'all'}
+          onClick={() => setView('all')}
+        >
+          Everyone
+        </button>
+        <button
+          className={`filter-chip ${view === 'saved' ? 'on' : ''}`}
+          aria-pressed={view === 'saved'}
+          onClick={() => setView('saved')}
+          title="People you saved with the heart. Private — nobody is told."
+        >
+          ♥ Saved ({state.saved.length})
+        </button>
         {deprioritized.length > 0 && (
           <button
-            className="filter-chip"
-            onClick={() => deprioritized.forEach((id) => setInterest(id, null))}
-            title="Bring everyone you've set aside back into the normal order"
+            className={`filter-chip ${view === 'aside' ? 'on' : ''}`}
+            aria-pressed={view === 'aside'}
+            onClick={() => setView('aside')}
+            title="People you set aside. They're still here, just not up front."
           >
-            {deprioritized.length} set aside · reset
+            Set aside ({deprioritized.length})
           </button>
         )}
         <button
@@ -184,7 +211,33 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
         ))}
       </div>
 
-      {visible.length === 0 ? (
+      {view === 'aside' && deprioritized.length > 0 && (
+        <p className="notice">
+          Set aside isn&apos;t a block — these profiles stay here and keep ranking normally once
+          you bring them back.{' '}
+          <button
+            className="gate-link"
+            onClick={() => {
+              deprioritized.forEach((id) => setInterest(id, null))
+              setView('all')
+            }}
+          >
+            Bring everyone back
+          </button>
+        </p>
+      )}
+      {view === 'saved' && state.saved.length === 0 ? (
+        <div className="empty">
+          <p>Nothing saved yet</p>
+          <p className="empty-sub">
+            Tap the heart on anyone&apos;s card to keep them here. It&apos;s private — saving
+            someone tells them nothing and doesn&apos;t invite them anywhere.
+          </p>
+          <button className="btn primary" onClick={() => setView('all')}>
+            Browse everyone
+          </button>
+        </div>
+      ) : visible.length === 0 ? (
         <div className="empty">
           <p>Nobody matches these filters right now.</p>
           <p className="empty-sub">Try clearing a filter, or check back later.</p>

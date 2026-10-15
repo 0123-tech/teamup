@@ -364,7 +364,10 @@ Behaviour that changed where you'll see it:
   Postgres yet, so it all resets on refresh. The tables are sketched below.
 - Sharing a team's roster into a chat isn't built.
 - Demo scaffolding still simulates the other side of every handshake on a
-  timer (`answerLater` in the store).
+  timer (`answerLater` in the store). Note the two interest directions:
+  `setInterest` writes ME → THEM, `theirInterest` writes THEM → ME. The
+  reciprocation needs the second one; using the first just rewrites your own
+  row, and no mutual pair ever forms.
 
 ### Next-pass tables
 

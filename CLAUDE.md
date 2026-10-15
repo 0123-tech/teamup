@@ -200,6 +200,29 @@ Still client-only: teams, members, requests and interests reset on refresh.
 Demo scaffolding (`answerLater` in the store) fakes the other side of every
 handshake on a timer and comes out with the real backend.
 
+## The render-loop trap (this froze the app once)
+
+Callbacks exposed by the store must have **stable identities** if any component
+puts them in a `useEffect` dependency array. Defining one inside the `api`
+`useMemo` (which depends on `state`) gives it a new identity on every state
+change, and this happens:
+
+```
+effect → dispatch → new state → new api object → new callback identity
+→ effect → dispatch → …
+```
+
+Chat's mark-as-read effect did exactly this. Because it wrote
+`readAt[id] = Date.now()`, the state object always differed, so nothing broke
+the cycle — the tab froze whenever a thread was open.
+
+**Pure-dispatch callbacks go in their own `useCallback(…, [])`** above the api
+memo (`markThreadRead`, `markMatchSeen`, `setScope`, `toggleSaved`,
+`setActiveTeam`, `dismissProfilePrompt`, `openCourtFlow`, `closeCourtFlow`).
+Derived arrays (`matches`, `interestedInYou`, `deprioritized`, `activeSpots`)
+are memoised on the state slice they read, not rebuilt per render — otherwise
+anything keyed on their identity re-runs constantly.
+
 ## Conventions
 
 - **`main` is protected.** Push a branch, open a PR. Zero approvals required,

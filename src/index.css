@@ -8323,3 +8323,30 @@ button.bento-card.toggle-cell {
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.07);
 }
+
+/* inline confirmation for a destructive action — replaces the row it guards,
+   so the dangerous button is literally no longer under the cursor */
+.confirm-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: rgba(211, 64, 46, 0.08);
+  border: 1px solid rgba(211, 64, 46, 0.28);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--label);
+}
+
+.confirm-inline span {
+  flex: 1 1 200px;
+}
+
+.btn.danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
