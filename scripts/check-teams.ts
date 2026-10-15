@@ -175,6 +175,18 @@ chk(
   interestedIn([yes('u1', 'me'), yes('u2', 'me'), yes('me', 'u3')], 'me').sort().join(',') === 'u1,u2',
 )
 
+// Direction matters. A delayed reciprocation has to write THEM -> ME; writing
+// ME -> THEM again (the original bug) can never complete a mutual pair.
+const mutualNeedsBothDirections = deriveMatchesFrom(
+  [yes('me', 'u1'), yes('me', 'u1')],
+  'me',
+).length
+chk(
+  'two copies of MY interest never make a match',
+  mutualNeedsBothDirections === 0,
+  'the demo reciprocation bug: it rewrote my own row instead of theirs',
+)
+
 let failed = 0
 for (const { label, ok, detail } of checks) {
   if (!ok) failed++
