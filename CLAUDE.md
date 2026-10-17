@@ -196,9 +196,24 @@ Rules live in `src/logic/teams.ts`, verified by `scripts/check-teams.ts`:
 - **Dragging on the court reassigns ROLES** among existing members. It cannot
   add or remove anyone.
 
-Still client-only: teams, members, requests and interests reset on refresh.
-Demo scaffolding (`answerLater` in the store) fakes the other side of every
-handshake on a timer and comes out with the real backend.
+**All of it persists** to Postgres via `GET /api/state` (one round trip at
+boot) plus write-through on every mutation. Two traps:
+
+- **Identity.** The store is in `ME_ID` ('me') space, the server in real user
+  ids; `src/api/client.ts` translates at the boundary. Skip it and every
+  `ownerId === ME_ID` check silently reports false.
+- **Fixtures.** User-id columns are `text` with NO foreign key so swipes,
+  bookmarks and roster seats involving sample people (u1..u14) still persist.
+  Sample TEAMS (t1..t7) are the exception — `team_members.team_id` references
+  `teams(id)` — so anything scoped to one stays local. That is the only reason
+  to skip a write.
+
+Rules live in `src/logic/team-rules.ts`, imported by the API too: a
+client-side rule is advisory, so one-per-event, throttling, fullness and
+who-may-answer are all enforced server-side.
+
+Demo scaffolding (`answerLater`) still fakes the other side of a handshake on
+a timer for sample teams, and comes out when there are real people to answer.
 
 ## Testing on a phone
 

@@ -13,7 +13,7 @@ import { SecuritySheet } from './SecuritySheet'
  * quick toggles and account security sit inline.
  */
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
-  const { state, matches, toggleOpenToJoin, updateMe, signOut } = useStore()
+  const { state, matches, toggleOpenToJoin, updateMe, signOut, persisted } = useStore()
   const me = state.me
   const [editingProfile, setEditingProfile] = useState<number | null>(null)
   const [securityOpen, setSecurityOpen] = useState(false)
@@ -93,11 +93,19 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
           {/* Say plainly whether anything is being saved. Someone filling in a
               profile deserves to know it evaporates on refresh. */}
-          {state.backend !== 'live' && (
+          {state.backend !== 'live' ? (
             <p className="settings-note-line warn">
               {state.backend === 'checking'
                 ? 'Checking for a connection…'
                 : 'Preview mode — this device is running on sample data and nothing you change is saved.'}
+            </p>
+          ) : !persisted ? (
+            <p className="settings-note-line warn">
+              Your profile is saved, but teams and chats haven&apos;t synced yet this session.
+            </p>
+          ) : (
+            <p className="settings-note-line">
+              Profile, teams, matches and chats are saved to your account.
             </p>
           )}
 

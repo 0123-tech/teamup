@@ -1,0 +1,84 @@
+import { sql } from '../../_lib/db.js'
+import { ApiError, badRequest, readBody, route, str } from '../../_lib/http.js'
+import { requireUserId } from '../../_lib/session.js'
+import { getTeam, loadTeamState, membersOf, requireOwner } from '../../_lib/teams.js'
+
+/**
+ * PATCH  /api/teams/:id/members — reassign a role label (owner only)
+ * DELETE /api/teams/:id/members — remove someone, or leave yourself
+ * POST   /api/teams/:id/members — transfer ownership (owner only)
+ *
+ * Nothing here ADDS a member. Joining only ever happens through an accepted
+ * request or invite (api/requests/[id].ts) — that is the handshake, and an
+ * endpoint that could seat someone directly would bypass it.
+ */
+const teamId = (req: { query: Record<string, unknown> }) => {
+  const id = req.query.id
+  if (typeof id !== 'string' || !id) throw badRequest('Missing team id.')
+  return id
+}
+
+export default route({
+  PATCH: async (req) => {
+    const me = await requireUserId(req)
+    const id = teamId(req)
+    await requireOwner(id, me)
+    const body = readBody(req)
+    const userId = str(body, 'userId', { max: 80, required: true })!
+    const roleLabel = str(body, 'roleLabel', { max: 40, required: true })!
+    await sql()`
+      update team_members set role_label = ${roleLabel}
+      where team_id = ${id} and user_id = ${userId}
+    `
+    return loadTeamState(me)
+  },
+
+  DELETE: async (req) => {
+    const me = await requireUserId(req)
+    const id = teamId(req)
+    const body = readBody(req)
+    const userId = str(body, 'userId', { max: 80 }) ?? me
+    const team = await getTeam(id)
+
+    // you can always remove yourself; removing anyone else is the owner's call
+    if (userId !== me && team.ownerId !== me) {
+      throw new ApiError(403, 'Only the team owner can remove someone else.')
+    }
+    if (userId === team.ownerId) {
+      throw badRequest('The owner can’t be removed. Transfer ownership, or disband the team.')
+    }
+
+    const db = sql()
+    await db`delete from team_members where team_id = ${id} and user_id = ${userId}`
+    // drop any live handshake too, so a removed person isn't left "pending"
+    await db`
+      delete from join_requests
+      where team_id = ${id} and user_id = ${userId} and status = 'pending'
+    `
+    return loadTeamState(me)
+  },
+
+  POST: async (req) => {
+    const me = await requireUserId(req)
+    const id = teamId(req)
+    await requireOwner(id, me)
+    const body = readBody(req)
+    const userId = str(body, 'userId', { max: 80, required: true })!
+
+    const roster = await membersOf(id)
+    const theirRow = roster.find((m) => m.userId === userId)
+    if (!theirRow) throw badRequest('You can only hand the team to someone already on it.')
+
+    const db = sql()
+    // the new owner vacates their seat and the old owner takes it, so the
+    // roster stays the same size instead of quietly losing a person
+    await db`update teams set owner_id = ${userId}, updated_at = now() where id = ${id}`
+    await db`delete from team_members where team_id = ${id} and user_id = ${userId}`
+    await db`
+      insert into team_members (team_id, user_id, role_label, status)
+      values (${id}, ${me}, ${theirRow.roleLabel}, 'confirmed')
+      on conflict (team_id, user_id) do update set status = 'confirmed'
+    `
+    return loadTeamState(me)
+  },
+})
