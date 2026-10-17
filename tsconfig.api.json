@@ -6,8 +6,12 @@
     "types": ["node"],
     "skipLibCheck": true,
 
-    /* Vercel Functions run on Node. src/types.ts is imported type-only, with
-       an explicit .ts extension, so it erases before anything is bundled. */
+    /* MIRRORS VERCEL. Vercel compiles the functions with its own tsconfig —
+       nodenext, no allowImportingTsExtensions — so relative imports need
+       explicit `.js` specifiers (which TypeScript maps to the .ts file).
+       Diverging here means the build passes locally and fails on deploy,
+       which is exactly what happened: first TS5097 for `.ts` extensions,
+       then TS2835 for none at all. Keep this in step with Vercel. */
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "allowImportingTsExtensions": true,
