@@ -132,7 +132,15 @@ function Gate({ onEnter }: { onEnter: (name: string, email: string) => Promise<v
 
 function Shell() {
   const { state, matches, unreadTotal, signIn, toggleOpenToJoin, markMatchSeen } = useStore()
-  const [phase, setPhase] = useState<'gate' | 'tour' | 'setup' | 'app'>('gate')
+  /**
+   * 'boot' until the session check comes back.
+   *
+   * This used to start at 'gate', which meant a reload dropped you on the
+   * sign-in screen even though the session token was sitting in localStorage
+   * and the account, teams and chats were all still on the server. Everything
+   * persisted; it just looked like nothing had.
+   */
+  const [phase, setPhase] = useState<'boot' | 'gate' | 'tour' | 'setup' | 'app'>('boot')
   const [tab, setTab] = useState<Tab>('home')
   const [toast, setToast] = useState<string | null>(null)
   const [celebrating, setCelebrating] = useState<Match | null>(null)
@@ -141,6 +149,19 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [tab])
+
+  // An email on `me` only ever comes from the server, so it's the signal that
+  // a session was restored. Seed data has none.
+  const restored = !!state.me.email
+  useEffect(() => {
+    if (phase !== 'boot') return
+    if (state.backend === 'checking') return // still probing
+    // `backend` flips to 'live' as soon as the probe answers, which is BEFORE
+    // the session fetch resolves — deciding there sent a returning user to
+    // the gate a beat before their account arrived. Wait for the hydrate.
+    if (state.backend === 'live' && !state.hydrated) return
+    setPhase(restored ? 'app' : 'gate')
+  }, [phase, state.backend, state.hydrated, restored])
 
   const showToast = (msg: string) => {
     setToast(msg)
@@ -157,6 +178,22 @@ function Shell() {
       markMatchSeen(fresh.id)
     }
   }, [matches, state.seenMatchIds, phase, celebrating, markMatchSeen])
+
+  if (phase === 'boot') {
+    return (
+      <div className="gate">
+        <div className="gate-card boot">
+          <span className="gate-mark" aria-hidden="true">
+            <CourtIcon size={30} />
+          </span>
+          <h1 className="logo big">TeamUp</h1>
+          <p className="gate-sub" role="status">
+            Signing you back in…
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   if (phase === 'gate') {
     return (

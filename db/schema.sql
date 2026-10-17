@@ -181,6 +181,117 @@ create index if not exists courses_dept_idx on courses (department);
 -- the code_key / dept_key indexes live in the migrations section at the
 -- bottom: they depend on columns added by an alter, so they must run after it
 
+-- ------------------------------------------------------------------- teams
+--
+-- The v2 team model (docs/team-model.md). ONE table for every team on campus,
+-- whoever owns it — v1's split between "my project" and "other people's
+-- teams" is what made ownership incoherent.
+--
+-- NOTE ON USER IDS: the columns below are `text`, not `uuid references users`.
+-- The sample cohort (u1..u14) are client-side fixtures with no row in `users`,
+-- and a student's saved list / interests / sample-owned teams have to survive
+-- a refresh like everything else. FKs would reject those ids outright. The
+-- tradeoff is that referential integrity for these columns is the app's job;
+-- the alternative was either losing the demo on reload or minting fake user
+-- rows for fiction.
+
+create table if not exists teams (
+  id         text        primary key,
+  owner_id   text        not null,
+  name       text        not null,
+  type       text        not null,
+  size       smallint    not null check (size between 2 and 6),
+  -- 'open' = listed and takes requests · 'invite' = unlisted, owner invites.
+  -- LISTED IS NOT THE SAME AS OPEN: a team is browsable only when it is
+  -- 'open' AND has a seat free. That second half is computed, never stored.
+  visibility text        not null default 'open' check (visibility in ('open', 'invite')),
+  event_id   text,
+  class_code text,
+  deadline   text,
+  blurb      text,
+  owner_role text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists teams_owner_idx on teams (owner_id);
+create index if not exists teams_event_idx on teams (event_id) where visibility = 'open';
+create index if not exists teams_class_idx on teams (class_code) where visibility = 'open';
+
+-- spot labels for the non-owner seats, in order. Ordered rows rather than an
+-- array so a label can be reassigned without rewriting the whole column.
+create table if not exists team_roles (
+  team_id    text     not null references teams (id) on delete cascade,
+  idx        smallint not null,
+  role_label text     not null,
+  primary key (team_id, idx)
+);
+
+-- 'pending' = one side agreed, 'confirmed' = both did. The owner is implicit
+-- and never stored here.
+create table if not exists team_members (
+  team_id    text        not null references teams (id) on delete cascade,
+  user_id    text        not null,
+  role_label text        not null,
+  status     text        not null default 'pending' check (status in ('pending', 'confirmed')),
+  joined_at  timestamptz not null default now(),
+  primary key (team_id, user_id)
+);
+
+create index if not exists team_members_user_idx on team_members (user_id);
+
+-- The two-sided handshake. `attempts` backs the throttle: 3 requests, a
+-- week's cooldown, one final try, then never again for that team. The cap is
+-- on REQUESTS only — an owner can always invite someone who has run out, or
+-- three unlucky declines would permanently stop a team recruiting a person it
+-- later decides it wants.
+create table if not exists join_requests (
+  id            text        primary key,
+  team_id       text        not null references teams (id) on delete cascade,
+  user_id       text        not null,
+  role_label    text        not null,
+  direction     text        not null check (direction in ('request', 'invite')),
+  status        text        not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
+  attempts      smallint    not null default 1,
+  blocked_until timestamptz,
+  exhausted     boolean     not null default false,
+  created_at    timestamptz not null default now()
+);
+
+create index if not exists join_requests_team_idx on join_requests (team_id);
+create index if not exists join_requests_user_idx on join_requests (user_id, team_id);
+
+-- A swipe. 'yes' = want to connect, 'later' = send to the back of my grid.
+-- 'later' is a DEMOTE and never reaches the other person.
+create table if not exists interests (
+  from_id    text        not null,
+  to_id      text        not null,
+  choice     text        not null check (choice in ('yes', 'later')),
+  created_at timestamptz not null default now(),
+  primary key (from_id, to_id)
+);
+
+create index if not exists interests_to_idx on interests (to_id) where choice = 'yes';
+
+-- private bookmarks. Not a signal, not a handshake, visible to nobody else.
+create table if not exists saved_people (
+  user_id       text not null,
+  saved_user_id text not null,
+  created_at    timestamptz not null default now(),
+  primary key (user_id, saved_user_id)
+);
+
+-- chat, for match threads and group threads alike
+create table if not exists messages (
+  id         text        primary key,
+  thread_id  text        not null,
+  from_id    text        not null,
+  body       text        not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists messages_thread_idx on messages (thread_id, created_at);
+
 -- ------------------------------------------------------------- migrations
 --
 -- `create table if not exists` only ever CREATES — it will not add a column to

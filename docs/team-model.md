@@ -360,8 +360,6 @@ Behaviour that changed where you'll see it:
 
 - MyCourt and CourtManager still look like v1 with v2 data behind them.
 - There is no dedicated "browse available teams" screen outside event pages.
-- Teams, members, requests and interests are **client-only** — none of it is in
-  Postgres yet, so it all resets on refresh. The tables are sketched below.
 - Sharing a team's roster into a chat isn't built.
 - Demo scaffolding still simulates the other side of every handshake on a
   timer (`answerLater` in the store). Note the two interest directions:
@@ -369,20 +367,57 @@ Behaviour that changed where you'll see it:
   reciprocation needs the second one; using the first just rewrites your own
   row, and no mutual pair ever forms.
 
-### Next-pass tables
+---
 
-```
-teams(id, owner_id, name, type, size, visibility, event_id, class_code,
-      deadline, blurb, owner_role)
-team_roles(team_id, idx, role_label)
-team_members(team_id, user_id, role_label, status)
-join_requests(id, team_id, user_id, role_label, direction, status,
-              attempts, blocked_until, exhausted)
-interests(from_id, to_id, choice)
-saved(user_id, saved_user_id)
-messages(id, thread_id, from_id, body, created_at)
-```
+## Persistence
 
-The mutual-accept rule should be a database invariant, not just app logic: a
-member row may only reach `confirmed` when a matching accepted request exists.
-Enforce it with a trigger.
+Teams, roster, handshakes, swipes, saved list and chat are all in Postgres.
+The tables are in `db/schema.sql`; `GET /api/state` returns the lot in one
+round trip, which is what the client hydrates from on boot.
+
+**Rules are enforced server-side.** `src/logic/team-rules.ts` is imported by
+both the client and `api/_lib/teams.ts` — deliberately, because a client-side
+rule is advisory and anyone can POST whatever they like. One implementation,
+enforced where it can't be bypassed, mirrored client-side for instant
+feedback. Verified against the live database: one-team-per-event refuses with
+the right message, a full team refuses a request, 3 declines then a 7-day
+cooldown, only the OWNER may answer a request and only the INVITEE may answer
+an invite, nobody can forge someone else's interest, and one person's saved
+list is invisible to another.
+
+**Mutations write through.** The reducer updates locally first so nothing
+waits on a round trip, then the server's authoritative copy replaces it. If
+the server REJECTS the action, the client re-syncs — which undoes the
+optimistic change rather than leaving the UI showing something that never
+happened.
+
+### Two things that are easy to get wrong here
+
+**Identity.** The store works in `ME_ID` ('me') space; the server works in
+real user ids. `src/api/client.ts` translates at the boundary — outbound 'me'
+becomes the real id, inbound real id becomes 'me'. Without it a team you own
+comes back with `ownerId: '<uuid>'` and every `ownerId === ME_ID` check in the
+UI silently reports false.
+
+**Sample fixtures.** The user-id columns are `text` with **no foreign key**,
+on purpose: sample people (u1..u14) have no row in `users`, and a student's
+swipes, bookmarks and roster seats involving them have to survive a refresh
+like anything else. Sample TEAMS (t1..t7) are different — `team_members` and
+`join_requests` DO reference `teams(id)` — so anything scoped to a sample team
+stays local. That is the only reason to skip a write.
+
+On sync, rows you own come from the server verbatim. Keeping a local fallback
+for them resurrects an unsave or an un-demote on the next sync; only seeded
+interests *from* a sample person are merged back, because nothing ever wrote
+those.
+
+### Remaining
+
+- The mutual-accept invariant is app-enforced, not a database trigger. A
+  `team_members` row can only reach `confirmed` through
+  `PATCH /api/requests/:id`, but nothing in Postgres stops a future bug from
+  writing one directly.
+- Messages are returned for every thread rather than filtered to the viewer's
+  own. Fine while threads are keyed by ids only the participants know; it
+  needs a real membership check before this is public.
+- Deleting a user leaves orphan rows in the no-FK columns.
