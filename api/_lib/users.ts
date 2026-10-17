@@ -1,4 +1,4 @@
-import type { ClassRef, ProjectType, Skill, SkillLevel, User } from '../../src/types.ts'
+import type { ClassRef, ProjectType, Skill, SkillLevel, User } from '../../src/types.js'
 import { one, sql } from './db.js'
 
 /**

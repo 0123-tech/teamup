@@ -290,6 +290,37 @@ Derived arrays (`matches`, `interestedInYou`, `deprioritized`, `activeSpots`)
 are memoised on the state slice they read, not rebuilt per render — otherwise
 anything keyed on their identity re-runs constantly.
 
+## The Hobby plan allows 12 Serverless Functions
+
+Hard limit, per deployment, and the build fails outright when you exceed it —
+after everything else has already succeeded. `api/` currently sits at exactly
+12, so **adding a route means merging two others**, not adding a file.
+
+That is why several functions carry more than one job: `auth.ts` is
+signin/session/signout by method, `teams.ts` takes `?id=` instead of a
+`[id].ts` route, `members.ts` takes `teamId` in the body, and `activity.ts`
+handles interests, saved and messages behind `?kind=`. A dynamic path segment
+costs a whole function for no benefit here.
+
+```bash
+find api -name '*.ts' -not -path '*/_lib/*' | wc -l   # must stay <= 12
+```
+
+## Vercel compiles `api/` with its OWN tsconfig
+
+It uses **nodenext**, with no `allowImportingTsExtensions`, and it does not
+read `tsconfig.api.json`. So relative imports in `api/` need explicit `.js`
+specifiers — which TypeScript maps to the `.ts` file.
+
+Diverging from that means the build passes locally and fails on deploy. It has
+already happened twice: `TS5097` for `.ts` extensions, then `TS2835` for none
+at all. `tsconfig.api.json` is deliberately set to nodenext to mirror Vercel
+and catch this locally; keep it in step.
+
+Also: Vercel's `lib` is older than the one declared there, so
+`Array.prototype.at` compiled fine locally and broke the deploy. Avoid newer
+built-ins in `api/`.
+
 ## Conventions
 
 - **`main` is protected.** Push a branch, open a PR. Zero approvals required,

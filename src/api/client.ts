@@ -108,7 +108,7 @@ export async function probeBackend(): Promise<BackendState> {
  * `requestCode(email)` and a `code` argument, and nothing else changes.
  */
 export async function signIn(name: string, email: string): Promise<User> {
-  const { user, token } = await call<{ user: User; token: string }>('/auth/signin', {
+  const { user, token } = await call<{ user: User; token: string }>('/auth', {
     method: 'POST',
     body: JSON.stringify({ name, email }),
   })
@@ -119,14 +119,14 @@ export async function signIn(name: string, email: string): Promise<User> {
 
 /** the signed-in user, or null — a null here is an answer, not an error */
 export async function getSession(): Promise<User | null> {
-  const { user } = await call<{ user: User | null }>('/auth/session')
+  const { user } = await call<{ user: User | null }>('/auth')
   if (user) setMyServerId(user.id)
   return user
 }
 
 export async function signOut(): Promise<void> {
   try {
-    await call('/auth/session', { method: 'DELETE' })
+    await call('/auth', { method: 'DELETE' })
   } finally {
     setToken(null)
   }
@@ -246,14 +246,14 @@ export async function createTeam(input: NewTeamInput): Promise<TeamState & { id:
 
 export const updateTeam = async (id: string, patch: Record<string, unknown>): Promise<TeamState> =>
   localizeState(
-    await call<TeamState>(`/teams/${encodeURIComponent(id)}`, {
+    await call<TeamState>(`/teams?id=${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
   )
 
 export const disbandTeam = async (id: string): Promise<TeamState> =>
-  localizeState(await call<TeamState>(`/teams/${encodeURIComponent(id)}`, { method: 'DELETE' }))
+  localizeState(await call<TeamState>(`/teams?id=${encodeURIComponent(id)}`, { method: 'DELETE' }))
 
 export const assignRole = async (
   teamId: string,
@@ -261,25 +261,25 @@ export const assignRole = async (
   roleLabel: string,
 ): Promise<TeamState> =>
   localizeState(
-    await call<TeamState>(`/teams/${encodeURIComponent(teamId)}/members`, {
+    await call<TeamState>('/members', {
       method: 'PATCH',
-      body: JSON.stringify({ userId: toServer(userId), roleLabel }),
+      body: JSON.stringify({ teamId, userId: toServer(userId), roleLabel }),
     }),
   )
 
 export const removeMember = async (teamId: string, userId: string): Promise<TeamState> =>
   localizeState(
-    await call<TeamState>(`/teams/${encodeURIComponent(teamId)}/members`, {
+    await call<TeamState>('/members', {
       method: 'DELETE',
-      body: JSON.stringify({ userId: toServer(userId) }),
+      body: JSON.stringify({ teamId, userId: toServer(userId) }),
     }),
   )
 
 export const transferOwnership = async (teamId: string, userId: string): Promise<TeamState> =>
   localizeState(
-    await call<TeamState>(`/teams/${encodeURIComponent(teamId)}/members`, {
+    await call<TeamState>('/members', {
       method: 'POST',
-      body: JSON.stringify({ userId: toServer(userId) }),
+      body: JSON.stringify({ teamId, userId: toServer(userId) }),
     }),
   )
 
@@ -300,7 +300,7 @@ export async function openRequest(input: {
 
 export const answerRequest = async (id: string, accept: boolean): Promise<TeamState> =>
   localizeState(
-    await call<TeamState>(`/requests/${encodeURIComponent(id)}`, {
+    await call<TeamState>(`/requests?id=${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ accept }),
     }),
@@ -313,7 +313,7 @@ export const setInterest = async (
   choice: 'yes' | 'later' | null,
 ): Promise<TeamState> =>
   localizeState(
-    await call<TeamState>('/interests', {
+    await call<TeamState>('/activity?kind=interest', {
       method: 'PUT',
       body: JSON.stringify({ userId: toServer(userId), choice }),
     }),
@@ -321,14 +321,14 @@ export const setInterest = async (
 
 export const setSaved = async (userId: string, saved: boolean): Promise<TeamState> =>
   localizeState(
-    await call<TeamState>('/saved', {
+    await call<TeamState>('/activity?kind=saved', {
       method: 'PUT',
       body: JSON.stringify({ userId: toServer(userId), saved }),
     }),
   )
 
 export const postMessage = (threadId: string, text: string): Promise<{ id: string }> =>
-  call<{ id: string }>('/messages', {
+  call<{ id: string }>('/activity?kind=message', {
     method: 'POST',
     body: JSON.stringify({ threadId, text }),
   })
