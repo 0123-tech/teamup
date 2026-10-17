@@ -1,10 +1,10 @@
-import type { Interest, JoinRequest, Team, TeamMember } from '../../src/types.ts'
+import type { Interest, JoinRequest, Team, TeamMember } from '../../src/types.js'
 import {
   afterDecline,
   canRequest,
   conflictForEvent,
   hasOpenSpot,
-} from '../../src/logic/team-rules.ts'
+} from '../../src/logic/team-rules.js'
 import { sql } from './db.js'
 import { ApiError, badRequest, notFound } from './http.js'
 

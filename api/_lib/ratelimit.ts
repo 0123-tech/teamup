@@ -55,5 +55,8 @@ export function clientIp(req: VercelRequest): string {
   const header = req.headers['x-forwarded-for']
   const raw = Array.isArray(header) ? header.join(',') : (header ?? '')
   const parts = raw.split(',').map((s) => s.trim()).filter(Boolean)
-  return parts.at(-1) ?? 'unknown'
+  // index arithmetic rather than Array.prototype.at: Vercel compiles the
+  // functions with an older `lib` than tsconfig.api.json declares, and `.at`
+  // fails the build there while passing locally.
+  return parts.length > 0 ? parts[parts.length - 1] : 'unknown'
 }

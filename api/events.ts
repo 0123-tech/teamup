@@ -1,4 +1,4 @@
-import type { CampusEvent } from '../src/types.ts'
+import type { CampusEvent } from '../src/types.js'
 import { sql } from './_lib/db.js'
 import { route } from './_lib/http.js'
 

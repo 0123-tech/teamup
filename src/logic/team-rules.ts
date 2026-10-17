@@ -1,4 +1,4 @@
-import type { Interest, JoinRequest, Match, Team, TeamMember } from '../types.ts'
+import type { Interest, JoinRequest, Match, Team, TeamMember } from '../types.js'
 
 /**
  * The team rules, as pure functions of the stored rows.
@@ -12,6 +12,9 @@ import type { Interest, JoinRequest, Match, Team, TeamMember } from '../types.ts
  *
  * Hence no imports beyond types: `spotsOf` needs DOMAINS for position labels,
  * so it lives in teams.ts instead. Keep this file dependency-free.
+ *
+ * The one import uses a `.js` specifier so it satisfies BOTH tsconfigs — the
+ * app's bundler resolution and the API's nodenext, which Vercel mirrors.
  * See docs/team-model.md.
  */
 

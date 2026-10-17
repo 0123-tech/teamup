@@ -1,24 +1,33 @@
-import { one, sql } from '../_lib/db.js'
-import { badRequest, readBody, route, str } from '../_lib/http.js'
-import { clientIp, enforce } from '../_lib/ratelimit.js'
-import { createSession, setSessionCookie } from '../_lib/session.js'
-import { loadUser } from '../_lib/users.js'
+import { one, sql } from './_lib/db.js'
+import { badRequest, readBody, route, str } from './_lib/http.js'
+import { clientIp, enforce } from './_lib/ratelimit.js'
+import {
+  clearSessionCookie,
+  createSession,
+  currentUserId,
+  destroySession,
+  setSessionCookie,
+} from './_lib/session.js'
+import { loadUser } from './_lib/users.js'
 
 /**
- * POST /api/auth/signin — { name, email } → { user, token }
+ * POST   /api/auth — sign in or sign up (same call)
+ * GET    /api/auth — who am I? { user } or { user: null }
+ * DELETE /api/auth — sign out, revoking the session row
  *
- * EMAIL VERIFICATION IS OFF while testing. This endpoint takes the @uci.edu
- * address on trust, exactly like the sign-in screen says it does. It does NOT
- * pretend otherwise: the account is created unverified, nothing in the app
- * claims a green check, and no code is generated that the client could check
- * itself (which would verify nothing anyway).
+ * One function rather than three files: the Hobby plan caps a deployment at
+ * 12 Serverless Functions, and three auth routes that share all their imports
+ * is the easiest place to spend fewer. Methods separate them cleanly.
  *
- * Turning verification on is an insert between two calls, not a rewrite:
- *   1. POST /api/auth/request-code — store a hashed code + expiry against the
- *      email, send it with a provider (Resend/SES/Postmark).
- *   2. POST /api/auth/signin with { email, code } — compare server-side with
+ * EMAIL VERIFICATION IS OFF while testing. This takes the @uci.edu address on
+ * trust, exactly like the sign-in screen says. It does NOT pretend otherwise:
+ * the account is created unverified and nothing claims a green check.
+ *
+ * Turning it on is an insert between two calls, not a rewrite:
+ *   1. POST /api/auth?step=request-code — store a hashed code + expiry and
+ *      send it (Resend/SES/Postmark).
+ *   2. POST /api/auth with { email, code } — compare server-side with
  *      safeEqual(), rate-limit by email and IP, then do what this already does.
- * The client's signIn() already round-trips, so only a step is added.
  */
 const UCI_EMAIL = /^[^\s@]+@uci\.edu$/i
 
@@ -34,7 +43,7 @@ export default route({
       })
     }
 
-    // With verification off, this endpoint creates accounts on request, so it
+    // With verification off this endpoint creates accounts on request, so it
     // is the one that needs a throttle. Per-email catches hammering a single
     // account; per-IP catches bulk signup, looser because a dorm shares one.
     await enforce([
@@ -45,7 +54,7 @@ export default route({
     // Sign-in and sign-up are the same call: first time creates the account,
     // afterwards it's a login that refreshes the display name. The profile is
     // deliberately left blank — no major, no year, no skills. Guessing a field
-    // here is exactly the bias we're removing.
+    // here is exactly the bias we removed.
     const rows = await sql()`
       insert into users (email, name)
       values (${email}, ${name})
@@ -66,5 +75,20 @@ export default route({
       expiresAt: session.expiresAt.toISOString(),
       emailVerified: false,
     }
+  },
+
+  // 200 with a null user rather than 401: "not signed in" is a normal answer
+  // to this question, and the client shouldn't treat its own boot check as an
+  // error.
+  GET: async (req) => {
+    const userId = await currentUserId(req)
+    if (!userId) return { user: null }
+    return { user: await loadUser(userId) }
+  },
+
+  DELETE: async (req, res) => {
+    await destroySession(req)
+    clearSessionCookie(res)
+    return { signedOut: true }
   },
 })

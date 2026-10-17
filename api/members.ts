@@ -1,29 +1,33 @@
-import { sql } from '../../_lib/db.js'
-import { ApiError, badRequest, readBody, route, str } from '../../_lib/http.js'
-import { requireUserId } from '../../_lib/session.js'
-import { getTeam, loadTeamState, membersOf, requireOwner } from '../../_lib/teams.js'
+import { sql } from './_lib/db.js'
+import { ApiError, badRequest, readBody, route, str } from './_lib/http.js'
+import { requireUserId } from './_lib/session.js'
+import { getTeam, loadTeamState, membersOf, requireOwner } from './_lib/teams.js'
 
 /**
- * PATCH  /api/teams/:id/members — reassign a role label (owner only)
- * DELETE /api/teams/:id/members — remove someone, or leave yourself
- * POST   /api/teams/:id/members — transfer ownership (owner only)
+ * PATCH  /api/members — reassign a role label (owner only)
+ * DELETE /api/members — remove someone, or leave yourself
+ * POST   /api/members — transfer ownership (owner only)
+ *
+ * `teamId` travels in the body rather than the path: a dynamic route segment
+ * costs an extra Serverless Function, and the Hobby plan allows 12.
  *
  * Nothing here ADDS a member. Joining only ever happens through an accepted
  * request or invite (api/requests/[id].ts) — that is the handshake, and an
  * endpoint that could seat someone directly would bypass it.
  */
-const teamId = (req: { query: Record<string, unknown> }) => {
-  const id = req.query.id
-  if (typeof id !== 'string' || !id) throw badRequest('Missing team id.')
+/** the team comes from the body here, not a path segment */
+const teamId = (body: Record<string, unknown>) => {
+  const id = body.teamId
+  if (typeof id !== 'string' || !id) throw badRequest('Missing teamId.')
   return id
 }
 
 export default route({
   PATCH: async (req) => {
     const me = await requireUserId(req)
-    const id = teamId(req)
-    await requireOwner(id, me)
     const body = readBody(req)
+    const id = teamId(body)
+    await requireOwner(id, me)
     const userId = str(body, 'userId', { max: 80, required: true })!
     const roleLabel = str(body, 'roleLabel', { max: 40, required: true })!
     await sql()`
@@ -35,8 +39,8 @@ export default route({
 
   DELETE: async (req) => {
     const me = await requireUserId(req)
-    const id = teamId(req)
     const body = readBody(req)
+    const id = teamId(body)
     const userId = str(body, 'userId', { max: 80 }) ?? me
     const team = await getTeam(id)
 
@@ -60,9 +64,9 @@ export default route({
 
   POST: async (req) => {
     const me = await requireUserId(req)
-    const id = teamId(req)
-    await requireOwner(id, me)
     const body = readBody(req)
+    const id = teamId(body)
+    await requireOwner(id, me)
     const userId = str(body, 'userId', { max: 80, required: true })!
 
     const roster = await membersOf(id)
