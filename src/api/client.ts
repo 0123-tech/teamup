@@ -1,4 +1,4 @@
-import type { CampusEvent, User } from '../types'
+import type { CampusEvent, Interest, JoinRequest, Message, Team, TeamMember, User } from '../types'
 
 /**
  * The single seam between the app and the backend.
@@ -113,12 +113,14 @@ export async function signIn(name: string, email: string): Promise<User> {
     body: JSON.stringify({ name, email }),
   })
   setToken(token)
+  setMyServerId(user.id)
   return user
 }
 
 /** the signed-in user, or null — a null here is an answer, not an error */
 export async function getSession(): Promise<User | null> {
   const { user } = await call<{ user: User | null }>('/auth/session')
+  if (user) setMyServerId(user.id)
   return user
 }
 
@@ -169,6 +171,167 @@ export async function fetchCourses(q: string, signal?: AbortSignal): Promise<Cou
     return []
   }
 }
+
+/**
+ * ---------------------------------------------------------------- identity
+ *
+ * The store works in `ME_ID` ('me') space — every component references the
+ * signed-in user that way. The server works in real user ids. Rather than
+ * teach the whole app about uuids, this layer translates at the boundary:
+ * outbound 'me' becomes the real id, inbound real id becomes 'me'.
+ *
+ * Without it, a team you own comes back with `ownerId: '<uuid>'` and every
+ * `ownerId === ME_ID` check in the UI silently reports false.
+ */
+let myServerId: string | null = null
+
+export const setMyServerId = (id: string | null) => {
+  myServerId = id
+}
+
+/** 'me' → real id, for anything we send */
+const toServer = (id: string): string => (id === 'me' && myServerId ? myServerId : id)
+/** real id → 'me', for anything we receive */
+const toLocal = (id: string): string => (myServerId && id === myServerId ? 'me' : id)
+
+export interface TeamState {
+  teams: Team[]
+  members: TeamMember[]
+  requests: JoinRequest[]
+  interests: Interest[]
+  saved: string[]
+  messages: Message[]
+}
+
+const localizeState = (s: TeamState): TeamState => ({
+  teams: s.teams.map((t) => ({ ...t, ownerId: toLocal(t.ownerId) })),
+  members: s.members.map((m) => ({ ...m, userId: toLocal(m.userId) })),
+  requests: s.requests.map((r) => ({ ...r, userId: toLocal(r.userId) })),
+  interests: s.interests.map((i) => ({
+    ...i,
+    fromId: toLocal(i.fromId),
+    toId: toLocal(i.toId),
+  })),
+  saved: s.saved.map(toLocal),
+  messages: s.messages.map((m) => ({ ...m, fromId: toLocal(m.fromId) })),
+})
+
+/** everything the app needs in one round trip */
+export async function fetchState(): Promise<TeamState> {
+  return localizeState(await call<TeamState>('/state'))
+}
+
+// ------------------------------------------------------------------ teams
+
+export interface NewTeamInput {
+  name: string
+  type: string
+  size: number
+  roles: string[]
+  visibility: 'open' | 'invite'
+  ownerRole?: string
+  eventId?: string
+  classCode?: string
+  deadline?: string
+  blurb?: string
+}
+
+export async function createTeam(input: NewTeamInput): Promise<TeamState & { id: string }> {
+  const res = await call<TeamState & { id: string }>('/teams', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+  return { ...localizeState(res), id: res.id }
+}
+
+export const updateTeam = async (id: string, patch: Record<string, unknown>): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>(`/teams/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  )
+
+export const disbandTeam = async (id: string): Promise<TeamState> =>
+  localizeState(await call<TeamState>(`/teams/${encodeURIComponent(id)}`, { method: 'DELETE' }))
+
+export const assignRole = async (
+  teamId: string,
+  userId: string,
+  roleLabel: string,
+): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>(`/teams/${encodeURIComponent(teamId)}/members`, {
+      method: 'PATCH',
+      body: JSON.stringify({ userId: toServer(userId), roleLabel }),
+    }),
+  )
+
+export const removeMember = async (teamId: string, userId: string): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>(`/teams/${encodeURIComponent(teamId)}/members`, {
+      method: 'DELETE',
+      body: JSON.stringify({ userId: toServer(userId) }),
+    }),
+  )
+
+export const transferOwnership = async (teamId: string, userId: string): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>(`/teams/${encodeURIComponent(teamId)}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ userId: toServer(userId) }),
+    }),
+  )
+
+// ------------------------------------------------------------- handshakes
+
+export async function openRequest(input: {
+  teamId: string
+  roleLabel: string
+  /** omit to ask on your own behalf; set to invite someone (owner only) */
+  userId?: string
+}): Promise<TeamState & { id: string }> {
+  const res = await call<TeamState & { id: string }>('/requests', {
+    method: 'POST',
+    body: JSON.stringify({ ...input, userId: input.userId ? toServer(input.userId) : undefined }),
+  })
+  return { ...localizeState(res), id: res.id }
+}
+
+export const answerRequest = async (id: string, accept: boolean): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>(`/requests/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ accept }),
+    }),
+  )
+
+// ----------------------------------------------------------- discovery
+
+export const setInterest = async (
+  userId: string,
+  choice: 'yes' | 'later' | null,
+): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/interests', {
+      method: 'PUT',
+      body: JSON.stringify({ userId: toServer(userId), choice }),
+    }),
+  )
+
+export const setSaved = async (userId: string, saved: boolean): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/saved', {
+      method: 'PUT',
+      body: JSON.stringify({ userId: toServer(userId), saved }),
+    }),
+  )
+
+export const postMessage = (threadId: string, text: string): Promise<{ id: string }> =>
+  call<{ id: string }>('/messages', {
+    method: 'POST',
+    body: JSON.stringify({ threadId, text }),
+  })
 
 export async function fetchEvents(): Promise<CampusEvent[]> {
   const { events } = await call<{ events: CampusEvent[] }>('/events')

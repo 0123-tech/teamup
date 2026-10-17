@@ -93,6 +93,12 @@ interface State {
   profilePromptDismissed: boolean
   backend: 'checking' | 'live' | 'seeded'
   hydrated: boolean
+  /**
+   * true once team state round-trips to Postgres. While false, everything
+   * from `teams` down is in-memory only and resets on refresh — Settings says
+   * so rather than letting someone build a roster that quietly evaporates.
+   */
+  persisted: boolean
 }
 
 const initialState: State = {
@@ -118,6 +124,7 @@ const initialState: State = {
   profilePromptDismissed: false,
   backend: 'checking',
   hydrated: false,
+  persisted: false,
 }
 
 export interface NewTeam {
@@ -165,6 +172,12 @@ type Action =
   | { type: 'dismissProfilePrompt' }
   | { type: 'setBackend'; backend: State['backend'] }
   | { type: 'hydrate'; me?: User; users?: User[]; events?: CampusEvent[] }
+  /**
+   * Replace all team/discovery rows with the server's copy. Every mutation
+   * returns the full state, so the client never has to reconcile a diff — the
+   * server is the authority and this is simply what it says.
+   */
+  | { type: 'syncState'; state: backend.TeamState }
 
 /**
  * How many people Find needs before the sample cohort stops topping it up.
@@ -403,9 +416,59 @@ function reducer(state: State, action: Action): State {
         events: action.events?.length ? action.events : state.events,
         hydrated: true,
       }
+    case 'syncState': {
+      const next = action.state
+      return {
+        ...state,
+        // Sample teams and interests are CLIENT FIXTURES with no rows of
+        // their own, so keep them alongside what the server returns —
+        // otherwise hydrating wipes the demo cohort's teams and the people
+        // who already said yes to you.
+        teams: [...next.teams, ...state.teams.filter((t) => isFixture(t.id))],
+        members: [
+          ...next.members,
+          ...state.members.filter((m) => isFixture(m.teamId)),
+        ],
+        requests: [...next.requests, ...state.requests.filter((r) => isFixture(r.teamId))],
+        // MY OWN rows are now fully server-owned, so take the server's copy
+        // verbatim. Keeping a local fallback would resurrect an unsave or an
+        // un-demote the moment the next sync landed.
+        interests: dedupeInterests([...state.interests.filter(isSeededInterest), ...next.interests]),
+        saved: next.saved,
+        messages: next.messages.length ? next.messages : state.messages,
+        persisted: true,
+      }
+    }
     default:
       return state
   }
+}
+
+/**
+ * The seeded fixtures: sample users u1..u14 and sample teams t1..t7.
+ *
+ * Neither has a database row, and the user-id columns are deliberately `text`
+ * with NO foreign key so that relationships WITH a sample person — a swipe, a
+ * bookmark, a roster seat — still persist like anything else.
+ *
+ * A sample TEAM is different: team_members.team_id and join_requests.team_id
+ * DO reference teams(id), so anything scoped to t1..t7 has to stay local.
+ * That's the only reason to skip a write.
+ */
+const isSampleId = (id: string) => /^u\d+$/.test(id)
+const isFixture = (id: string) => /^t\d+$/.test(id)
+/**
+ * Interest FROM a sample person toward you. These are seeded fiction — nobody
+ * ever wrote them to the database — so a sync has to keep them, while
+ * interests you expressed are the server's to own.
+ */
+const isSeededInterest = (i: Interest) => isSampleId(i.fromId)
+
+/** last write wins per (from, to) pair — server rows come last, so they win */
+function dedupeInterests(list: Interest[]): Interest[] {
+  const map = new Map<string, Interest>()
+  for (const i of list) map.set(`${i.fromId}->${i.toId}`, i)
+  return [...map.values()]
 }
 
 /**
@@ -508,6 +571,8 @@ interface StoreApi {
   dismissProfilePrompt: () => void
   signIn: (name: string, email: string) => Promise<void>
   signOut: () => Promise<void>
+  /** false while team state is in-memory only and will reset on refresh */
+  persisted: boolean
   icebreakers: (userId: string) => string[]
 }
 
@@ -536,12 +601,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'setBackend', backend: 'live' })
       try {
         const me = backend.sessionToken() ? await backend.getSession() : null
-        const [users, events] = await Promise.all([
+        const [users, events, teamState] = await Promise.all([
           me ? backend.fetchUsers() : Promise.resolve(undefined),
           backend.fetchEvents(),
+          me ? backend.fetchState() : Promise.resolve(undefined),
         ])
         if (cancelled) return
         dispatch({ type: 'hydrate', me: me ?? undefined, users, events })
+        // teams, roster, handshakes, swipes, saved list and chat — the state
+        // that used to evaporate on refresh
+        if (teamState) dispatch({ type: 'syncState', state: teamState })
       } catch (err) {
         console.warn('[teamup] backend hydrate failed, staying on seed data', err)
       }
@@ -568,6 +637,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  /**
+   * Write-through for every team mutation.
+   *
+   * The reducer updates locally first so the UI never waits on a round trip,
+   * then the server's authoritative copy replaces it. The server is the one
+   * enforcing the rules, so when the two disagree the server wins — including
+   * when it REJECTS the action, in which case we re-sync to undo the
+   * optimistic change rather than leave the UI showing something that didn't
+   * happen.
+   */
+  const persist = useCallback(
+    async (op: () => Promise<backend.TeamState>, label: string) => {
+      if (stateRef.current.backend !== 'live') return
+      try {
+        dispatch({ type: 'syncState', state: await op() })
+      } catch (err) {
+        console.error(`[teamup] ${label} failed`, err)
+        try {
+          dispatch({ type: 'syncState', state: await backend.fetchState() })
+        } catch {
+          // offline as well as rejected; the local state stands until reload
+        }
+        throw err
+      }
+    },
+    [],
+  )
+
   const signIn = useCallback(
     async (name: string, email: string) => {
       if (!(await backendReady())) {
@@ -578,7 +675,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const me = await backend.signIn(name, email)
       dispatch({ type: 'hydrate', me })
       try {
-        dispatch({ type: 'hydrate', me, users: await backend.fetchUsers() })
+        const [users, teamState] = await Promise.all([backend.fetchUsers(), backend.fetchState()])
+        dispatch({ type: 'hydrate', me, users })
+        dispatch({ type: 'syncState', state: teamState })
       } catch {
         // the pool can wait; being signed in is the part that mattered
       }
@@ -604,6 +703,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setInterest = useCallback(
     (userId: string, choice: Interest['choice'] | null) => {
       dispatch({ type: 'setInterest', userId, choice })
+      // Sample ids store fine: interests.from_id/to_id are text with no
+      // foreign key, which is exactly why they're text. Skipping them here
+      // was self-defeating — most of what you'd swipe on early IS a sample.
+      void persist(() => backend.setInterest(userId, choice), 'setInterest')
       if (choice !== 'yes') return
       const them = stateRef.current.users.find((u) => u.id === userId)
       const alreadyMutual = stateRef.current.interests.some(
@@ -615,7 +718,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         answerLater(() => dispatch({ type: 'theirInterest', userId }))
       }
     },
-    [answerLater],
+    [answerLater, persist],
   )
 
   /**
@@ -641,9 +744,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setScope = useCallback((scope: FindScope) => {
     dispatch({ type: 'setScope', scope })
   }, [])
-  const toggleSaved = useCallback((userId: string) => {
-    dispatch({ type: 'toggleSaved', userId })
-  }, [])
+  const toggleSaved = useCallback(
+    (userId: string) => {
+      // read the CURRENT value from the ref: this callback is stable, so it
+      // must not close over a render-time copy of `saved`
+      const nowSaved = !stateRef.current.saved.includes(userId)
+      dispatch({ type: 'toggleSaved', userId })
+      // saved_people has no foreign key, so a bookmark on a sample persists
+      void persist(() => backend.setSaved(userId, nowSaved), 'toggleSaved')
+    },
+    [persist],
+  )
   const setActiveTeam = useCallback((id: string) => {
     dispatch({ type: 'setActiveTeam', id })
   }, [])
@@ -662,6 +773,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       type: 'send',
       message: { id: `msg_${Date.now()}`, matchId, fromId: ME_ID, text, ts: Date.now() },
     })
+    // Only the user's own messages persist. The canned demo replies are
+    // fiction and would be stored as if a real person had written them.
+    if (stateRef.current.backend === 'live') {
+      backend.postMessage(matchId, text).catch((err: unknown) => {
+        console.error('[teamup] message send failed', err)
+      })
+    }
     if (!stateRef.current.repliedThreads.includes(matchId)) {
       dispatch({ type: 'markReplied', matchId })
       const reply = stateRef.current.users.find((u) => u.id === toUserId)?.cannedReply
@@ -729,19 +847,48 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       availableTeams: (scope) => availableTeams(state.teams, state.members, ME_ID, scope),
 
       createTeam: (team) => {
+        // optimistic id so the UI can switch to the new court immediately;
+        // the server's id replaces it on sync
         const id = `t_${Date.now()}`
         dispatch({ type: 'createTeam', team: { ...team, id, ownerId: ME_ID } })
+        void persist(async () => {
+          const res = await backend.createTeam({ ...team, type: team.type })
+          dispatch({ type: 'setActiveTeam', id: res.id })
+          return res
+        }, 'createTeam')
         return id
       },
-      updateTeam: (id, patch) => dispatch({ type: 'updateTeam', id, patch }),
-      disbandTeam: (id) => dispatch({ type: 'disbandTeam', id }),
-      transferOwnership: (teamId, userId) =>
-        dispatch({ type: 'transferOwnership', teamId, userId }),
-      leaveTeam: (teamId) => dispatch({ type: 'leaveTeam', teamId }),
+      updateTeam: (id, patch) => {
+        dispatch({ type: 'updateTeam', id, patch })
+        if (!isFixture(id)) void persist(() => backend.updateTeam(id, patch), 'updateTeam')
+      },
+      disbandTeam: (id) => {
+        dispatch({ type: 'disbandTeam', id })
+        if (!isFixture(id)) void persist(() => backend.disbandTeam(id), 'disbandTeam')
+      },
+      transferOwnership: (teamId, userId) => {
+        dispatch({ type: 'transferOwnership', teamId, userId })
+        if (!isFixture(teamId)) {
+          void persist(() => backend.transferOwnership(teamId, userId), 'transferOwnership')
+        }
+      },
+      leaveTeam: (teamId) => {
+        dispatch({ type: 'leaveTeam', teamId })
+        if (!isFixture(teamId)) void persist(() => backend.removeMember(teamId, ME_ID), 'leaveTeam')
+      },
       setActiveTeam,
-      assignSpot: (teamId, userId, roleLabel) =>
-        dispatch({ type: 'assignSpot', teamId, userId, roleLabel }),
-      removeMember: (teamId, userId) => dispatch({ type: 'removeMember', teamId, userId }),
+      assignSpot: (teamId, userId, roleLabel) => {
+        dispatch({ type: 'assignSpot', teamId, userId, roleLabel })
+        if (!isFixture(teamId)) {
+          void persist(() => backend.assignRole(teamId, userId, roleLabel), 'assignSpot')
+        }
+      },
+      removeMember: (teamId, userId) => {
+        dispatch({ type: 'removeMember', teamId, userId })
+        if (!isFixture(teamId)) {
+          void persist(() => backend.removeMember(teamId, userId), 'removeMember')
+        }
+      },
 
       requestJoin: (teamId, roleLabel) => {
         const gate = canRequest(stateRef.current.requests, teamId, ME_ID)
@@ -759,11 +906,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             attempts: gate.attemptsUsed + 1,
           },
         })
-        // demo: the owner answers after a beat. Owners already on a full team
-        // decline; everyone else accepts.
-        const team = stateRef.current.teams.find((t) => t.id === teamId)
-        const owner = stateRef.current.users.find((u) => u.id === team?.ownerId)
-        answerLater(() => dispatch({ type: 'answerRequest', id, accept: !owner?.onFullTeam }), 2200)
+        if (isFixture(teamId)) {
+          // a sample team has no owner to answer, so the demo answers for it.
+          // Owners already on a full team decline; everyone else accepts.
+          const team = stateRef.current.teams.find((t) => t.id === teamId)
+          const owner = stateRef.current.users.find((u) => u.id === team?.ownerId)
+          answerLater(() => dispatch({ type: 'answerRequest', id, accept: !owner?.onFullTeam }), 2200)
+        } else {
+          void persist(() => backend.openRequest({ teamId, roleLabel }), 'requestJoin')
+        }
       },
 
       inviteToTeam: (teamId, userId, roleLabel) => {
@@ -780,13 +931,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             attempts: 0,
           },
         })
-        const them = stateRef.current.users.find((u) => u.id === userId)
-        if (!them?.onFullTeam) {
-          answerLater(() => dispatch({ type: 'answerRequest', id, accept: true }))
+        if (isFixture(teamId)) {
+          const them = stateRef.current.users.find((u) => u.id === userId)
+          if (!them?.onFullTeam) {
+            answerLater(() => dispatch({ type: 'answerRequest', id, accept: true }))
+          }
+        } else {
+          void persist(() => backend.openRequest({ teamId, roleLabel, userId }), 'inviteToTeam')
         }
       },
 
-      answerRequest: (id, accept) => dispatch({ type: 'answerRequest', id, accept }),
+      answerRequest: (id, accept) => {
+        dispatch({ type: 'answerRequest', id, accept })
+        const req = state.requests.find((r) => r.id === id)
+        if (req && !isFixture(req.teamId)) {
+          void persist(() => backend.answerRequest(id, accept), 'answerRequest')
+        }
+      },
       requestGate: (teamId) => canRequest(state.requests, teamId, ME_ID),
       myRequestFor: (teamId) =>
         [...state.requests]
@@ -849,6 +1010,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dismissProfilePrompt,
       signIn,
       signOut,
+      persisted: state.persisted,
       icebreakers: (userId) => {
         const u = state.users.find((x) => x.id === userId)
         // v2: joining is decided in conversation, so the openers ask the
@@ -865,6 +1027,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     answerLater,
     signIn,
     signOut,
+    persist,
     matches,
     interestedInYou,
     deprioritized,

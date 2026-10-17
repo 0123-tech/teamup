@@ -8366,3 +8366,13 @@ button.bento-card.toggle-cell {
   letter-spacing: 0.7px;
   vertical-align: middle;
 }
+
+/* boot splash while the session check resolves — brief, and it must not look
+   like the sign-in form, or a restored session flashes a login screen */
+.gate-card.boot {
+  text-align: center;
+}
+
+.gate-card.boot .gate-sub {
+  color: var(--tertiary);
+}
