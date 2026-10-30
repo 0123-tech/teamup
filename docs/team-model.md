@@ -1,12 +1,14 @@
 # Team & matching model (v2)
 
-The model the app is moving to. Written down because it changes the shape of
+The model the app runs on. Written down because it changes the shape of
 `Match`, deletes three types, and repoints the signature drag interaction —
 all of which the UI is built against.
 
-Status: **data model implemented** (see the implementation notes at the
-bottom). The surfaces work but have not been redesigned around it yet — that's
-the next pass.
+Status: **data model and backend complete** (see the implementation notes at
+the bottom). Every row is in Postgres, every rule is enforced server-side, and
+there is no sample data behind any of it. The surfaces work but have not been
+redesigned around the model yet — that's the next pass, and it should be a
+frontend-only one.
 
 ---
 
@@ -179,6 +181,25 @@ is meaningless.
 ## Chat
 
 Threads come from matches (person-to-person) and from user-created groups.
+**A thread is a row** — `threads` plus `thread_members`, with
+`messages.thread_id` referencing it — and that membership list is what decides
+who may read and post.
+
+A match thread's id is derived rather than random, so both sides and the API
+can name it without a lookup, but it is derived from **both** ids in sorted
+order: `m_<lesser uuid>_<greater uuid>`. `matchThreadId()` in
+`src/logic/team-rules.ts` is the single definition, imported by the API.
+
+It was `m_<the other person's id>` at first, which is not symmetric: the two
+people in one conversation computed two different ids and each wrote into a
+thread the other never read. Nothing caught it for weeks because the only
+replies in the app were canned strings the client injected locally, under its
+own id. Two real accounts reveal it in one message.
+
+**Group chats are threads too**, and you can only add people you have matched
+with or share a team with (`connectionsOf` server-side, `connections` in the
+store). The sheet has always said "added by your invitation only"; it used to
+list every account on campus.
 
 Because joining is decided in conversation, chat should **prompt the questions
 that actually matter**: do you have a group already? how many people? who's in
@@ -186,6 +207,7 @@ it? The existing icebreaker mechanism is the place for these.
 
 **Sharing a team in chat** posts its roster so the other person can see who is
 already on it, with every member's card clickable through to their profile.
+Not built yet.
 
 ---
 
@@ -326,9 +348,10 @@ majors and must not lead with a CS-cluster major.
 ## What landed, and what hasn't
 
 **Implemented.** `src/logic/teams.ts` holds the pure rules (spots,
-availability, one-per-event, throttling, match derivation) with 31 behaviour
-checks in `scripts/check-teams.ts`. The store is rebuilt on
-`teams`/`members`/`requests`/`interests`/`saved`.
+availability, one-per-event, throttling, match derivation and thread naming)
+with 37 behaviour checks in `scripts/check-teams.ts`. The store is rebuilt on
+`teams`/`members`/`requests`/`interests`/`saved`/`threads`, all of it from
+Postgres.
 
 | Gone | Replaced by |
 | --- | --- |
@@ -361,11 +384,13 @@ Behaviour that changed where you'll see it:
 - MyCourt and CourtManager still look like v1 with v2 data behind them.
 - There is no dedicated "browse available teams" screen outside event pages.
 - Sharing a team's roster into a chat isn't built.
-- Demo scaffolding still simulates the other side of every handshake on a
-  timer (`answerLater` in the store). Note the two interest directions:
-  `setInterest` writes ME → THEM, `theirInterest` writes THEM → ME. The
-  reciprocation needs the second one; using the first just rewrites your own
-  row, and no mutual pair ever forms.
+
+**The demo scaffolding is gone.** `answerLater` used to answer every handshake
+on a timer and `theirInterest` faked the other side of a swipe, because the
+only people to interact with were the 14 seeded students. Both are removed
+along with the cohort: a request now sits pending until a real owner answers
+it, and a match needs a real second person to say yes. See
+`npm run check:api`, which is how that is tested now.
 
 ---
 
@@ -391,7 +416,7 @@ the server REJECTS the action, the client re-syncs — which undoes the
 optimistic change rather than leaving the UI showing something that never
 happened.
 
-### Two things that are easy to get wrong here
+### Things that are easy to get wrong here
 
 **Identity.** The store works in `ME_ID` ('me') space; the server works in
 real user ids. `src/api/client.ts` translates at the boundary — outbound 'me'
@@ -399,25 +424,56 @@ becomes the real id, inbound real id becomes 'me'. Without it a team you own
 comes back with `ownerId: '<uuid>'` and every `ownerId === ME_ID` check in the
 UI silently reports false.
 
-**Sample fixtures.** The user-id columns are `text` with **no foreign key**,
-on purpose: sample people (u1..u14) have no row in `users`, and a student's
-swipes, bookmarks and roster seats involving them have to survive a refresh
-like anything else. Sample TEAMS (t1..t7) are different — `team_members` and
-`join_requests` DO reference `teams(id)` — so anything scoped to a sample team
-stays local. That is the only reason to skip a write.
+**Thread ids are the exception to identity translation.** A match thread is
+named from BOTH real user ids in sorted order (`matchThreadId`), so rewriting
+one to 'me' produces a name the server has never heard of. `state.myId` holds
+the real id for exactly this, next to `me.id === ME_ID`.
 
-On sync, rows you own come from the server verbatim. Keeping a local fallback
-for them resurrects an unsave or an un-demote on the next sync; only seeded
-interests *from* a sample person are merged back, because nothing ever wrote
-those.
+**Atomicity.** The Neon http driver sends each statement as its own request,
+so a sequence of writes is not a transaction unless you ask for one.
+Accepting a request (update + seat), transferring ownership (three writes) and
+creating a team (team + role labels) each use `sql.transaction([...])` —
+half-applied, any of them leaves a broken team.
+
+On sync, **every row comes from the server verbatim**. There is nothing local
+left to preserve: when sample teams and seeded swipes lived in the client this
+had to merge them back, and the fallbacks resurrected an unsaved bookmark or
+an un-demoted person the moment the next sync landed.
+
+### Database-level integrity
+
+The three items that used to sit here were all consequences of the sample
+cohort, and all three are closed.
+
+**User-id columns are `uuid references users (id) on delete cascade`.** They
+were `text` with no reference solely to hold sample ids (u1..u14) that had no
+account. Deleting an account now takes its swipes, bookmarks, seats, threads
+and messages with it, which `npm run check:api` asserts directly.
+
+**Roster invariants are a trigger**, not only an API check.
+`team_members_guard_trg` rejects a row for the team's own owner (their seat is
+implicit — `filledCount()` counts `1 + rows`) and any row that would exceed
+`teams.size`. The API still checks both, because it has the error message
+worth showing, but its check is read-then-write: two accepts arriving together
+could each see the same free seat.
+
+**Messages are scoped by thread membership.** `loadTeamState` filters to
+threads the viewer is in and `POST ?kind=message` calls `assertThreadMember`.
+Before this, `GET /api/state` returned `select * from messages` — the entire
+table, to anyone with a session. It looked harmless because every thread was
+with a sample person whose replies the client invented locally.
+
+The mutual-accept rule itself is deliberately **not** a trigger. A seat can
+only be created by `PATCH /api/requests?id=`, but ownership transfer
+legitimately writes a seat with no matching request, so a constraint strict
+enough to be worth having would reject a correct operation. The transaction
+above is what makes it hold.
 
 ### Remaining
 
-- The mutual-accept invariant is app-enforced, not a database trigger. A
-  `team_members` row can only reach `confirmed` through
-  `PATCH /api/requests/:id`, but nothing in Postgres stops a future bug from
-  writing one directly.
-- Messages are returned for every thread rather than filtered to the viewer's
-  own. Fine while threads are keyed by ids only the participants know; it
-  needs a real membership check before this is public.
-- Deleting a user leaves orphan rows in the no-FK columns.
+- A thread is pruned when it drops below two members (`threads_prune_trg`), so
+  a match whose other side deletes their account loses its history. That is
+  the intended rule, but it is worth revisiting if accounts ever become
+  deletable from the UI — the surviving person may want the transcript.
+- `events.teamsForming` is counted per request. Fine at this size; it wants a
+  materialised count if the catalog or the team count grows.

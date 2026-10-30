@@ -11,28 +11,14 @@
  *
  * Run this BEFORE `vercel --prod` whenever db/schema.sql has changed.
  *
- * It resolves main's direct (non-pooled) connection string itself, so nobody
- * has to hand-copy a production credential, and it prints the host it is
- * about to write to before doing anything.
+ * It resolves main's direct (non-pooled) connection string itself (see
+ * prod-db.ts), so nobody has to hand-copy a production credential, and it
+ * prints the host it is about to write to before doing anything.
+ *
+ * Follow it with `npm run db:check:prod`.
  */
 import { execFileSync } from 'node:child_process'
-
-const PROJECT_ID = 'frosty-cake-84198594'
-
-function mainConnectionString(): string {
-  const out = execFileSync(
-    'npx',
-    ['--yes', 'neonctl@latest', 'connection-string', 'main', '--project-id', PROJECT_ID],
-    { encoding: 'utf8' },
-  )
-  const line = out.trim().split('\n').pop()?.trim()
-  if (!line?.startsWith('postgres')) {
-    throw new Error(
-      'Could not read main\'s connection string. Is neonctl authenticated? Run: npx neonctl auth',
-    )
-  }
-  return line
-}
+import { mainConnectionString } from './prod-db.ts'
 
 const url = mainConnectionString()
 console.log(`PRODUCTION target: ${new URL(url).host}\n`)

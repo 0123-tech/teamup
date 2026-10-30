@@ -1,10 +1,16 @@
--- TeamUp schema. Idempotent: safe to run against an existing database.
---   psql "$DATABASE_URL" -f db/schema.sql     (or: npm run db:push)
+-- TeamUp schema. Idempotent: safe to re-run against an existing database.
+--   npm run db:push        (your own Neon dev branch)
+--   npm run db:push:prod   (the `main` branch — deploying does NOT migrate)
 --
--- Scope of this pass: accounts, sessions, profiles, and the campus event
--- catalog. Courts, invites, join requests and chat still live in the client
--- store; their tables land in the next pass and are sketched at the bottom so
--- the shape is settled before anything is written against it.
+-- This is the whole app: accounts, sessions, profiles, the campus event
+-- catalog, the course catalog, teams and their rosters, the join handshake,
+-- swipes, bookmarks, and chat. Nothing about who is on campus lives in the
+-- client any more — there is no sample cohort to fall back to, so every table
+-- here is the single answer to its question.
+--
+-- Statements are applied one at a time by db/migrate.ts, which also reports
+-- and removes rows orphaned by the sample cohort before the foreign keys in
+-- the migrations section go on.
 
 create extension if not exists pgcrypto; -- gen_random_uuid()
 
@@ -133,7 +139,6 @@ create table if not exists events (
   time             text,
   location         text        not null,
   map_url          text,
-  teams_forming    integer     not null default 0,
   hot              boolean     not null default false,
   description      text,
   deadline         text,
@@ -187,13 +192,12 @@ create index if not exists courses_dept_idx on courses (department);
 -- whoever owns it — v1's split between "my project" and "other people's
 -- teams" is what made ownership incoherent.
 --
--- NOTE ON USER IDS: the columns below are `text`, not `uuid references users`.
--- The sample cohort (u1..u14) are client-side fixtures with no row in `users`,
--- and a student's saved list / interests / sample-owned teams have to survive
--- a refresh like everything else. FKs would reject those ids outright. The
--- tradeoff is that referential integrity for these columns is the app's job;
--- the alternative was either losing the demo on reload or minting fake user
--- rows for fiction.
+-- USER IDS ARE REAL FOREIGN KEYS. They were `text` with no reference while a
+-- 14-person sample cohort existed only in the client: those ids had no row in
+-- `users`, so an FK would have rejected a bookmark or a swipe involving one.
+-- The cohort is gone, every id is a real account, and referential integrity is
+-- the database's job again. The conversion runs in the migrations section at
+-- the bottom, because these columns shipped as text.
 
 create table if not exists teams (
   id         text        primary key,
@@ -281,7 +285,39 @@ create table if not exists saved_people (
   primary key (user_id, saved_user_id)
 );
 
--- chat, for match threads and group threads alike
+-- ------------------------------------------------------------------- chat
+--
+-- A thread is a ROW, not a convention. It used to be neither: the client
+-- derived a match thread id as `m_<the other person's id>`, which is not
+-- symmetric — two people in one conversation computed two different ids, so
+-- each wrote into a thread the other never read. It went unnoticed because
+-- the only replies were canned ones the client injected locally.
+--
+-- A match thread's id is still derived rather than random, so both sides can
+-- name it without a round trip, but it is derived from BOTH ids in sorted
+-- order: m_<lesser uuid>_<greater uuid>. See matchThreadId() in
+-- src/logic/team-rules.ts, which the API imports so there is one definition.
+create table if not exists threads (
+  id         text        primary key,
+  kind       text        not null check (kind in ('match', 'group')),
+  -- groups only; a match thread is titled by the other person's name
+  name       text,
+  image_hue  smallint,
+  created_by uuid        references users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- Who can read and post. This is the only thing standing between a signed-in
+-- student and everyone else's messages, so every read and write checks it.
+create table if not exists thread_members (
+  thread_id text        not null references threads (id) on delete cascade,
+  user_id   uuid        not null references users (id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (thread_id, user_id)
+);
+
+create index if not exists thread_members_user_idx on thread_members (user_id);
+
 create table if not exists messages (
   id         text        primary key,
   thread_id  text        not null,
@@ -307,16 +343,166 @@ alter table courses add column if not exists dept_key text not null default '';
 create index if not exists courses_code_key_idx on courses (code_key text_pattern_ops);
 create index if not exists courses_dept_key_idx on courses (dept_key text_pattern_ops);
 
--- ---------------------------------------------------------------- next pass
+-- ---------------------------------------------- real ids, real references
 --
--- projects(id, owner_id, name, type, team_size, event_id, class_code,
---          deadline, blurb, owner_role)
--- project_roles(project_id, idx, role_label)
--- court_spots(project_id, idx, role_label, occupant_id, status)
--- team_invites(id, project_id, user_id, direction, status)
--- messages(id, thread_id, from_id, body, created_at)
--- groups(id, name, image_hue, created_by) / group_members(group_id, user_id)
+-- Every user-id column below shipped as `text` with no foreign key, because
+-- the sample cohort (u1..u14) and sample teams (t1..t7) were client fixtures
+-- with no row in `users`. Supporting real accounts only means that reason is
+-- gone, so the columns become `uuid references users (id)`.
 --
--- The mutual-accept rule is a database invariant, not just app logic: a spot
--- may only reach status 'confirmed' when a matching invite/request row exists
--- with status 'accepted'. Enforce it with a trigger when these land.
+-- ON DELETE CASCADE throughout: deleting an account takes its swipes,
+-- bookmarks, roster seats and messages with it. Note the consequence on
+-- `teams.owner_id` — deleting an owner disbands their team rather than
+-- orphaning it. There is no account-deletion feature yet; when there is, it
+-- should offer to hand each owned team over first.
+
+-- Step 1: remove what the old columns were permitted to hold and the new ones
+-- are not — rows pointing at an id that was never an account. db/migrate.ts
+-- counts these and prints them BEFORE applying this file, so a destructive
+-- migration is never silent. After the first run they match nothing.
+delete from team_members
+ where not exists (select 1 from users u where u.id::text = team_members.user_id::text);
+delete from join_requests
+ where not exists (select 1 from users u where u.id::text = join_requests.user_id::text);
+delete from interests
+ where not exists (select 1 from users u where u.id::text = interests.from_id::text)
+    or not exists (select 1 from users u where u.id::text = interests.to_id::text);
+delete from saved_people
+ where not exists (select 1 from users u where u.id::text = saved_people.user_id::text)
+    or not exists (select 1 from users u where u.id::text = saved_people.saved_user_id::text);
+delete from messages
+ where not exists (select 1 from users u where u.id::text = messages.from_id::text);
+-- teams last: it cascades to team_roles, team_members and join_requests
+delete from teams
+ where not exists (select 1 from users u where u.id::text = teams.owner_id::text);
+
+-- Messages written before threads were rows. Their ids came from the
+-- asymmetric `m_<other person>` scheme, so each one sits in a thread only its
+-- author could ever read — there is nothing to migrate them to.
+delete from messages where not exists (select 1 from threads t where t.id = messages.thread_id);
+
+-- Step 2: the type change. Re-running is a no-op cast on an already-uuid
+-- column, which costs a table rewrite on a table this size and buys
+-- idempotence without a DO block.
+alter table teams         alter column owner_id      type uuid using owner_id::uuid;
+alter table team_members  alter column user_id       type uuid using user_id::uuid;
+alter table join_requests alter column user_id       type uuid using user_id::uuid;
+alter table interests     alter column from_id       type uuid using from_id::uuid;
+alter table interests     alter column to_id         type uuid using to_id::uuid;
+alter table saved_people  alter column user_id       type uuid using user_id::uuid;
+alter table saved_people  alter column saved_user_id type uuid using saved_user_id::uuid;
+alter table messages      alter column from_id       type uuid using from_id::uuid;
+
+-- Step 3: the references themselves. drop-then-add rather than a guard block,
+-- so the whole file stays single statements with no dollar quoting.
+alter table teams drop constraint if exists teams_owner_fk;
+alter table teams add constraint teams_owner_fk
+  foreign key (owner_id) references users (id) on delete cascade;
+
+alter table team_members drop constraint if exists team_members_user_fk;
+alter table team_members add constraint team_members_user_fk
+  foreign key (user_id) references users (id) on delete cascade;
+
+alter table join_requests drop constraint if exists join_requests_user_fk;
+alter table join_requests add constraint join_requests_user_fk
+  foreign key (user_id) references users (id) on delete cascade;
+
+alter table interests drop constraint if exists interests_from_fk;
+alter table interests add constraint interests_from_fk
+  foreign key (from_id) references users (id) on delete cascade;
+alter table interests drop constraint if exists interests_to_fk;
+alter table interests add constraint interests_to_fk
+  foreign key (to_id) references users (id) on delete cascade;
+-- you cannot swipe on yourself; a self-row would read as a match with yourself
+alter table interests drop constraint if exists interests_not_self;
+alter table interests add constraint interests_not_self check (from_id <> to_id);
+
+alter table saved_people drop constraint if exists saved_people_user_fk;
+alter table saved_people add constraint saved_people_user_fk
+  foreign key (user_id) references users (id) on delete cascade;
+alter table saved_people drop constraint if exists saved_people_saved_fk;
+alter table saved_people add constraint saved_people_saved_fk
+  foreign key (saved_user_id) references users (id) on delete cascade;
+
+alter table messages drop constraint if exists messages_from_fk;
+alter table messages add constraint messages_from_fk
+  foreign key (from_id) references users (id) on delete cascade;
+alter table messages drop constraint if exists messages_thread_fk;
+alter table messages add constraint messages_thread_fk
+  foreign key (thread_id) references threads (id) on delete cascade;
+
+-- ------------------------------------------------------- roster invariants
+--
+-- Two things the API checks on every path that seats someone, enforced here
+-- as well because the checks are read-then-write and the Neon HTTP driver
+-- sends each statement as its own request: two accepts arriving together can
+-- both read the same free seat. The API keeps its checks for the error
+-- message; this one is what makes overfilling impossible.
+--
+-- The owner is not a roster row. Their seat is implicit (filledCount() counts
+-- 1 + rows), so an owner row would make the team read as one person fuller
+-- than it is.
+
+create or replace function team_members_guard() returns trigger as $guard$
+declare
+  limit_size smallint;
+  owner      uuid;
+  others     integer;
+begin
+  select size, owner_id into limit_size, owner from teams where id = new.team_id;
+  if owner = new.user_id then
+    raise exception 'the team owner holds a seat implicitly and is never a roster row';
+  end if;
+  select count(*) into others
+    from team_members
+   where team_id = new.team_id and user_id <> new.user_id;
+  -- +1 for this row, +1 for the owner
+  if others + 2 > limit_size then
+    raise exception 'team % has no seat free', new.team_id;
+  end if;
+  return new;
+end;
+$guard$ language plpgsql;
+
+drop trigger if exists team_members_guard_trg on team_members;
+create trigger team_members_guard_trg
+  before insert or update on team_members
+  for each row execute function team_members_guard();
+
+-- `events.teams_forming` held a hand-written count per event, which Home
+-- summed into a campus-wide "teams forming" figure while the database held no
+-- teams at all. The API counts real rows now (api/events.ts), so the column is
+-- an invented number with nothing reading it.
+alter table events drop column if exists teams_forming;
+
+-- A thread needs two people to be a conversation.
+--
+-- `thread_members` cascades when an account is deleted, but the `threads` row
+-- itself does not — it has no single owner to hang off. That left threads
+-- with no members and messages nobody could ever reach, which is precisely
+-- the orphan the foreign keys above were added to stop.
+--
+-- Pruning at ONE member rather than zero is the rule, not an optimisation: a
+-- match thread whose other side is gone can never continue, and the group
+-- rule ("the last person out takes it with them") falls out of the same
+-- condition.
+
+-- and the ones already orphaned, from before the trigger existed. Safe to
+-- re-run: every thread is created with its members in one transaction, so a
+-- committed thread with fewer than two is always wreckage.
+delete from threads t
+ where (select count(*) from thread_members m where m.thread_id = t.id) < 2;
+
+create or replace function threads_prune() returns trigger as $prune$
+begin
+  delete from threads t
+   where t.id = old.thread_id
+     and (select count(*) from thread_members m where m.thread_id = t.id) < 2;
+  return null;
+end;
+$prune$ language plpgsql;
+
+drop trigger if exists threads_prune_trg on thread_members;
+create trigger threads_prune_trg
+  after delete on thread_members
+  for each row execute function threads_prune();

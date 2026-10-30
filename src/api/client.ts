@@ -1,15 +1,24 @@
-import type { CampusEvent, Interest, JoinRequest, Message, Team, TeamMember, User } from '../types'
+import type {
+  CampusEvent,
+  Interest,
+  JoinRequest,
+  Message,
+  Team,
+  TeamMember,
+  Thread,
+  User,
+} from '../types'
 
 /**
  * The single seam between the app and the backend.
  *
- * The app has to run in three situations and this file is what makes that
- * possible without branching all over the components:
- *   - deployed with a database        → everything is real and persistent
- *   - `npm run dev` with no `vercel dev` → /api isn't served at all
- *   - a fresh clone with no DATABASE_URL → /api answers but has no storage
- * `probeBackend()` tells them apart once at boot; when the answer isn't
- * "ready" the store keeps its seeded in-memory state and nothing breaks.
+ * THE DATABASE IS NOT OPTIONAL. Every profile, team, roster, swipe and
+ * message comes from here; there is no seeded cohort to fall back to, so
+ * `probeBackend()` returning anything but 'ready' means the app says it can't
+ * reach TeamUp rather than quietly showing a different, invented campus.
+ * That is the point of removing the samples: one source of truth.
+ *
+ * (`npm run dev` serves no /api at all. Use `npm run dev:api`.)
  *
  * Auth travels two ways for one reason: the web build gets an httpOnly
  * cookie it can't read, and the Capacitor iOS build runs on a different
@@ -155,9 +164,10 @@ export interface CourseHit {
 }
 
 /**
- * Typeahead over the full UCI catalog. Returns [] rather than throwing when
- * there's no backend, so the caller can fall back to the bundled sample
- * without wrapping every keystroke in a try/catch.
+ * Typeahead over the full UCI catalog. Returns [] rather than throwing on a
+ * failed request, so the picker doesn't need a try/catch per keystroke — an
+ * empty result and an unreachable server look the same to a typeahead, and
+ * the picker lets you add a code as typed either way.
  */
 export async function fetchCourses(q: string, signal?: AbortSignal): Promise<CourseHit[]> {
   if (q.trim().length < 2) return []
@@ -189,6 +199,13 @@ export const setMyServerId = (id: string | null) => {
   myServerId = id
 }
 
+/**
+ * The signed-in user's REAL id. The store needs it to name match threads —
+ * matchThreadId() sorts the two ids, so feeding it ME_ID produces an id the
+ * server never wrote.
+ */
+export const myServerIdOrNull = (): string | null => myServerId
+
 /** 'me' → real id, for anything we send */
 const toServer = (id: string): string => (id === 'me' && myServerId ? myServerId : id)
 /** real id → 'me', for anything we receive */
@@ -200,6 +217,7 @@ export interface TeamState {
   requests: JoinRequest[]
   interests: Interest[]
   saved: string[]
+  threads: Thread[]
   messages: Message[]
 }
 
@@ -213,6 +231,10 @@ const localizeState = (s: TeamState): TeamState => ({
     toId: toLocal(i.toId),
   })),
   saved: s.saved.map(toLocal),
+  // thread ids are opaque here on purpose: a match thread's id is built from
+  // both REAL ids in sorted order, so rewriting one to 'me' would produce a
+  // name the server has never heard of
+  threads: s.threads.map((t) => ({ ...t, memberIds: t.memberIds.map(toLocal) })),
   messages: s.messages.map((m) => ({ ...m, fromId: toLocal(m.fromId) })),
 })
 
@@ -327,11 +349,48 @@ export const setSaved = async (userId: string, saved: boolean): Promise<TeamStat
     }),
   )
 
-export const postMessage = (threadId: string, text: string): Promise<{ id: string }> =>
-  call<{ id: string }>('/activity?kind=message', {
+/**
+ * Returns the STORED message, so the caller can replace its optimistic copy
+ * instead of holding a second one with a locally minted id until the next
+ * full sync.
+ */
+export async function postMessage(threadId: string, text: string): Promise<Message> {
+  const { message } = await call<{ message: Message }>('/activity?kind=message', {
     method: 'POST',
     body: JSON.stringify({ threadId, text }),
   })
+  return { ...message, fromId: toLocal(message.fromId) }
+}
+
+// ------------------------------------------------------------ group chats
+
+export async function createGroup(
+  name: string,
+  imageHue: number,
+  memberIds: string[],
+): Promise<TeamState & { id: string }> {
+  const res = await call<TeamState & { id: string }>('/activity?kind=group', {
+    method: 'POST',
+    body: JSON.stringify({ name, imageHue, memberIds: memberIds.map(toServer) }),
+  })
+  return { ...localizeState(res), id: res.id }
+}
+
+export const addToGroup = async (threadId: string, memberIds: string[]): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/activity?kind=group', {
+      method: 'PUT',
+      body: JSON.stringify({ threadId, memberIds: memberIds.map(toServer) }),
+    }),
+  )
+
+export const leaveGroup = async (threadId: string): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/activity?kind=group', {
+      method: 'DELETE',
+      body: JSON.stringify({ threadId }),
+    }),
+  )
 
 export async function fetchEvents(): Promise<CampusEvent[]> {
   const { events } = await call<{ events: CampusEvent[] }>('/events')

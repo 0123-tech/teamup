@@ -73,16 +73,20 @@ export default route({
     const theirRow = roster.find((m) => m.userId === userId)
     if (!theirRow) throw badRequest('You can only hand the team to someone already on it.')
 
+    // The new owner vacates their seat and the old owner takes it, so the
+    // roster stays the same size instead of quietly losing a person. All three
+    // in one transaction: stopping after the first leaves a team whose owner
+    // is also a roster row, which the roster trigger rejects from then on.
     const db = sql()
-    // the new owner vacates their seat and the old owner takes it, so the
-    // roster stays the same size instead of quietly losing a person
-    await db`update teams set owner_id = ${userId}, updated_at = now() where id = ${id}`
-    await db`delete from team_members where team_id = ${id} and user_id = ${userId}`
-    await db`
-      insert into team_members (team_id, user_id, role_label, status)
-      values (${id}, ${me}, ${theirRow.roleLabel}, 'confirmed')
-      on conflict (team_id, user_id) do update set status = 'confirmed'
-    `
+    await db.transaction([
+      db`update teams set owner_id = ${userId}, updated_at = now() where id = ${id}`,
+      db`delete from team_members where team_id = ${id} and user_id = ${userId}`,
+      db`
+        insert into team_members (team_id, user_id, role_label, status)
+        values (${id}, ${me}, ${theirRow.roleLabel}, 'confirmed')
+        on conflict (team_id, user_id) do update set status = 'confirmed'
+      `,
+    ])
     return loadTeamState(me)
   },
 })

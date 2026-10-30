@@ -175,16 +175,41 @@ export function afterDecline(request: JoinRequest, now = Date.now()): JoinReques
 // ------------------------------------------------------------------ matches
 
 /**
+ * The id of the chat thread two people share. Derived rather than random so
+ * both sides — and the API — can name it without a round trip or a lookup.
+ *
+ * SORTED, which is the whole point. It used to be `m_<the other person's id>`,
+ * which gave the two people in one conversation two different ids: each wrote
+ * into a thread the other never read. Nothing caught it because the only
+ * replies in the app were canned ones the client injected locally, so a demo
+ * conversation always looked right.
+ *
+ * Takes REAL user ids. The client works in ME_ID ('me') space, so the store
+ * passes `state.myId` here, never ME_ID — 'me' would sort into the id and
+ * produce a name the server has never heard of.
+ */
+export const matchThreadId = (a: string, b: string): string =>
+  `m_${[a, b].sort().join('_')}`
+
+/**
  * Mutual `yes` only. One-sided interest is not a match — it's a signal that
  * floats someone to the top of the grid, nothing more.
+ *
+ * `selfId` is the viewer's REAL id, used only to name the thread. It differs
+ * from `viewerId` on the client, where interest rows are in 'me' space but
+ * thread ids have to match what the server wrote.
  */
-export function deriveMatchesFrom(interests: Interest[], viewerId: string): Match[] {
+export function deriveMatchesFrom(
+  interests: Interest[],
+  viewerId: string,
+  selfId: string = viewerId,
+): Match[] {
   const mine = new Set(
     interests.filter((i) => i.fromId === viewerId && i.choice === 'yes').map((i) => i.toId),
   )
   return interests
     .filter((i) => i.toId === viewerId && i.choice === 'yes' && mine.has(i.fromId))
-    .map((i) => ({ id: `m_${i.fromId}`, userId: i.fromId }))
+    .map((i) => ({ id: matchThreadId(selfId, i.fromId), userId: i.fromId }))
 }
 
 /** people who said yes to the viewer and are waiting on an answer */

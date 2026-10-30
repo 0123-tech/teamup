@@ -1,8 +1,8 @@
 /**
  * Tiny server-side proxy for the UCI News RSS feed (news.uci.edu blocks
  * browser CORS, so the client can't fetch it directly). Vercel serves this
- * at /api/news in production; the Vite dev server doesn't, so local dev
- * falls back to the labeled sample headlines in NewsBlock.
+ * at /api/news; when it can't be reached the bulletin renders nothing rather
+ * than stand-in headlines — invented campus news is worse than none.
  */
 export default async function handler(_req: unknown, res: {
   setHeader: (k: string, v: string) => void

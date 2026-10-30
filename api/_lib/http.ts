@@ -123,6 +123,25 @@ export function str(
   return opts.max ? value.slice(0, opts.max) : value
 }
 
+/**
+ * A user id from the client. Every user-id column is `uuid` with a foreign key
+ * now, so an id that isn't one would reach Postgres and come back as a 500
+ * with a type error — a client mistake answered as a server fault. This turns
+ * it into the 400 it is, before any query runs.
+ */
+export function uuid(
+  body: Record<string, unknown>,
+  key: string,
+  opts: { required?: boolean } = {},
+): string | undefined {
+  const value = str(body, key, { max: 36, required: opts.required })
+  if (value === undefined) return undefined
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+    throw badRequest(`"${key}" is not a user id.`)
+  }
+  return value.toLowerCase()
+}
+
 export function int(
   body: Record<string, unknown>,
   key: string,
