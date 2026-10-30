@@ -151,7 +151,7 @@ function Shell() {
   }, [tab])
 
   // An email on `me` only ever comes from the server, so it's the signal that
-  // a session was restored. Seed data has none.
+  // a session was restored.
   const restored = !!state.me.email
   useEffect(() => {
     if (phase !== 'boot') return
@@ -190,6 +190,34 @@ function Shell() {
           <p className="gate-sub" role="status">
             Signing you back in…
           </p>
+        </div>
+      </div>
+    )
+  }
+
+  /**
+   * No backend, no app.
+   *
+   * Every profile, team and message lives in Postgres and there is no sample
+   * cohort to stand in, so this says so rather than showing an empty campus —
+   * "nobody is here" and "we can't reach the server" look identical and mean
+   * completely different things to someone deciding whether the app works.
+   */
+  if (state.backend === 'unavailable') {
+    return (
+      <div className="gate">
+        <div className="gate-card boot">
+          <span className="gate-mark" aria-hidden="true">
+            <CourtIcon size={30} />
+          </span>
+          <h1 className="logo big">TeamUp</h1>
+          <p className="gate-sub" role="status">
+            Can&apos;t reach TeamUp right now. Your account, teams and messages are safe on
+            the server — this device just can&apos;t get to them.
+          </p>
+          <button className="btn primary" onClick={() => window.location.reload()}>
+            Try again
+          </button>
         </div>
       </div>
     )

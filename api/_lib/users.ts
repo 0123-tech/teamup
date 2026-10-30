@@ -36,7 +36,7 @@ const daysSince = (iso: string) =>
 export async function loadUsers(ids: string[]): Promise<User[]> {
   if (ids.length === 0) return []
   const db = sql()
-  const [rowsRaw, skillsRaw, classesRaw, clubsRaw, rolesRaw, interestsRaw, typesRaw] = await Promise.all([
+  const [rowsRaw, skillsRaw, classesRaw, clubsRaw, rolesRaw, interestsRaw, typesRaw, fullRaw] = await Promise.all([
     db`
       select id, email, name, photo_url, year, major, major_id, bio, looking_for,
              commitment, style, match_on_year, open_to_join, totp_enabled, last_active_at
@@ -48,6 +48,27 @@ export async function loadUsers(ids: string[]): Promise<User[]> {
     db`select user_id, role from user_roles where user_id = any(${ids})`,
     db`select user_id, event_id from user_event_interest where user_id = any(${ids})`,
     db`select user_id, type from user_preferred_types where user_id = any(${ids})`,
+    // Who is already on a team with no seat left. This is a real query now;
+    // it was hardcoded `false` for every user, which quietly removed the
+    // availability half of the matcher's activity factor.
+    db`
+      with fill as (
+        select t.id as team_id, t.owner_id, t.size,
+               1 + (
+                 select count(*) from team_members m
+                  where m.team_id = t.id and m.user_id <> t.owner_id
+               ) as filled
+          from teams t
+      ),
+      seated as (
+        select owner_id as user_id, team_id from fill
+        union all
+        select m.user_id, m.team_id from team_members m
+      )
+      select distinct s.user_id from seated s
+        join fill f on f.team_id = s.team_id
+       where s.user_id = any(${ids}) and f.filled >= f.size
+    `,
   ])
 
   const rows = rowsRaw as UserRow[]
@@ -57,6 +78,7 @@ export async function loadUsers(ids: string[]): Promise<User[]> {
   const roles = rolesRaw as { user_id: string; role: string }[]
   const interests = interestsRaw as { user_id: string; event_id: string }[]
   const types = typesRaw as { user_id: string; type: string }[]
+  const onFullTeam = new Set((fullRaw as { user_id: string }[]).map((r) => r.user_id))
 
   const group = <T, V>(list: T[], key: (t: T) => string, value: (t: T) => V) => {
     const map = new Map<string, V[]>()
@@ -90,7 +112,7 @@ export async function loadUsers(ids: string[]): Promise<User[]> {
   const typesBy = group(types, (t) => t.user_id, (t) => t.type as ProjectType)
 
   return rows.map((row) =>
-    toUser(row, { skillsBy, classesBy, clubsBy, rolesBy, interestsBy, typesBy }),
+    toUser(row, { skillsBy, classesBy, clubsBy, rolesBy, interestsBy, typesBy, onFullTeam }),
   )
 }
 
@@ -105,6 +127,7 @@ interface Lookups {
   rolesBy: Map<string, string[]>
   interestsBy: Map<string, string[]>
   typesBy: Map<string, ProjectType[]>
+  onFullTeam: Set<string>
 }
 
 function toUser(row: UserRow, l: Lookups): User {
@@ -127,12 +150,9 @@ function toUser(row: UserRow, l: Lookups): User {
     matchOnYear: row.match_on_year,
     totpEnabled: row.totp_enabled,
     lastActiveDaysAgo: daysSince(row.last_active_at),
-    // both are team-state, which still lives in the client store this pass;
-    // they get real values when courts land in the database
-    onFullTeam: false,
+    onFullTeam: l.onFullTeam.has(row.id),
     interestedEventIds: l.interestsBy.get(row.id) ?? [],
     preferredTypes: l.typesBy.get(row.id) ?? [],
-    cannedReply: '',
   }
 }
 

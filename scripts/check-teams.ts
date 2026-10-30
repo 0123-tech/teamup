@@ -13,6 +13,7 @@ import {
   deriveMatchesFrom,
   filledCount,
   interestedIn,
+  matchThreadId,
   myTeams,
   REQUEST_LIMIT,
   spotsOf,
@@ -185,6 +186,43 @@ chk(
   'two copies of MY interest never make a match',
   mutualNeedsBothDirections === 0,
   'the demo reciprocation bug: it rewrote my own row instead of theirs',
+)
+
+// ------------------------------------------------- thread identity
+//
+// THE bug that only two real accounts could reveal. A match thread id used to
+// be `m_<the other person's id>`, so the two people in one conversation
+// computed two different ids and each wrote into a thread the other never
+// read. Nothing caught it because every reply in the app was a canned string
+// the client injected locally.
+const aliceId = '11111111-1111-4111-8111-111111111111'
+const bobId = '22222222-2222-4222-8222-222222222222'
+
+chk(
+  'both sides of a match name the SAME thread',
+  matchThreadId(aliceId, bobId) === matchThreadId(bobId, aliceId),
+  `${matchThreadId(aliceId, bobId)} vs ${matchThreadId(bobId, aliceId)}`,
+)
+chk(
+  'a thread id contains both people, so it cannot collide with another pair',
+  matchThreadId(aliceId, bobId).includes(aliceId) &&
+    matchThreadId(aliceId, bobId).includes(bobId),
+)
+chk(
+  "two different pairs never share a thread",
+  matchThreadId(aliceId, bobId) !== matchThreadId(aliceId, '33333333-3333-4333-8333-333333333333'),
+)
+// The client holds interests in ME_ID space but must still produce the id the
+// server wrote, which is why deriveMatchesFrom takes a separate real id.
+const localMatch = deriveMatchesFrom([yes('me', bobId), yes(bobId, 'me')], 'me', aliceId)
+chk(
+  'the client derives the server-side thread id, not one built from "me"',
+  localMatch[0]?.id === matchThreadId(aliceId, bobId),
+  `got ${localMatch[0]?.id ?? 'nothing'}`,
+)
+chk(
+  'a match still carries the other PERSON, not the thread',
+  localMatch[0]?.userId === bobId,
 )
 
 let failed = 0

@@ -61,19 +61,15 @@ export interface User {
   totpSecret?: string
   totpEnabled?: boolean
   lastActiveDaysAgo: number
+  /**
+   * Already on a team with no seat left — computed from the roster, not
+   * stored. A soft availability signal for the matcher's activity factor,
+   * never a filter: someone on a full hackathon team may still want a class
+   * project.
+   */
   onFullTeam: boolean
   interestedEventIds: string[]
   preferredTypes: ProjectType[]
-  /** demo-only: drafts you back a few seconds after you draft them */
-  willReciprocate?: boolean
-  /**
-   * A seeded sample profile, not a real student. Rendered with a visible
-   * SAMPLE chip wherever it appears — the app tops the pool up with these
-   * while the real campus is small, and it must never be ambiguous which is
-   * which.
-   */
-  isSample?: boolean
-  cannedReply: string
 }
 
 export interface CampusEvent {
@@ -87,6 +83,7 @@ export interface CampusEvent {
   location: string
   /** maps link for the venue */
   mapUrl?: string
+  /** counted by the API from real teams at this event, never curated */
   teamsForming: number
   hot?: boolean
   description?: string
@@ -247,13 +244,31 @@ export interface Message {
 
 /** user-created group chat — explicit invitation only, never auto-generated
  * from club fields (club membership is self-reported and unverified) */
+/**
+ * A group thread, as the client sees it. Projected from the server's
+ * `threads` rows (kind 'group'), not client state — group chats used to exist
+ * only in memory and vanished on reload.
+ */
 export interface GroupChat {
   id: string
   name: string
   /** generated tile hue (reuses the Avatar gen: system) */
   imageHue: number
-  memberIds: string[] // excludes the creator (me)
+  memberIds: string[] // excludes me
   createdBy: string
+}
+
+/**
+ * A chat thread exactly as the API returns it. A match thread's id is derived
+ * from both member ids (matchThreadId), so both sides name it identically.
+ */
+export interface Thread {
+  id: string
+  kind: 'match' | 'group'
+  name?: string
+  imageHue?: number
+  createdBy?: string
+  memberIds: string[]
 }
 
 export interface FindScope {

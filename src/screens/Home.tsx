@@ -330,6 +330,16 @@ export function Home({ goFind }: { goFind: () => void }) {
           Around campus
         </h2>
 
+        {/* An empty pool is a real state now that there is no sample cohort
+            topping it up, and it needs saying — a bare heading reads as a
+            loading bug. */}
+        {discover.length === 0 && (
+          <p className="zone-empty">
+            No other students yet. Yours is one of the first accounts — invite the people
+            you&apos;d want on a team and they&apos;ll show up here.
+          </p>
+        )}
+
         {discover.length > 0 && (
           <div className="discover-row">
             {discover.map((r) => (

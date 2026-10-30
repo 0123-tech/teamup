@@ -13,7 +13,7 @@ import { SecuritySheet } from './SecuritySheet'
  * quick toggles and account security sit inline.
  */
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
-  const { state, matches, toggleOpenToJoin, updateMe, signOut, persisted } = useStore()
+  const { state, matches, toggleOpenToJoin, updateMe, signOut } = useStore()
   const me = state.me
   const [editingProfile, setEditingProfile] = useState<number | null>(null)
   const [securityOpen, setSecurityOpen] = useState(false)
@@ -91,21 +91,17 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             </span>
           </div>
 
-          {/* Say plainly whether anything is being saved. Someone filling in a
-              profile deserves to know it evaporates on refresh. */}
-          {state.backend !== 'live' ? (
-            <p className="settings-note-line warn">
-              {state.backend === 'checking'
-                ? 'Checking for a connection…'
-                : 'Preview mode — this device is running on sample data and nothing you change is saved.'}
-            </p>
-          ) : !persisted ? (
-            <p className="settings-note-line warn">
-              Your profile is saved, but teams and chats haven&apos;t synced yet this session.
-            </p>
-          ) : (
+          {/* Say plainly whether anything is being saved. There is no local
+              mode to fall back to, so this is either connected or it isn't. */}
+          {state.backend === 'checking' ? (
+            <p className="settings-note-line warn">Checking for a connection…</p>
+          ) : state.backend === 'live' ? (
             <p className="settings-note-line">
               Profile, teams, matches and chats are saved to your account.
+            </p>
+          ) : (
+            <p className="settings-note-line warn">
+              Can&apos;t reach TeamUp — nothing you change right now will be saved.
             </p>
           )}
 
