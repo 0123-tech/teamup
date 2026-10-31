@@ -510,8 +510,19 @@ interface StoreApi {
   unreadTotal: number
   markThreadRead: (threadId: string) => void
   dismissProfilePrompt: () => void
-  signIn: (name: string, email: string) => Promise<void>
+  /** email a one-time code; call before `signIn` */
+  requestCode: (email: string) => Promise<void>
+  /**
+   * `totp` is only wanted by accounts with an authenticator. The way to find
+   * out is to try without it: a rejection where `needsTotp(err)` is true
+   * means post again with the code, and the emailed code stays valid.
+   */
+  signIn: (name: string, email: string, code: string, totp?: string) => Promise<void>
   signOut: () => Promise<void>
+  /** enrol an authenticator app — the server generates and holds the secret */
+  beginTotp: () => Promise<backend.TotpEnrollment>
+  confirmTotp: (code: string) => Promise<void>
+  disableTotp: (code: string) => Promise<void>
   icebreakers: (userId: string) => string[]
 }
 
@@ -607,8 +618,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  /**
+   * Step 1 of sign-in. Separate from `signIn` because the emailed code has to
+   * exist before there is anything to sign in with, and because asking for a
+   * new code must not look like a failed attempt.
+   */
+  const requestCode = useCallback(async (email: string) => {
+    if (!(await backendReady())) {
+      dispatch({ type: 'setBackend', backend: 'unavailable' })
+      throw new backend.ApiError(0, 'Can’t reach TeamUp right now.')
+    }
+    await backend.requestEmailCode(email)
+  }, [backendReady])
+
   const signIn = useCallback(
-    async (name: string, email: string) => {
+    async (name: string, email: string, code: string, totp?: string) => {
       // No local sign-in. It used to fall back to setting a name on the
       // in-memory profile, which looked like signing in and created no
       // account — there was seeded data behind it, so the difference was
@@ -618,7 +642,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         throw new backend.ApiError(0, 'Can’t reach TeamUp right now.')
       }
       dispatch({ type: 'setBackend', backend: 'live' })
-      const me = await backend.signIn(name, email)
+      const me = await backend.signIn(name, email, code, totp)
       dispatch({ type: 'hydrate', me })
       try {
         const [users, teamState] = await Promise.all([backend.fetchUsers(), backend.fetchState()])
@@ -913,8 +937,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       unreadTotal: Object.values(unreadByThread).reduce((sum, n) => sum + n, 0),
       markThreadRead,
       dismissProfilePrompt,
+      requestCode,
       signIn,
       signOut,
+      beginTotp: () => backend.beginTotp(),
+      confirmTotp: async (code) => {
+        dispatch({ type: 'updateMe', patch: await backend.confirmTotp(code) })
+      },
+      disableTotp: async (code) => {
+        dispatch({ type: 'updateMe', patch: await backend.disableTotp(code) })
+      },
       icebreakers: (userId) => {
         const u = state.users.find((x) => x.id === userId)
         // v2: joining is decided in conversation, so the openers ask the
@@ -929,6 +961,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setInterest,
     sendMessage,
     connections,
+    requestCode,
     signIn,
     signOut,
     persist,

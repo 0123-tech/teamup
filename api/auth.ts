@@ -1,5 +1,5 @@
 import { one, sql } from './_lib/db.js'
-import { badRequest, readBody, route, str } from './_lib/http.js'
+import { ApiError, badRequest, readBody, route, str } from './_lib/http.js'
 import { clientIp, enforce } from './_lib/ratelimit.js'
 import {
   clearSessionCookie,
@@ -8,58 +8,129 @@ import {
   destroySession,
   setSessionCookie,
 } from './_lib/session.js'
+import { verifyTotp } from './_lib/totp.js'
 import { loadUser } from './_lib/users.js'
+import { checkCode, consumeCode, issueCode, sweepExpiredCodes } from './_lib/verify.js'
 
 /**
- * POST   /api/auth — sign in or sign up (same call)
- * GET    /api/auth — who am I? { user } or { user: null }
- * DELETE /api/auth — sign out, revoking the session row
+ * POST   /api/auth?step=request-code — email a one-time code
+ * POST   /api/auth                   — sign in or sign up with that code
+ * GET    /api/auth                   — who am I? { user } or { user: null }
+ * DELETE /api/auth                   — sign out, revoking the session row
  *
- * One function rather than three files: the Hobby plan caps a deployment at
- * 12 Serverless Functions, and three auth routes that share all their imports
- * is the easiest place to spend fewer. Methods separate them cleanly.
+ * One function rather than four files: the Hobby plan caps a deployment at 12
+ * Serverless Functions and these share all their imports. `?step=` is how the
+ * code request fits without spending one.
  *
- * EMAIL VERIFICATION IS OFF while testing. This takes the @uci.edu address on
- * trust, exactly like the sign-in screen says. It does NOT pretend otherwise:
- * the account is created unverified and nothing claims a green check.
+ * ------------------------------------------------------------------ the fix
  *
- * Turning it on is an insert between two calls, not a rewrite:
- *   1. POST /api/auth?step=request-code — store a hashed code + expiry and
- *      send it (Resend/SES/Postmark).
- *   2. POST /api/auth with { email, code } — compare server-side with
- *      safeEqual(), rate-limit by email and IP, then do what this already does.
+ * This endpoint used to take an @uci.edu address ON TRUST. One account per
+ * address was already guaranteed by a unique index on lower(email) — a second
+ * sign-up returned the same account, it never made a duplicate — but nothing
+ * established that the person signing in owned the address. So typing a
+ * classmate's email signed you into their account, and because sign-in also
+ * refreshes the display name, you could rename it on the way in.
+ *
+ * Two factors now, in this order:
+ *
+ *   1. EMAIL. A 6-digit code, generated and checked server-side, emailed and
+ *      nowhere else. Never in a response, never logged, no dev bypass — an
+ *      earlier version generated the code in the browser and checked it in
+ *      the browser, which verified nothing and was removed rather than kept.
+ *   2. AUTHENTICATOR, if the account has one enrolled (api/profile.ts).
+ *      Checked BEFORE the email code is spent, so needing a second factor
+ *      doesn't cost a second email.
+ *
+ * Still out of scope: proving the person is an enrolled UCI student. That is
+ * UCI OIT's to answer (SAML/Shibboleth or OAuth) and needs a university
+ * partnership. Owning an @uci.edu address is what this proves, and the
+ * sign-in screen says exactly that.
  */
 const UCI_EMAIL = /^[^\s@]+@uci\.edu$/i
+
+const readEmail = (body: Record<string, unknown>): string => {
+  const email = str(body, 'email', { max: 160, required: true })!.toLowerCase()
+  if (!UCI_EMAIL.test(email)) {
+    throw badRequest('TeamUp is UCI-only for now. Use your @uci.edu email.', {
+      email: 'Must be an @uci.edu address',
+    })
+  }
+  return email
+}
 
 export default route({
   POST: async (req, res) => {
     const body = readBody(req)
-    const name = str(body, 'name', { max: 60, required: true })!
-    const email = str(body, 'email', { max: 160, required: true })!.toLowerCase()
+    const email = readEmail(body)
+    const ip = clientIp(req)
 
-    if (!UCI_EMAIL.test(email)) {
-      throw badRequest('TeamUp is UCI-only for now. Use your @uci.edu email.', {
-        email: 'Must be an @uci.edu address',
-      })
+    // ---------------------------------------------------- step 1: send a code
+    if (req.query.step === 'request-code') {
+      // Tighter than the sign-in limit: each of these sends a real email, so
+      // the cost of abuse lands on our sending reputation and on whoever's
+      // inbox is being used as the target.
+      await enforce([
+        { key: `code:${email}`, max: 5, windowSeconds: 900 },
+        { key: `code-ip:${ip}`, max: 20, windowSeconds: 900 },
+      ])
+      await issueCode(email)
+      sweepExpiredCodes()
+      // Identical answer whether or not that address has an account. Saying
+      // which would turn this into a way to enumerate who is on TeamUp.
+      return { sent: true }
     }
 
-    // With verification off this endpoint creates accounts on request, so it
-    // is the one that needs a throttle. Per-email catches hammering a single
-    // account; per-IP catches bulk signup, looser because a dorm shares one.
+    // ------------------------------------------- step 2: sign in with a code
+    const name = str(body, 'name', { max: 60, required: true })!
+    const code = str(body, 'code', { max: 10, required: true })!
+    const totp = str(body, 'totp', { max: 10 })
+
     await enforce([
       { key: `email:${email}`, max: 10, windowSeconds: 600 },
-      { key: `ip:${clientIp(req)}`, max: 30, windowSeconds: 600 },
+      { key: `ip:${ip}`, max: 30, windowSeconds: 600 },
     ])
 
+    // Valid, and the attempt is counted — but not spent yet.
+    await checkCode(email, code)
+
+    const db = sql()
+    const existing = one(
+      (await db`
+        select id, totp_secret, totp_enabled from users where lower(email) = ${email}
+      `) as { id: string; totp_secret: string | null; totp_enabled: boolean }[],
+    )
+
+    if (existing?.totp_enabled && existing.totp_secret) {
+      if (!totp) {
+        // The code survives this, so the client just adds the second field
+        // and posts again. Only someone holding a valid emailed code ever
+        // learns that this account has an authenticator.
+        throw new ApiError(401, 'Enter the 6-digit code from your authenticator app.', {
+          needsTotp: 'true',
+        })
+      }
+      if (!verifyTotp(existing.totp_secret, totp)) {
+        throw new ApiError(401, 'That authenticator code isn’t right. Try the next one.', {
+          needsTotp: 'true',
+        })
+      }
+    }
+
+    await consumeCode(email)
+
     // Sign-in and sign-up are the same call: first time creates the account,
-    // afterwards it's a login that refreshes the display name. The profile is
-    // deliberately left blank — no major, no year, no skills. Guessing a field
-    // here is exactly the bias we removed.
-    const rows = await sql()`
-      insert into users (email, name)
-      values (${email}, ${name})
+    // afterwards it's a login that refreshes the display name — which is only
+    // safe now that the address is proven. The profile is deliberately left
+    // blank: no major, no year, no skills. Guessing a field here is exactly
+    // the bias we removed.
+    const rows = await db`
+      insert into users (email, name, email_verified_at)
+      values (${email}, ${name}, now())
       on conflict (lower(email)) do update
-        set name = excluded.name, last_active_at = now(), updated_at = now()
+        set name = excluded.name,
+            email_verified_at = now(),
+            last_active_at = now(),
+            updated_at = now()
       returning id
     `
     const row = one(rows as { id: string }[])
@@ -73,7 +144,7 @@ export default route({
       // the Capacitor build stores this; the web build relies on the cookie
       token: session.token,
       expiresAt: session.expiresAt.toISOString(),
-      emailVerified: false,
+      emailVerified: true,
     }
   },
 

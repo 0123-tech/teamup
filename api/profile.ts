@@ -1,22 +1,107 @@
-import { sql } from './_lib/db.js'
-import { arr, badRequest, bool, int, readBody, route, str } from './_lib/http.js'
+import { one, sql } from './_lib/db.js'
+import { ApiError, arr, badRequest, bool, int, readBody, route, str } from './_lib/http.js'
 import { requireUserId } from './_lib/session.js'
+import { generateSecret, otpauthUri, prettySecret, verifyTotp } from './_lib/totp.js'
 import { loadUser } from './_lib/users.js'
 
 /**
  * GET   /api/profile — my full profile (email and 2FA state included)
  * PATCH /api/profile — partial update; only the keys present are touched
+ * POST  /api/profile?step=totp-begin|totp-confirm|totp-disable — authenticator
  *
  * Every field here is optional by design. Setup is skippable, so a profile
  * with nothing but a name is valid and must round-trip cleanly — the matcher
  * excludes missing factors rather than penalizing them, so a partial save is
  * never worse than no save.
+ *
+ * `totpSecret` and `totpEnabled` are NOT patchable and never were — PATCH
+ * silently ignored them, which is why the old in-browser enrollment never
+ * actually reached the database. They move through the POST steps below,
+ * where the server generates the secret and checks the code. `?step=` rather
+ * than new routes because the Hobby plan allows 12 functions and `api/` is at
+ * exactly 12.
  */
 
 const MAX = { name: 60, major: 40, bio: 160, lookingFor: 80, skills: 40, classes: 12, clubs: 8, roles: 7 }
 
 export default route({
   GET: async (req) => ({ user: await loadUser(await requireUserId(req)) }),
+
+  /**
+   * Enrolling an authenticator, in two halves.
+   *
+   * The secret goes to `totp_pending_secret` first and only becomes the live
+   * `totp_secret` once a code generated from it comes back. Writing the live
+   * secret at generation time is how you lock someone out of their own
+   * account: if they never finish scanning, every future sign-in demands a
+   * code from an authenticator they don't have.
+   */
+  POST: async (req) => {
+    const userId = await requireUserId(req)
+    const step = req.query.step
+    const db = sql()
+
+    if (step === 'totp-begin') {
+      const secret = generateSecret()
+      await db`update users set totp_pending_secret = ${secret} where id = ${userId}`
+      const user = await loadUser(userId)
+      return {
+        secret,
+        pretty: prettySecret(secret),
+        // Tapping this on a phone opens Duo Mobile (or any authenticator)
+        // with the account filled in, which beats a QR code when the app and
+        // the authenticator are on the same device.
+        uri: otpauthUri(secret, user?.email ?? 'account'),
+      }
+    }
+
+    if (step === 'totp-confirm') {
+      const code = str(readBody(req), 'code', { max: 10, required: true })!
+      const row = one(
+        (await db`select totp_pending_secret from users where id = ${userId}`) as {
+          totp_pending_secret: string | null
+        }[],
+      )
+      const pending = row?.totp_pending_secret
+      if (!pending) throw badRequest('Start the setup again — there’s nothing waiting to confirm.')
+      if (!verifyTotp(pending, code)) {
+        throw badRequest('That code isn’t right. Check the app and try the next one.')
+      }
+      await db`
+        update users set totp_secret = ${pending}, totp_enabled = true,
+                         totp_pending_secret = null, updated_at = now()
+        where id = ${userId}
+      `
+      return { user: await loadUser(userId) }
+    }
+
+    if (step === 'totp-disable') {
+      // A CURRENT CODE IS REQUIRED to turn it off. Without that, a stolen
+      // session could strip the second factor and the factor protects
+      // nothing it didn't already protect.
+      const code = str(readBody(req), 'code', { max: 10, required: true })!
+      const row = one(
+        (await db`select totp_secret, totp_enabled from users where id = ${userId}`) as {
+          totp_secret: string | null
+          totp_enabled: boolean
+        }[],
+      )
+      if (!row?.totp_enabled || !row.totp_secret) {
+        return { user: await loadUser(userId) } // already off; nothing to do
+      }
+      if (!verifyTotp(row.totp_secret, code)) {
+        throw new ApiError(403, 'Enter a current code from your authenticator to turn this off.')
+      }
+      await db`
+        update users set totp_secret = null, totp_enabled = false,
+                         totp_pending_secret = null, updated_at = now()
+        where id = ${userId}
+      `
+      return { user: await loadUser(userId) }
+    }
+
+    throw badRequest('step must be "totp-begin", "totp-confirm" or "totp-disable".')
+  },
 
   PATCH: async (req) => {
     const userId = await requireUserId(req)

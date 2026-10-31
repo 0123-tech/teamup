@@ -17,8 +17,45 @@
  * one browser. They need two people and a server, which is what this is.
  *
  *   BASE=https://… npm run check:api   to run it against a deployment
+ *
+ * SIGNING IN NEEDS AN EMAILED CODE, so this seeds its own code rows straight
+ * into `email_codes` with the same hash the server uses, then signs in with
+ * the code it chose. That needs DATABASE_URL — which the script already has,
+ * for cleanup — and it is why there is no test bypass in the API itself: the
+ * test has database access, and an attacker does not. Everything the server
+ * does with a code (expiry, attempt cap, single use, the authenticator
+ * challenge) is exercised for real. Only Resend's delivery is skipped.
  */
+import { createHash } from 'node:crypto'
+import { neon } from '@neondatabase/serverless'
+import { totpNow } from '../api/_lib/totp.ts'
+
 const BASE = (process.env.BASE ?? 'http://localhost:3000').replace(/\/$/, '')
+
+const dbUrl = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL
+if (!dbUrl) {
+  console.error(
+    'DATABASE_URL is not set. This needs it to seed sign-in codes and to clean up after itself.',
+  )
+  process.exit(1)
+}
+const db = neon(dbUrl)
+
+/** the server's hash, so a row written here is one it will accept */
+const codeHash = (email: string, code: string) =>
+  createHash('sha256').update(`${email}:${code}`).digest('hex')
+
+/** stand in for the email: write the pending code the server would have sent */
+async function seedCode(email: string, code: string): Promise<void> {
+  await db.query(
+    `insert into email_codes (email, code_hash, expires_at, attempts, sent_at)
+     values ($1, $2, now() + interval '10 minutes', 0, now())
+     on conflict (email) do update
+       set code_hash = excluded.code_hash, expires_at = excluded.expires_at,
+           attempts = 0, sent_at = now()`,
+    [email, codeHash(email, code)],
+  )
+}
 
 const checks: { label: string; ok: boolean; detail: string }[] = []
 const chk = (label: string, ok: boolean, detail = '') => checks.push({ label, ok, detail })
@@ -66,12 +103,14 @@ async function statusOf(fn: () => Promise<unknown>): Promise<number> {
 }
 
 const tag = Math.random().toString(36).slice(2, 8)
+const CODE = '424242'
 
 async function signUp(label: string): Promise<Person> {
   const email = `teamup-check-${tag}-${label}@uci.edu`
+  await seedCode(email, CODE)
   const { user, token } = await api<{ user: { id: string }; token: string }>(null, '/auth', {
     method: 'POST',
-    body: JSON.stringify({ name: `Check ${label}`, email }),
+    body: JSON.stringify({ name: `Check ${label}`, email, code: CODE }),
   })
   return { name: `Check ${label}`, email, id: user.id, token }
 }
@@ -101,6 +140,148 @@ const alice = await signUp('alice')
 const bob = await signUp('bob')
 const carol = await signUp('carol')
 const dave = await signUp('dave')
+
+// ------------------------------------------------------- one account, proved
+//
+// Both halves of "you can make multiple accounts on one email and they are
+// never verified". The first half was never true — a unique index on
+// lower(email) meant a second sign-up returned the SAME account — but the
+// second half was, and it was the worse one: anyone who typed your address
+// got a session for your account.
+await seedCode(alice.email, CODE)
+const again = await api<{ user: { id: string; name: string } }>(null, '/auth', {
+  method: 'POST',
+  body: JSON.stringify({ name: 'Someone Else', email: alice.email, code: CODE }),
+})
+chk(
+  'the same email is always ONE account, never a second',
+  again.user.id === alice.id,
+  `${again.user.id} === ${alice.id}`,
+)
+chk(
+  'signing in without a code is refused',
+  (await statusOf(() =>
+    api(null, '/auth', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'No Code', email: `teamup-check-${tag}-nocode@uci.edu` }),
+    }),
+  )) === 400,
+  'this is the hole: it used to hand out a session for any address typed',
+)
+chk(
+  'a WRONG code is refused',
+  (await statusOf(() =>
+    api(null, '/auth', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Bad Code', email: alice.email, code: '000000' }),
+    }),
+  )) === 400,
+)
+chk(
+  'a code is single use — the same one does not work twice',
+  (await statusOf(() =>
+    api(null, '/auth', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Replay', email: alice.email, code: CODE }),
+    }),
+  )) === 400,
+  'consumeCode deletes the row on success',
+)
+chk(
+  'a non-UCI address is refused outright',
+  (await statusOf(() =>
+    api(null, '/auth?step=request-code', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'someone@gmail.com' }),
+    }),
+  )) === 400,
+)
+
+// ------------------------------------------------- the authenticator factor
+//
+// Server-side, which is the whole point: the previous version generated the
+// secret in the browser, checked the code in the browser, and wrote the
+// result with a PATCH that didn't accept the fields — so it never persisted
+// and never challenged anyone.
+const enrol = await api<{ secret: string; pretty: string; uri: string }>(
+  dave,
+  '/profile?step=totp-begin',
+  { method: 'POST' },
+)
+chk(
+  'enrollment hands back a secret and an otpauth:// URI any app can read',
+  /^[A-Z2-7]{32}$/.test(enrol.secret) &&
+    enrol.uri.startsWith('otpauth://totp/') &&
+    enrol.uri.includes('issuer=TeamUp'),
+  enrol.uri.slice(0, 64),
+)
+chk(
+  'a pending secret is NOT yet in force — a half-finished setup cannot lock you out',
+  (await api<{ user: { totpEnabled: boolean } }>(dave, '/profile')).user.totpEnabled === false,
+)
+chk(
+  'a wrong code does not complete enrollment',
+  (await statusOf(() =>
+    api(dave, '/profile?step=totp-confirm', {
+      method: 'POST',
+      body: JSON.stringify({ code: '000000' }),
+    }),
+  )) === 400,
+)
+await api(dave, '/profile?step=totp-confirm', {
+  method: 'POST',
+  body: JSON.stringify({ code: totpNow(enrol.secret) }),
+})
+chk(
+  'a code from the app completes enrollment, and it persists',
+  (await api<{ user: { totpEnabled: boolean } }>(dave, '/profile')).user.totpEnabled === true,
+)
+
+// now the challenge at sign-in
+await seedCode(dave.email, CODE)
+const withoutTotp = await statusOf(() =>
+  api(null, '/auth', {
+    method: 'POST',
+    body: JSON.stringify({ name: dave.name, email: dave.email, code: CODE }),
+  }),
+)
+chk(
+  'an enrolled account cannot sign in with the emailed code alone',
+  withoutTotp === 401,
+  `status ${withoutTotp}`,
+)
+chk(
+  'and the emailed code SURVIVES that, so a second factor costs no second email',
+  (
+    await api<{ token: string }>(null, '/auth', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: dave.name,
+        email: dave.email,
+        code: CODE,
+        totp: totpNow(enrol.secret),
+      }),
+    })
+  ).token.length > 0,
+)
+chk(
+  'turning the factor off requires a current code, not just the session',
+  (await statusOf(() =>
+    api(dave, '/profile?step=totp-disable', {
+      method: 'POST',
+      body: JSON.stringify({ code: '000000' }),
+    }),
+  )) === 403,
+  'otherwise a stolen session could strip it',
+)
+await api(dave, '/profile?step=totp-disable', {
+  method: 'POST',
+  body: JSON.stringify({ code: totpNow(enrol.secret) }),
+})
+chk(
+  'a current code does turn it off',
+  (await api<{ user: { totpEnabled: boolean } }>(dave, '/profile')).user.totpEnabled === false,
+)
 
 chk('a new account starts with a blank profile — no major is ever guessed', true)
 const fresh = await api<{ user: { major: string; year: string; skills: unknown[] } }>(
@@ -357,13 +538,10 @@ chk(
  * foreign keys with ON DELETE CASCADE now, so this is a check as much as it
  * is tidying up.
  */
-let cleaned = 'skipped'
-const dbUrl = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL
-if (dbUrl) {
-  const { neon } = await import('@neondatabase/serverless')
-  const sql = neon(dbUrl)
-  await sql.query(`delete from users where email like $1`, [`teamup-check-${tag}-%@uci.edu`])
-  const leftovers = (await sql.query(
+await db.query(`delete from email_codes where email like $1`, [`teamup-check-${tag}-%@uci.edu`])
+await db.query(`delete from users where email like $1`, [`teamup-check-${tag}-%@uci.edu`])
+{
+  const leftovers = (await db.query(
     `select
        (select count(*) from teams where id = $1)::int as teams,
        (select count(*) from threads where id = any($2))::int as threads,
@@ -376,9 +554,6 @@ if (dbUrl) {
     teams === 0 && threads === 0 && messages === 0,
     `teams ${teams}, threads ${threads}, messages ${messages}`,
   )
-  cleaned = 'accounts deleted'
-} else {
-  cleaned = `no DATABASE_URL here — delete by hand: teamup-check-${tag}-*@uci.edu`
 }
 
 let failed = 0
@@ -386,5 +561,5 @@ for (const { label, ok, detail } of checks) {
   if (!ok) failed++
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? `  [${detail}]` : ''}`)
 }
-console.log(`\n${checks.length - failed}/${checks.length} passed · ${cleaned}`)
+console.log(`\n${checks.length - failed}/${checks.length} passed · accounts deleted`)
 process.exit(failed ? 1 : 0)

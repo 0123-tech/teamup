@@ -35,6 +35,7 @@ const TABLES = [
   'users',
   'sessions',
   'auth_attempts',
+  'email_codes',
   'user_skills',
   'user_classes',
   'user_roles',
@@ -132,8 +133,20 @@ const indexes = new Set(
     `select indexname from pg_indexes where schemaname = 'public'`,
   )).map((r) => r.indexname),
 )
+// Columns added after their table shipped, so they only exist if the
+// migrations section ran. A deploy against a database missing these 500s on
+// every sign-in, which is the exact failure db:check exists to catch.
+for (const [table, column] of [
+  ['users', 'email_verified_at'],
+  ['users', 'totp_pending_secret'],
+  ['users', 'totp_secret'],
+] as [string, string][]) {
+  chk(`${table}.${column} exists`, columnTypes.has(`${table}.${column}`))
+}
+
 for (const index of [
   'users_email_key',
+  'email_codes_expiry_idx',
   'courses_code_key_idx',
   'courses_dept_key_idx',
   'thread_members_user_idx',
