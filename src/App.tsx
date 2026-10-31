@@ -8,6 +8,7 @@ import { Chat } from './screens/Chat'
 import { Find } from './screens/Find'
 import { Home } from './screens/Home'
 import { MyCourt } from './screens/MyCourt'
+import { needsTotp } from './api/client'
 import { StoreProvider, useStore } from './state/store'
 import type { Match } from './types'
 
@@ -21,26 +22,54 @@ const TABS: { id: Tab; label: string; Icon: ComponentType<{ size?: number }> }[]
 ]
 
 /**
- * Sign-in. The email verification CODE STEP IS DELIBERATELY OFF for now —
- * it can't be honest without a backend (a client that generates and checks
- * its own code verifies nothing), so rather than ship a fake one we take the
- * @uci.edu address on trust while testing.
+ * Sign-in, in two steps: prove you own the address, then prove it's you.
  *
- * To turn it back on: POST the email to `/api/auth/request-code`, which
- * stores a hashed code server-side and sends it (Resend/SES/Postmark), then
- * POST the typed code to `/api/auth/verify` and let the SERVER decide.
- * Nothing about this screen changes except an added step between the two
- * submits — see `signIn()` in src/api/client.ts for the seam.
+ * The code step is REAL now. It was removed once, when it was a code the
+ * browser generated and the browser checked — which verified nothing, so a
+ * fake step was worse than none. The server issues it, emails it, and decides
+ * (see api/auth.ts and api/_lib/verify.ts); this screen only collects it.
+ *
+ * Why it matters: without it, typing a classmate's @uci.edu signed you into
+ * THEIR account, and because sign-in refreshes the display name, let you
+ * rename it on the way in. One account per address was never the gap — a
+ * unique index already guaranteed that — owning the address was.
+ *
+ * Accounts with an authenticator get a third field, but only after the
+ * emailed code checks out, and the emailed code survives that step so it
+ * never costs a second email.
  */
-function Gate({ onEnter }: { onEnter: (name: string, email: string) => Promise<void> }) {
+function Gate({
+  onRequestCode,
+  onEnter,
+}: {
+  onRequestCode: (email: string) => Promise<void>
+  onEnter: (name: string, email: string, code: string, totp?: string) => Promise<void>
+}) {
+  const [step, setStep] = useState<'identify' | 'code'>('identify')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [totp, setTotp] = useState('')
+  const [wantsTotp, setWantsTotp] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [sending, setSending] = useState(false)
+  /** seconds until "Send another" is offered; every send costs a real email */
+  const [cooldown, setCooldown] = useState(0)
+  const codeRef = useRef<HTMLInputElement>(null)
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (sending) return // guard double-submits
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const t = window.setTimeout(() => setCooldown((n) => n - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [cooldown])
+
+  useEffect(() => {
+    if (step === 'code') codeRef.current?.focus()
+  }, [step])
+
+  const sendCode = async (resend = false) => {
+    if (sending) return
     if (!name.trim()) {
       setError('Please enter your full name.')
       return
@@ -54,11 +83,141 @@ function Gate({ onEnter }: { onEnter: (name: string, email: string) => Promise<v
     setSending(true)
     setError('')
     try {
-      await onEnter(name.trim(), email.trim().toLowerCase())
+      await onRequestCode(email.trim().toLowerCase())
+      setStep('code')
+      setCooldown(30)
+      setNotice(resend ? 'Sent another code.' : '')
     } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send a code. Try again.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const submitCode = async () => {
+    if (sending) return
+    setSending(true)
+    setError('')
+    setNotice('')
+    try {
+      await onEnter(name.trim(), email.trim().toLowerCase(), code, totp || undefined)
+    } catch (err) {
+      // Not a failure: the account has an authenticator and we didn't ask.
+      // The emailed code is still good, so only the extra field is needed.
+      if (needsTotp(err)) {
+        setWantsTotp(true)
+        setTotp('')
+      }
       setError(err instanceof Error ? err.message : 'Could not sign you in. Try again.')
       setSending(false)
     }
+  }
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    void (step === 'identify' ? sendCode() : submitCode())
+  }
+
+  if (step === 'code') {
+    return (
+      <div className="gate">
+        <div className="gate-card">
+          <span className="gate-mark" aria-hidden="true">
+            <CourtIcon size={30} />
+          </span>
+          <h1 className="logo big">TeamUp</h1>
+          <p className="gate-sub">
+            We emailed a 6-digit code to <strong>{email.trim().toLowerCase()}</strong>.
+          </p>
+          <form onSubmit={submit}>
+            <label className="field">
+              Code from your email
+              <input
+                ref={codeRef}
+                className="code-input"
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                  setError('')
+                }}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="123456"
+                aria-label="Six-digit code from your email"
+              />
+            </label>
+
+            {wantsTotp && (
+              <label className="field">
+                Code from your authenticator app
+                <input
+                  className="code-input"
+                  value={totp}
+                  onChange={(e) => {
+                    setTotp(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    setError('')
+                  }}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="123456"
+                  aria-label="Six-digit code from your authenticator app"
+                  autoFocus
+                />
+              </label>
+            )}
+
+            {error && (
+              <p id="gate-error" className="gate-error" role="alert">
+                {error}
+              </p>
+            )}
+            {notice && !error && (
+              <p className="gate-note" role="status">
+                {notice}
+              </p>
+            )}
+
+            <button
+              className="btn primary wide"
+              type="submit"
+              disabled={sending || code.length !== 6 || (wantsTotp && totp.length !== 6)}
+            >
+              {sending ? 'Checking…' : 'Sign in'}
+            </button>
+
+            <div className="gate-alt">
+              <button
+                className="btn ghost small"
+                type="button"
+                disabled={sending || cooldown > 0}
+                onClick={() => void sendCode(true)}
+              >
+                {cooldown > 0 ? `Send another in ${cooldown}s` : 'Send another code'}
+              </button>
+              <button
+                className="btn ghost small"
+                type="button"
+                onClick={() => {
+                  setStep('identify')
+                  setCode('')
+                  setTotp('')
+                  setWantsTotp(false)
+                  setError('')
+                  setNotice('')
+                }}
+              >
+                Use a different email
+              </button>
+            </div>
+
+            <p className="gate-note">
+              The code works once and expires in 10 minutes. It proves you own the address —
+              it does not prove you&apos;re an enrolled UCI student, which only UCI can confirm.
+            </p>
+          </form>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -105,11 +264,11 @@ function Gate({ onEnter }: { onEnter: (name: string, email: string) => Promise<v
             </p>
           )}
           <button className="btn primary wide" type="submit" disabled={sending}>
-            {sending ? 'Signing in…' : 'Continue'}
+            {sending ? 'Sending a code…' : 'Email me a code'}
           </button>
           <p className="gate-note">
-            Preview build. Email verification is off while we test, so any @uci.edu address gets
-            you in.
+            We&apos;ll email you a 6-digit code to confirm the address is yours. One account per
+            @uci.edu address.
           </p>
           <div className="gate-divider" aria-hidden="true">
             <span>or</span>
@@ -131,7 +290,8 @@ function Gate({ onEnter }: { onEnter: (name: string, email: string) => Promise<v
 }
 
 function Shell() {
-  const { state, matches, unreadTotal, signIn, toggleOpenToJoin, markMatchSeen } = useStore()
+  const { state, matches, unreadTotal, requestCode, signIn, toggleOpenToJoin, markMatchSeen } =
+    useStore()
   /**
    * 'boot' until the session check comes back.
    *
@@ -226,8 +386,9 @@ function Shell() {
   if (phase === 'gate') {
     return (
       <Gate
-        onEnter={async (name, email) => {
-          await signIn(name, email)
+        onRequestCode={requestCode}
+        onEnter={async (name, email, code, totp) => {
+          await signIn(name, email, code, totp)
           setPhase('tour')
         }}
       />

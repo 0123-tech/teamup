@@ -22,8 +22,9 @@ npm run check:api   # END-TO-END with real accounts against a running server
 ```
 
 `npm run check:api` is the one that matters most for anything touching the
-API. It signs up four real accounts, matches two of them, exchanges messages,
-builds a team, and deletes everything afterwards. A whole class of bug here is
+API. It signs up four real accounts (seeding its own sign-in codes), matches
+two of them, exchanges messages, builds a team, enrols an authenticator and
+proves the sign-in challenge holds, then deletes everything afterwards. A whole class of bug here is
 invisible to a typecheck and to a single browser window — see **Two accounts**
 below.
 
@@ -67,15 +68,55 @@ Every consumer already handles "no cluster" as "show all of campus" — Home's
 zones, Opportunities, the matcher. A blank profile is a **supported state**,
 not a broken one. If you add personalization, it needs a no-cluster branch.
 
-### Email verification is off on purpose, not broken
+### Sign-in is two factors, both server-side
 
-There is no code step at sign-in and `/api/auth/signin` takes the `@uci.edu`
-address on trust. Do **not** "fix" this by generating a code in the browser and
-checking it in the browser — that verifies nothing, which is exactly why the
-old version was removed. The seam for doing it properly is documented at the
-top of `api/auth/signin.ts`.
+1. **Email.** `POST /api/auth?step=request-code` issues a 6-digit code, hashed
+   in `email_codes` and emailed via Resend. `POST /api/auth` checks it.
+2. **Authenticator**, when the account has one enrolled. Checked *before* the
+   email code is spent, so needing it never costs a second email.
 
-Same reason the SMS 2FA factor is gone. TOTP stayed because it genuinely works.
+**The code exists ONLY in the email.** It is never in a response body, never
+logged, and there is no development bypass — a bypass is indistinguishable
+from the hole. Both of these were decorative before, in the same way, and both
+were "fixed" by moving the decision to the server:
+
+- the first code step generated the code in the browser and checked it in the
+  browser, so it verified nothing and was deleted rather than kept
+- TOTP generated the secret in the browser, verified in the browser, and
+  stored the result with `updateMe` — which `PATCH /api/profile` doesn't
+  accept, so "2FA on" never reached the database and reset on reload
+
+What that was hiding: **one account per address was never the gap.** A unique
+index on `lower(email)` always made a second sign-up return the same account.
+The gap was that nothing proved you owned it, so typing a classmate's
+`@uci.edu` signed you into their account — and because sign-in refreshes the
+display name, let you rename it on the way in.
+
+Still out of scope, deliberately: proving someone is an *enrolled UCI
+student*. That needs UCI OIT (SAML/Shibboleth, and Duo the way UCI uses it
+with a push). The SSO row stays visibly disabled rather than faked.
+
+`totp_pending_secret` is a separate column from `totp_secret` on purpose. A
+secret becomes live only once a code from the app proves the app has it;
+writing it at generation time locks out anyone who doesn't finish scanning.
+Turning the factor off needs a current code too — otherwise a stolen session
+could strip it.
+
+### Email needs `RESEND_API_KEY`, and fails loudly without it
+
+`vercel integration add resend/resend-email` provisions it. With no key,
+`?step=request-code` answers **503** and says so. Do not add a fallback that
+logs the code, returns it, or skips the step.
+
+`MAIL_FROM` defaults to Resend's shared `onboarding@resend.dev`, which **only
+delivers to the address that owns the Resend account**. Reaching real students
+needs a verified domain with `MAIL_FROM` pointed at it; until then every other
+address gets a 403 from Resend, which `api/_lib/mail.ts` logs in full and
+reports to the user as "couldn't send".
+
+`npm run check:api` signs in without any of this: it writes its own rows into
+`email_codes` using the same hash, because it has database access and an
+attacker doesn't. That is why no bypass is needed in the API.
 
 ### `vercel dev` ignores `.env.local`
 

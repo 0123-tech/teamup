@@ -71,6 +71,25 @@ create table if not exists auth_attempts (
 
 create index if not exists auth_attempts_key_idx on auth_attempts (key, attempted_at desc);
 
+-- One pending email code per address, so requesting a new one replaces the
+-- old rather than leaving several valid at once.
+--
+-- The code is stored as a sha-256 hash of 'email:code' and never in the
+-- clear. Be honest about what that buys: a 6-digit code has only a million
+-- preimages, so a hash alone would not survive an offline attack on a dump.
+-- What actually stops guessing is `attempts` (capped at 5), the 10-minute
+-- expiry, and single use — the hash just means a dump isn't immediately a
+-- list of live codes.
+create table if not exists email_codes (
+  email      text        primary key,
+  code_hash  text        not null,
+  expires_at timestamptz not null,
+  attempts   smallint    not null default 0,
+  sent_at    timestamptz not null default now()
+);
+
+create index if not exists email_codes_expiry_idx on email_codes (expires_at);
+
 -- ---------------------------------------------------------------- profile
 
 -- Normalized rather than jsonb: Find filters by skill name, so this needs to
@@ -468,6 +487,18 @@ drop trigger if exists team_members_guard_trg on team_members;
 create trigger team_members_guard_trg
   before insert or update on team_members
   for each row execute function team_members_guard();
+
+-- Email ownership is PROVEN now, not asserted. Before this, POST /api/auth
+-- took the address on trust: anyone who typed your @uci.edu got a session for
+-- your account and could rename it. Null means an account that predates
+-- verification — it still has to pass a code at its next sign-in.
+alter table users add column if not exists email_verified_at timestamptz;
+
+-- A TOTP secret that has been generated but not yet proven with a code from
+-- the authenticator. It is deliberately a SEPARATE column from totp_secret:
+-- writing the live secret before the user has a working authenticator is how
+-- you lock someone out of their own account.
+alter table users add column if not exists totp_pending_secret text;
 
 -- `events.teams_forming` held a hand-written count per event, which Home
 -- summed into a campus-wide "teams forming" figure while the database held no

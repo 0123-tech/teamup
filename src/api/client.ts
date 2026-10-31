@@ -111,20 +111,83 @@ export async function probeBackend(): Promise<BackendState> {
 }
 
 /**
- * Sign in or sign up — same call. Email verification is OFF for now, so the
- * server takes the @uci.edu address on trust; see api/auth/signin.ts for
- * exactly what re-enabling it adds. When that lands, this grows a sibling
- * `requestCode(email)` and a `code` argument, and nothing else changes.
+ * Step 1 of sign-in: ask the server to email a one-time code.
+ *
+ * Resolves the same way whether or not that address has an account — the
+ * server refuses to say, because saying would make this a way to enumerate
+ * who is on TeamUp.
  */
-export async function signIn(name: string, email: string): Promise<User> {
+export const requestEmailCode = (email: string): Promise<{ sent: boolean }> =>
+  call<{ sent: boolean }>('/auth?step=request-code', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+
+/**
+ * Step 2: sign in or sign up with the emailed code — same call, since the
+ * first one creates the account.
+ *
+ * `totp` is only needed by accounts with an authenticator enrolled, and the
+ * only way to find that out is to be told: a 401 carrying
+ * `details.needsTotp` means "post this again with the 6-digit code". The
+ * emailed code SURVIVES that rejection, so it costs no second email.
+ */
+export async function signIn(
+  name: string,
+  email: string,
+  code: string,
+  totp?: string,
+): Promise<User> {
   const { user, token } = await call<{ user: User; token: string }>('/auth', {
     method: 'POST',
-    body: JSON.stringify({ name, email }),
+    body: JSON.stringify({ name, email, code, ...(totp ? { totp } : {}) }),
   })
   setToken(token)
   setMyServerId(user.id)
   return user
 }
+
+/** true when a failed sign-in is asking for the authenticator, not a retry */
+export const needsTotp = (err: unknown): boolean =>
+  err instanceof ApiError && err.details?.needsTotp === 'true'
+
+// ------------------------------------------------------- authenticator app
+
+export interface TotpEnrollment {
+  /** base32, for an app that can't take the URI */
+  secret: string
+  /** the same secret in 4-char groups, for typing in by hand */
+  pretty: string
+  /** otpauth:// — tapping it on a phone opens the authenticator directly */
+  uri: string
+}
+
+/**
+ * Starts enrollment. The SERVER generates the secret and holds it aside as
+ * pending until a code proves the app has it — the previous version did all
+ * of this in the browser, where a second factor the client decides about
+ * isn't one, and `PATCH /api/profile` didn't accept the fields anyway so it
+ * never persisted at all.
+ */
+export const beginTotp = (): Promise<TotpEnrollment> =>
+  call<TotpEnrollment>('/profile?step=totp-begin', { method: 'POST' })
+
+export const confirmTotp = async (code: string): Promise<User> =>
+  (
+    await call<{ user: User }>('/profile?step=totp-confirm', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    })
+  ).user
+
+/** needs a current code: otherwise a stolen session could strip the factor */
+export const disableTotp = async (code: string): Promise<User> =>
+  (
+    await call<{ user: User }>('/profile?step=totp-disable', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    })
+  ).user
 
 /** the signed-in user, or null — a null here is an answer, not an error */
 export async function getSession(): Promise<User | null> {

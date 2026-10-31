@@ -4719,6 +4719,25 @@ fieldset.field legend {
   color: var(--tint);
 }
 
+/* Resend / change-email, under the code step. Side by side because neither
+   is the action — the submit button above is. */
+.gate-alt {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.gate-alt .btn {
+  flex: 1 1 auto;
+}
+
+.btn.wide.ghost {
+  width: 100%;
+  justify-content: center;
+}
+
 .gate-divider {
   display: flex;
   align-items: center;
@@ -4795,6 +4814,22 @@ fieldset.field legend {
   display: grid;
   gap: 8px;
   font-size: 14px;
+}
+
+/* The authenticator hand-off is an <a> (otpauth:// has to be a real link for
+   the OS to route it), so it needs the parts .btn assumes a <button> brings. */
+a.btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* "or add it by hand" — a quieter line between the two enrollment routes */
+.sec-or {
+  color: var(--secondary);
+  font-size: 13px;
+  margin: 2px 0 0;
 }
 
 .sec-secret {
