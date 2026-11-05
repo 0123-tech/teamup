@@ -6,8 +6,14 @@ import { route } from './_lib/http.js'
  * GET /api/events — the campus event catalog.
  *
  * Public: events are the one thing worth seeing before you have an account,
- * and nothing here is personal. Cached at the edge because the catalog is
- * curated and changes a few times a week at most.
+ * and nothing here is personal. Cached briefly at the edge because the
+ * catalog is curated and changes a few times a week at most.
+ *
+ * `teamsForming` is COUNTED, not stored. It used to be a hand-written number
+ * per event, which Home summed into "97 teams forming" while the database
+ * held none — an invented engagement figure, which is the one kind of number
+ * an empty app must not show. An aggregate reveals nothing about who, so it
+ * stays public like the rest of the row.
  */
 interface EventRow {
   id: string
@@ -18,7 +24,6 @@ interface EventRow {
   time: string | null
   location: string
   map_url: string | null
-  teams_forming: number
   hot: boolean
   description: string | null
   deadline: string | null
@@ -36,8 +41,14 @@ const undef = <T>(v: T | null): T | undefined => v ?? undefined
 
 export default route({
   GET: async (_req, res) => {
-    const rows = (await sql()`select * from events order by id`) as EventRow[]
-    res.setHeader('cache-control', 's-maxage=300, stale-while-revalidate=3600')
+    const rows = (await sql()`
+      select e.*, (select count(*) from teams t where t.event_id = e.id)::int as forming
+        from events e
+       order by e.id
+    `) as (EventRow & { forming: number })[]
+    // shorter than the catalog's own staleness: the count moves with real
+    // teams, and a stale zero reads as "nobody is doing this"
+    res.setHeader('cache-control', 's-maxage=30, stale-while-revalidate=300')
     const events: CampusEvent[] = rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -47,7 +58,7 @@ export default route({
       time: undef(r.time),
       location: r.location,
       mapUrl: undef(r.map_url),
-      teamsForming: r.teams_forming,
+      teamsForming: r.forming,
       hot: r.hot,
       description: undef(r.description),
       deadline: undef(r.deadline),

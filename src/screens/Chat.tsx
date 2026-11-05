@@ -62,7 +62,7 @@ export function Chat({ goFind }: { goFind: () => void }) {
     const trimmed = t.trim()
     if (!trimmed) return
     if (group) sendGroupMessage(group.id, trimmed)
-    else if (thread) sendMessage(thread.id, thread.userId, trimmed)
+    else if (thread) sendMessage(thread.id, trimmed)
     setText('')
   }
 
@@ -278,10 +278,12 @@ export function Chat({ goFind }: { goFind: () => void }) {
 
       {creating && (
         <CreateGroup
-          onCreate={(name, memberIds, hue) => {
-            const id = createGroup(name, memberIds, hue)
+          onCreate={async (name, memberIds, hue) => {
+            // the id comes from the server now — a group chat is a row, so
+            // there is nothing to open until it exists
+            const id = await createGroup(name, memberIds, hue)
             setCreating(false)
-            setOpenId(id)
+            if (id) setOpenId(id)
           }}
           onClose={() => setCreating(false)}
         />
@@ -297,7 +299,16 @@ function CreateGroup({
   onCreate: (name: string, memberIds: string[], hue: number) => void
   onClose: () => void
 }) {
-  const { state } = useStore()
+  const { connections, userById } = useStore()
+  /**
+   * Only people you've matched with or share a team with. This listed every
+   * account on campus under the words "added by your invitation only", so
+   * anyone could be dropped into a thread and messaged without ever
+   * connecting. The API enforces the same rule.
+   */
+  const invitable = connections
+    .map((id) => userById(id))
+    .filter((u): u is NonNullable<typeof u> => !!u)
   const [name, setName] = useState('')
   const [hue, setHue] = useState(GROUP_HUES[0])
   const [memberIds, setMemberIds] = useState<string[]>([])
@@ -361,8 +372,14 @@ function CreateGroup({
           <h4 className="skill-cluster-h">
             Invite people <em>added by your invitation only</em>
           </h4>
+          {invitable.length === 0 && (
+            <p className="setup-status">
+              Match with someone first, or join a team — a group chat is built from people
+              you&apos;re already connected to.
+            </p>
+          )}
           <ul className="invite-list">
-            {state.users.map((u) => (
+            {invitable.map((u) => (
               <li key={u.id}>
                 <label className="invite-row">
                   <Avatar name={u.name} photoUrl={u.photoUrl} size={36} />

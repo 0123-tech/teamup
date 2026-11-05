@@ -90,14 +90,19 @@ export default route({
     // when asking: the joiner may have joined something else since
     await assertNoEventConflict(request.userId, team.eventId, team.id)
 
+    // One transaction: an accepted request with no roster row (or a seat with
+    // no accepted request) is the mutual-accept rule half-applied, and the
+    // Neon http driver sends separate statements as separate requests.
     const db = sql()
-    await db`update join_requests set status = 'accepted' where id = ${id}`
-    await db`
-      insert into team_members (team_id, user_id, role_label, status)
-      values (${request.teamId}, ${request.userId}, ${request.roleLabel}, 'confirmed')
-      on conflict (team_id, user_id)
-        do update set status = 'confirmed', role_label = excluded.role_label
-    `
+    await db.transaction([
+      db`update join_requests set status = 'accepted' where id = ${id}`,
+      db`
+        insert into team_members (team_id, user_id, role_label, status)
+        values (${request.teamId}, ${request.userId}, ${request.roleLabel}, 'confirmed')
+        on conflict (team_id, user_id)
+          do update set status = 'confirmed', role_label = excluded.role_label
+      `,
+    ])
     return loadTeamState(me)
   },
 })

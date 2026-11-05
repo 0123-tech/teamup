@@ -11,12 +11,15 @@
     "preview": "vite preview",
     "env:pull": "vercel env pull .env.vercel",
     "db:push": "tsx --env-file-if-exists=.env.local db/migrate.ts",
+    "db:check": "tsx --env-file-if-exists=.env.local scripts/check-db.ts",
     "db:courses": "tsx --env-file-if-exists=.env.local db/courses.ts",
     "check": "tsx scripts/check-ranking.ts && tsx scripts/check-teams.ts",
     "db:push:prod": "tsx scripts/push-prod-schema.ts",
     "phone": "tsx scripts/phone.ts",
     "dev:lan": "vercel dev --listen 0.0.0.0:3000",
-    "ios": "tsx scripts/ios.ts"
+    "ios": "tsx scripts/ios.ts",
+    "db:check:prod": "tsx scripts/check-db-prod.ts",
+    "check:api": "tsx --env-file-if-exists=.env.local scripts/check-api.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.4.1",

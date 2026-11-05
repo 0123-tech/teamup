@@ -8,7 +8,7 @@
  * decision, not an implementation detail.
  */
 import { rankCandidates, scoreCandidate, WEIGHTS } from '../src/logic/matching'
-import { seedUsers } from '../src/data/seed'
+import { MAJORS, SKILL_CLUSTERS } from '../src/data/domains'
 import type { Skill, User } from '../src/types'
 
 const sk = (name: string, level: 1 | 2 | 3): Skill => ({ name, level })
@@ -27,8 +27,32 @@ const person = (id: string, p: Partial<User> = {}): User => ({
   onFullTeam: false,
   interestedEventIds: [],
   preferredTypes: [],
-  cannedReply: '',
   ...p,
+})
+
+/**
+ * A synthetic cohort, built here rather than imported.
+ *
+ * The app used to ship 14 sample students and these checks borrowed them. The
+ * app has no sample people any more — it shows real accounts only — but the
+ * de-bias guard below still needs a campus to rank, so the campus is a test
+ * fixture now, which is what it always was.
+ *
+ * ONE PERSON PER SKILL CLUSTER, derived from MAJORS so the breadth can't rot:
+ * adding a cluster to the app adds them to this cohort automatically. Each
+ * one gets their own cluster's skills, so no field is quietly better
+ * equipped than another.
+ */
+const COHORT: User[] = SKILL_CLUSTERS.map((cluster, i) => {
+  const major = MAJORS.find((m) => m.cluster === cluster.id)
+  return person(`c_${cluster.id}`, {
+    major: major?.name ?? cluster.label,
+    majorId: major?.id,
+    skills: cluster.skills.slice(0, 3).map((name) => sk(name, 3)),
+    // spread so the ordering is deterministic without being cluster-ordered
+    commitment: ([2, 3, 4, 3] as const)[i % 4],
+    lastActiveDaysAgo: i % 5,
+  })
 })
 
 const checks: { label: string; ok: boolean; detail: string }[] = []
@@ -88,7 +112,7 @@ chk(
 
 // Confidence damping: the claim shrinks with the evidence, the order doesn't.
 const thinViewer = person('thin', { commitment: 2 })
-const thin = rankCandidates(seedUsers, { viewer: thinViewer })
+const thin = rankCandidates(COHORT, { viewer: thinViewer })
 chk(
   'a profile with almost no data cannot show a 99% match',
   thin[0].percent < 90,
@@ -141,9 +165,11 @@ chk(
 )
 
 // The de-bias guard: a blank profile must not be funnelled toward one field.
-// This is the regression that started the whole effort — seedMe used to carry
-// an Informatics major, so skipping setup produced a CS-flavoured feed.
-const blank = rankCandidates(seedUsers, { viewer: person('blank', { major: '', majorId: undefined }) })
+// This is the regression that started the whole effort — the signed-in user
+// was seeded with an Informatics major, so skipping setup produced a
+// CS-flavoured feed. The cohort covers every cluster, so a model that
+// favours any one of them fails here.
+const blank = rankCandidates(COHORT, { viewer: person('blank', { major: '', majorId: undefined }) })
 const topMajors = blank.slice(0, 5).map((r) => r.user.major)
 chk(
   "a blank profile's top 5 is not dominated by one field",

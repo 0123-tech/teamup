@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchCourses } from '../api/client'
 import { ALL_SKILLS, clusterOf, EVIDENCE_HINTS, MAJORS, POPULAR_SKILLS, ROLE_INFO, SKILL_CLUSTERS, SKILL_INFO, TEAM_ROLES } from '../data/domains'
-import { CLUB_LIST, COURSE_CATALOG } from '../data/seed'
+import { CLUB_LIST } from '../data/seed'
 import { useStore } from '../state/store'
 import type { ClassRef, Skill, SkillLevel } from '../types'
 import { Avatar } from './Avatar'
@@ -111,18 +111,18 @@ export function ProfileSetup({
     setSkills((cur) => cur.map((s) => (s.name === name ? { ...s, evidence } : s)))
 
   /**
-   * Course search over the real UCI catalog (9,306 courses, every department),
-   * served by /api/courses. Too large to bundle, so this queries as you type.
+   * Course search over the real UCI catalog (9,306 courses, every
+   * department), served by /api/courses. Too large to bundle, so it queries
+   * as you type.
    *
-   * When there's no backend — which is EVERY plain `npm run dev`, since Vite
-   * doesn't serve /api — it falls back to the 20-course offline sample. That
-   * fallback used to be silent, which made the whole catalog look missing:
-   * you'd search for your dance class, get nothing, and reasonably conclude
-   * the app only knows about CS. It now says which list it is searching.
+   * There is no bundled fallback any more. A 20-course offline sample used to
+   * stand in, and it made the whole catalog look missing: you'd search for
+   * your dance class, get nothing, and reasonably conclude the app only knows
+   * about CS. Typing a code the catalog doesn't have still works — the "add
+   * as typed" escape hatch below is the honest version of that fallback.
    */
   const [courseHits, setCourseHits] = useState<{ code: string; title: string }[]>([])
   const [searching, setSearching] = useState(false)
-  const offlineCatalog = state.backend !== 'live'
 
   useEffect(() => {
     const q = classQuery.trim()
@@ -136,16 +136,7 @@ export function ProfileSetup({
     const timer = window.setTimeout(async () => {
       const hits = await fetchCourses(q, controller.signal)
       if (controller.signal.aborted) return
-      // no backend (or nothing found) → the bundled sample still works offline
-      setCourseHits(
-        hits.length > 0
-          ? hits
-          : COURSE_CATALOG.filter(
-              (c) =>
-                c.code.toLowerCase().includes(q.toLowerCase()) ||
-                c.title.toLowerCase().includes(q.toLowerCase()),
-            ).slice(0, 6),
-      )
+      setCourseHits(hits)
       setSearching(false)
     }, 180)
     return () => {
@@ -577,17 +568,8 @@ export function ProfileSetup({
                 aria-label="Search courses"
               />
               {searching && (
-              <p className="setup-status">
-                {offlineCatalog ? 'Searching the offline sample…' : 'Searching all 9,306 UCI courses…'}
-              </p>
-            )}
-            {offlineCatalog && !searching && (
-              <p className="setup-status warn">
-                Offline: searching a 20-course sample, not the full catalog. Run{' '}
-                <code>npm run dev:api</code> to search all 9,306 UCI courses. You can still type
-                any course code and add it.
-              </p>
-            )}
+                <p className="setup-status">Searching all 9,306 UCI courses…</p>
+              )}
               {catalogMatches.length > 0 && (
                 <ul className="course-results">
                   {catalogMatches.map((c) => (
@@ -604,9 +586,7 @@ export function ProfileSetup({
               {classQuery.trim().length >= 2 && !searching && catalogMatches.length === 0 && (
                 <div className="course-fallback">
                   <p className="setup-status">
-                    {offlineCatalog
-                      ? 'Not in the offline sample — add it as typed and it will be kept.'
-                      : 'No UCI course matches that. You can still add it as typed.'}
+                    No UCI course matches that. You can still add it as typed.
                   </p>
                   <button
                     className="btn ghost small"
