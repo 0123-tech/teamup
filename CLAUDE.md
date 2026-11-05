@@ -19,6 +19,7 @@ npm run lint
 npm run check       # pure-logic checks: ranking + team rules. No server needed.
 npm run db:check    # does the database match the code? (dev branch)
 npm run check:api   # END-TO-END with real accounts against a running server
+npm run check:ui    # clicks Home's controls in a real browser, same server
 ```
 
 `npm run check:api` is the one that matters most for anything touching the
@@ -33,6 +34,30 @@ below.
 ## Things that will bite you
 
 These are all deliberate. Each one looks like a bug or an oversight and isn't.
+
+### A stored preference needs BOTH halves wired, and only one was
+
+`openToJoin` wrote correctly and was never read back. The store kept its own
+top-level flag initialised to `true`, `toUser` in `api/_lib/users.ts` selected
+`open_to_join` and then didn't map it onto the user, and the toggle's patch
+was cast `as Partial<User>` for a key the type didn't have — so nothing
+anywhere complained.
+
+What that looked like: the switch came up **on** for everyone on every load,
+whatever the row said. And `GET /api/users` really does filter
+`where open_to_join`, so anyone whose row was `false` was invisible in Find
+while their own screen told them they were visible. Tapping the switch sent
+`false` again, because the flag it negated had just been reset to `true`.
+
+It now lives on the user next to `matchOnYear`, read as
+`state.me.openToJoin !== false`. **If you add a stored preference, assert the
+read, not just the write** — `npm run check:ui` does it by toggling, reading
+the row out of Postgres, reloading and comparing the screen to the row.
+
+The per-device twin of this is `profilePromptDismissed`, which is deliberately
+NOT on the user: it is localStorage (`teamup.profilePrompt.dismissed`), because
+dismissing a nudge on a laptop shouldn't dismiss it on a phone. It used to be
+in memory only, which made "come back later" mean "come back on reload".
 
 ### The app is for every major, not just ICS
 

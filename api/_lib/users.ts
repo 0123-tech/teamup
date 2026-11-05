@@ -148,6 +148,7 @@ function toUser(row: UserRow, l: Lookups): User {
     commitment: row.commitment as User['commitment'],
     style: row.style ?? undefined,
     matchOnYear: row.match_on_year,
+    openToJoin: row.open_to_join,
     totpEnabled: row.totp_enabled,
     lastActiveDaysAgo: daysSince(row.last_active_at),
     onFullTeam: l.onFullTeam.has(row.id),
