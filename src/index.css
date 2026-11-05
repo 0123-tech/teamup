@@ -4,23 +4,26 @@
 
 :root {
   /* ============ TEAMUP DESIGN SYSTEM ============
-     Palette: "locker room at golden hour" — warm gallery paper, ink navy
-     (the court's heritage color), confident cobalt for action, brass for
-     the draft/match moments. Deliberately not a gray/purple template.   */
-  --bg: #f4f1ea; /* warm paper */
-  --bg-elevated: #fffdf9;
-  --label: #171a21;
-  --secondary: rgba(46, 51, 64, 0.62);
-  --tertiary: rgba(46, 51, 64, 0.36);
-  --separator: rgba(46, 51, 64, 0.16);
-  --fill: rgba(88, 84, 68, 0.09);
-  --fill-strong: rgba(88, 84, 68, 0.18);
-  --tint: #10243e; /* UCI navy — the brand's dominant action/ink color */
-  --tint-soft: rgba(16, 36, 62, 0.08);
-  --navy: #10243e; /* UCI navy — brand + court heritage */
-  --gold: #f3b61f; /* brand gold — badge/accent only, never a surface */
+     Palette: UCI navy on cool campus-blue paper, brand gold kept for the
+     draft/match moments. The ground used to be warm cream; it is blue-tinted
+     now so the app reads as one surface with the redesigned Home, which is
+     built on #eef3fb. No screen hard-codes a background — that is why the
+     swap is this block and a handful of chrome rules, not a sweep.        */
+  --bg: #eef3fb; /* campus-blue paper */
+  --bg-elevated: #ffffff;
+  --label: #17243b;
+  --secondary: rgba(23, 36, 59, 0.64);
+  --tertiary: rgba(23, 36, 59, 0.4);
+  --separator: rgba(23, 53, 107, 0.14);
+  --fill: rgba(23, 53, 107, 0.07);
+  --fill-strong: rgba(23, 53, 107, 0.15);
+  --tint: #17356b; /* UCI navy — the brand's dominant action/ink color */
+  --tint-soft: rgba(23, 53, 107, 0.08);
+  --navy: #17356b; /* UCI navy — brand + court heritage */
+  --navy-deep: #10274f; /* the deeper navy the full-bleed bands sit on */
+  --gold: #f4b942; /* brand gold — badge/accent only, never a surface */
   --gold-bright: #ffd15e;
-  --gold-soft: rgba(232, 178, 58, 0.18);
+  --gold-soft: rgba(244, 185, 66, 0.2);
   --gold-ink: #7a5a10; /* brass as AA text on paper */
   --green: #2e7d46;
   --red: #d3402e;
@@ -4466,7 +4469,7 @@ fieldset.field legend {
 /* warm the chrome to match the paper */
 .topbar,
 .tabbar {
-  background: rgba(246, 243, 235, 0.86);
+  background: rgba(238, 243, 251, 0.86);
 }
 
 /* ambient hero: two slow brass/cobalt pools behind the title. subtle,
@@ -5603,7 +5606,7 @@ button.bento-card.toggle-cell {
 /* ---------- HOME: editorial zinc grid ---------- */
 
 .surface-home {
-  background: #f4f4f5;
+  background: var(--bg);
   min-height: 100dvh;
 }
 
@@ -5927,7 +5930,7 @@ button.bento-card.toggle-cell {
 /* ---------- FIND: Airbnb white gallery ---------- */
 
 .surface-find {
-  background: #f7f7f7;
+  background: var(--bg);
   min-height: 100dvh;
 }
 
@@ -6394,7 +6397,7 @@ button.bento-card.toggle-cell {
 
 /* FIX 2 — cut the white: deeper canvas, subtle cards, a navy stats band */
 .surface-home {
-  background: #efeff1;
+  background: var(--bg);
 }
 
 .surface-home .stat-row {
@@ -6434,7 +6437,7 @@ button.bento-card.toggle-cell {
 }
 
 .surface-find {
-  background: #f3f3f1;
+  background: var(--bg);
 }
 
 /* MyCourt: build-your-court empty state */
@@ -7314,7 +7317,7 @@ button.bento-card.toggle-cell {
 
 /* L0: one canvas value, no in-between greys */
 .surface-home {
-  background: #f4f4f5;
+  background: var(--bg);
 }
 
 /* stats row = L2 panel, exactly the bulletin treatment */
@@ -7636,20 +7639,27 @@ button.bento-card.toggle-cell {
    ================================================================== */
 
 :root {
-  --wash-sky: #e9eff8; /* navy tinted to paper — band ground */
-  --wash-gold: #faf1da; /* gold tinted to paper — band ground */
+  /* Band grounds. On the blue paper a sky wash would read as the page
+     itself, so the events band goes a step DEEPER than --bg rather than
+     lighter, and the perks band keeps the warm note it always had.      */
+  --wash-sky: #e2ebf8;
+  --wash-gold: #fff8df; /* gold tinted to paper — band ground */
   /* the sticker set: tiny chip fills only, always navy text */
   --stick-gold: #f6dfa4;
   --stick-sky: #d8e5f4;
   --stick-mint: #dcefe3;
   --stick-coral: #f9e0d5;
   --stick-lilac: #e7e4f4;
-  --band-hairline: rgba(16, 36, 62, 0.12);
+  --band-hairline: rgba(23, 53, 107, 0.12);
 }
 
 /* canvas: warm paper, not grey — bands carry the color from here */
+/* Screen surfaces follow --bg. They each used to name a near-white of
+   their own, which is why the palette swap looked like it had failed on
+   Home and Find: four later .surface-home rules were overriding the
+   token with warm greys. Keep these on the token.                    */
 .surface-home {
-  background: #f7f6f3;
+  background: var(--bg);
 }
 
 /* ---------- crushed display type (Bricolage 800, tight leading) ---------- */
@@ -7690,6 +7700,90 @@ button.bento-card.toggle-cell {
   line-height: 0.9;
   letter-spacing: -0.03em;
   margin-right: 0;
+}
+
+/* ---------- the redesign's shared signals: overline + gold accent ----------
+   An overline above each section title, and one gold dot on the hero's last
+   word. Both come from the Figma Home; they are the cheapest way to make the
+   page read as that design, because they ride on markup that already exists
+   rather than replacing any of it.                                        */
+.surface-home .overline {
+  display: block;
+  color: #4d6a9b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.surface-home .overline i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 5px var(--gold-soft);
+}
+
+.surface-home .screen-head.hero .overline {
+  margin-bottom: 10px;
+}
+
+/* the dot sits OUTSIDE the text box, so it needs room on the right or it
+   clips at phone width where the headline already fills the line */
+.surface-home .screen-head.hero h1 em {
+  font-style: normal;
+  position: relative;
+  padding-right: 16px;
+}
+
+.surface-home .screen-head.hero h1 em::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0.14em;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.surface-home .events-zone .overline,
+.surface-home .discover-zone .overline {
+  margin-bottom: 2px;
+}
+
+/* the strip's own call to action, pushed to the end of the navy band */
+.stat-jump {
+  margin-left: auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 2px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stat-jump:active {
+  opacity: 0.6;
+}
+
+/* at phone width the three figures already fill the row; the jump drops to
+   its own line rather than squeezing a fourth column in */
+@media (max-width: 430px) {
+  .stat-jump {
+    margin-left: 0;
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+  }
 }
 
 /* ---------- band 1: events for you = sky paper ---------- */
@@ -8033,7 +8127,7 @@ button.bento-card.toggle-cell {
   font-size: 21px;
   font-weight: 600;
   letter-spacing: -0.3px;
-  color: #09090b;
+  color: var(--label);
 }
 
 .profile-resume p {
@@ -8045,7 +8139,7 @@ button.bento-card.toggle-cell {
 }
 
 .profile-resume p strong {
-  color: #09090b;
+  color: var(--label);
   font-weight: 600;
 }
 
