@@ -161,9 +161,13 @@ ul {
 /* ---------- shell ---------- */
 
 .app main {
+  /* the one place the horizontal gutter is set. Home's full-bleed bands
+     cancel it with a negative margin, so they read it rather than repeat
+     the number and drift out of step with it. */
+  --gutter: 18px;
   max-width: 1024px;
   margin: 0 auto;
-  padding: 0 18px calc(96px + env(safe-area-inset-bottom));
+  padding: 0 var(--gutter) calc(96px + env(safe-area-inset-bottom));
 }
 
 .screen {
@@ -8498,4 +8502,1025 @@ button.bento-card.toggle-cell {
 
 .gate-card.boot .gate-sub {
   color: var(--tertiary);
+}
+
+/* =====================================================================
+   HOME — the Figma redesign's layout, phone first
+   =====================================================================
+   Scoped to .figma-home so it can't reach Find, MyCourt or Chat: those
+   screens still carry the original type system, and the point of doing
+   Home alone first is being able to judge the two side by side.
+
+   The design was drawn at desktop width — a 1000px container, a 260px
+   orbit, headlines at clamp(52px, 7vw, 84px). None of that survives
+   contact with a 393px phone, which is the only width this app is ever
+   used at, so the sizes here are re-derived rather than copied. What is
+   copied is the structure: overline over title, navy bands breaking a
+   blue page, gold reserved for figures and accents.                   */
+
+.figma-home {
+  font-family: 'Inter', var(--font);
+  padding-bottom: 0;
+}
+
+.figma-home h1,
+.figma-home h2,
+.figma-home h3 {
+  font-family: 'Inter', var(--font);
+  letter-spacing: -0.035em;
+}
+
+/* ---------------------------------------------------------------- hero */
+
+.figma-home .screen-head.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  padding-top: 20px;
+  padding-bottom: 26px;
+}
+
+.figma-home .hero-copy {
+  position: relative;
+  z-index: 2;
+  grid-column: 1;
+}
+
+.figma-home .screen-head.hero h1 {
+  margin: 12px 0 0;
+  color: var(--navy-deep);
+  /* 9.4vw keeps "Better together." on ONE line at 393px, which is the
+     whole shape of the headline; 11.5vw wrapped it to three. */
+  font-size: clamp(34px, 9.4vw, 52px);
+  line-height: 0.98;
+  font-weight: 800;
+}
+
+.figma-home .screen-head.hero .subtitle {
+  margin: 14px 0 0;
+  max-width: 30ch;
+  color: var(--secondary);
+  font-size: 14px;
+}
+
+.figma-home .me-button {
+  grid-column: 2;
+  z-index: 3;
+}
+
+/* The orbit is decoration, and at phone width it is decoration that would
+   sit on top of the headline. It stays hidden until there is room for it. */
+.figma-home .hero-orbit {
+  display: none;
+}
+
+@media (min-width: 620px) {
+  .figma-home .hero-orbit {
+    display: block;
+    position: absolute;
+    top: 46px;
+    right: 6%;
+    width: 220px;
+    height: 220px;
+    border: 1px solid rgba(23, 53, 107, 0.14);
+    border-radius: 50%;
+    z-index: 1;
+  }
+  .figma-home .hero-orbit::before,
+  .figma-home .hero-orbit::after {
+    content: '';
+    position: absolute;
+    inset: 32px;
+    border: 1px solid rgba(23, 53, 107, 0.09);
+    border-radius: 50%;
+  }
+  .figma-home .hero-orbit::after {
+    inset: 66px;
+  }
+  .figma-home .hero-orbit > span {
+    position: absolute;
+    inset: 50%;
+    width: 62px;
+    height: 62px;
+    transform: translate(-50%, -50%);
+    display: grid;
+    place-items: center;
+    border-radius: 20px;
+    background: var(--navy);
+    color: var(--gold);
+    box-shadow: 0 15px 35px rgba(23, 53, 107, 0.22);
+  }
+  .figma-home .hero-orbit i {
+    position: absolute;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--gold);
+    border: 3px solid #fff;
+    box-shadow: 0 3px 8px rgba(23, 53, 107, 0.15);
+  }
+  .figma-home .hero-orbit i:nth-of-type(1) {
+    left: 20px;
+    top: 48px;
+  }
+  .figma-home .hero-orbit i:nth-of-type(2) {
+    right: 14px;
+    bottom: 62px;
+    background: #6ab8a4;
+  }
+  .figma-home .hero-orbit i:nth-of-type(3) {
+    left: 76px;
+    bottom: -6px;
+    background: #7c93ca;
+  }
+}
+
+/* -------------------------------------------------------- the buttons */
+
+.figma-home .home-button {
+  min-height: 44px; /* the iOS tap-target floor; the mock drew 36 */
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.figma-home .home-button.primary {
+  color: #fff;
+  background: var(--navy);
+  box-shadow: 0 8px 20px rgba(23, 53, 107, 0.18);
+}
+
+.figma-home .home-button.soft {
+  color: var(--navy);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.figma-home .home-button.quiet {
+  color: var(--navy);
+  background: transparent;
+}
+
+.figma-home .home-button.outline {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.figma-home .home-button:active {
+  opacity: 0.75;
+}
+
+/* ---------------------------------------------------------- setup card */
+
+.figma-home .setup-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px 14px;
+  margin: 4px 0 18px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid var(--separator);
+  border-radius: 22px;
+  box-shadow: 0 14px 45px rgba(23, 53, 107, 0.07);
+}
+
+.figma-home .setup-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #fff5d8;
+  color: #9b7000;
+}
+
+.figma-home .setup-copy h2 {
+  margin: 5px 0 4px;
+  color: var(--navy-deep);
+  font-size: 19px;
+}
+
+.figma-home .setup-copy p {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.figma-home .setup-progress,
+.figma-home .setup-actions {
+  grid-column: 1 / -1;
+}
+
+.figma-home .setup-progress > span {
+  display: block;
+  height: 6px;
+  border-radius: 99px;
+  background: #e9edf3;
+  overflow: hidden;
+}
+
+.figma-home .setup-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transition: width var(--dur-med) var(--ease-out);
+}
+
+.figma-home .setup-progress small {
+  display: block;
+  margin-top: 7px;
+  color: var(--tertiary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.figma-home .setup-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.figma-home .setup-actions .home-button.primary {
+  flex: 1;
+}
+
+/* --------------------------------------------------------- stats strip */
+
+.figma-home .stats-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  margin: 0 calc(var(--gutter) * -1) 0;
+  padding: 20px var(--gutter);
+  background: var(--navy-deep);
+  color: #fff;
+}
+
+.figma-home .stats-strip > div {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.figma-home .stats-strip strong {
+  color: var(--gold);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.figma-home .stats-strip span {
+  color: #b7c4da;
+  font-size: 11px;
+}
+
+.figma-home .stat-jump {
+  width: 100%;
+  margin-left: 0;
+  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (min-width: 560px) {
+  .figma-home .stats-strip {
+    margin-inline: 0;
+    border-radius: 22px;
+    gap: 34px;
+  }
+  .figma-home .stat-jump {
+    width: auto;
+    margin-left: auto;
+    padding-top: 0;
+    border-top: 0;
+    gap: 7px;
+  }
+}
+
+/* -------------------------------------------------------- section head */
+
+.figma-home .section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.figma-home .section-head h2.section-h {
+  margin: 6px 0 0;
+  color: var(--navy-deep);
+  font-size: clamp(26px, 7.5vw, 34px);
+  line-height: 1;
+  font-weight: 800;
+}
+
+.figma-home .section-action {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------- events (ice band) */
+
+.figma-home .events-section {
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 32px var(--gutter) 34px;
+  background: var(--wash-sky);
+  border-radius: 32px 32px 0 0;
+}
+
+.figma-home .event-filters {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* bleed to the edge so a scrolling row doesn't look clipped mid-gutter */
+  margin-inline: calc(var(--gutter) * -1);
+  padding-inline: var(--gutter);
+}
+
+.figma-home .event-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.figma-home .event-filters button {
+  flex: none;
+  padding: 9px 14px;
+  border: 1px solid rgba(23, 53, 107, 0.14);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.figma-home .event-filters button.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+
+.figma-home .featured-event {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 330px;
+  padding: 22px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--navy);
+  background-size: cover;
+  background-position: center 42%;
+  color: #fff;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.figma-home .featured-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(10, 26, 58, 0.95) 12%, rgba(10, 26, 58, 0.25) 78%);
+}
+
+.figma-home .event-date {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  min-width: 56px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--navy-deep);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+}
+
+.figma-home .event-date b {
+  font-size: 19px;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.figma-home .event-date > span {
+  margin-top: 3px;
+  color: var(--secondary);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.figma-home .event-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-height: 286px;
+}
+
+.figma-home .event-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 99px;
+  background: #fff;
+  color: var(--navy-deep);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none; /* the shared .event-type pill is uppercase */
+}
+
+.figma-home .event-content h3 {
+  margin: auto 0 6px;
+  padding-top: 14px;
+  font-size: clamp(26px, 7.5vw, 34px);
+  line-height: 1.02;
+  font-weight: 800;
+}
+
+.figma-home .event-meta {
+  display: block;
+  margin-bottom: 15px;
+  color: #dbe3ef;
+  font-size: 12.5px;
+}
+
+.figma-home .event-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.figma-home .event-forming {
+  padding: 8px 12px;
+  border-radius: 99px;
+  background: var(--gold);
+  color: var(--navy-deep);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.figma-home .event-rail {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-inline: calc(var(--gutter) * -1);
+  padding-inline: var(--gutter);
+}
+
+.figma-home .event-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.figma-home .rail-card {
+  flex: none;
+  width: 200px;
+  padding: 0 0 12px;
+  border: 1px solid rgba(23, 53, 107, 0.1);
+  border-radius: 18px;
+  background: #fff;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.figma-home .rail-img {
+  display: block;
+  height: 96px;
+  background: var(--wash-sky) center/cover;
+}
+
+.figma-home .rail-body {
+  display: block;
+  padding: 10px 12px 0;
+}
+
+.figma-home .rail-body h3 {
+  margin: 0 0 3px;
+  color: var(--navy-deep);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.figma-home .rail-meta {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--secondary);
+  font-size: 11.5px;
+}
+
+.figma-home .class-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid rgba(23, 53, 107, 0.1);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.figma-home .class-row > span {
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.figma-home .class-row > div {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.figma-home .class-row > div::-webkit-scrollbar {
+  display: none;
+}
+
+.figma-home .class-row .class-chip {
+  flex: none;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 99px;
+  background: #f1f4f8;
+  color: #46556d;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ------------------------------------------- bulletin (navy, numbered) */
+
+.figma-home .news-zone {
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 32px var(--gutter) 34px;
+  background: var(--navy-deep);
+  color: #fff;
+  border-radius: 0;
+  border: 0;
+  counter-reset: bulletin;
+}
+
+.figma-home .news-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.figma-home .news-head h2 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(26px, 7.5vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.figma-home .news-src {
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.figma-home .news-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+/* the mock numbered each row 01..04; a counter does it without the
+   component having to know its own index */
+.figma-home .news-list li {
+  counter-increment: bulletin;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+.figma-home .news-item {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: start;
+  gap: 12px;
+  padding: 16px 2px;
+  background: transparent;
+  color: #fff;
+  text-decoration: none;
+}
+
+.figma-home .news-item::before {
+  content: counter(bulletin, decimal-leading-zero);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+  padding-top: 2px;
+}
+
+.figma-home .news-item-text strong {
+  display: block;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.figma-home .news-item-text span {
+  display: block;
+  margin-top: 4px;
+  color: #aebbd0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.figma-home .news-date {
+  color: #8e9cb4;
+  font-size: 10.5px;
+  white-space: nowrap;
+  padding-top: 2px;
+}
+
+.figma-home .news-note {
+  margin: 14px 0 0;
+  color: #aebbd0;
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------ people + teams */
+
+.figma-home .community-section {
+  padding: 32px 0 30px;
+}
+
+.figma-home .people-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.figma-home .person-card {
+  position: relative;
+  padding: 10px;
+  border: 1px solid var(--separator);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(23, 53, 107, 0.05);
+}
+
+.figma-home .person-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.figma-home .person-photo {
+  position: relative;
+  display: block;
+  border-radius: 13px;
+  overflow: hidden;
+  background: var(--wash-sky);
+  line-height: 0;
+}
+
+/* Avatar sets width/height as an inline style from its `size` prop, so the
+   tile cannot size it from here without winning that fight outright. */
+.figma-home .person-avatar {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 1;
+  border-radius: 0;
+}
+
+.figma-home .person-photo em {
+  position: absolute;
+  left: 7px;
+  bottom: 7px;
+  padding: 5px 7px;
+  border-radius: 99px;
+  background: var(--gold);
+  color: var(--navy-deep);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.figma-home .person-name {
+  display: block;
+  margin: 10px 32px 0 2px;
+  color: var(--navy-deep);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.figma-home .person-major {
+  display: block;
+  margin: 2px 32px 0 2px;
+  color: var(--secondary);
+  font-size: 11.5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.figma-home .person-save {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: var(--wash-sky);
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.figma-home .person-save.on {
+  background: var(--navy);
+  color: #fff;
+}
+
+.figma-home .teams-block {
+  margin-top: 26px;
+  padding: 24px 20px;
+  border-radius: 26px;
+  background: var(--navy-deep);
+  color: #fff;
+}
+
+.figma-home .teams-intro {
+  margin-bottom: 18px;
+}
+
+.figma-home .teams-intro .overline {
+  color: var(--gold);
+}
+
+.figma-home .teams-intro h2 {
+  margin: 6px 0 3px;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.figma-home .teams-intro p {
+  margin: 0;
+  color: #aebbd0;
+  font-size: 12.5px;
+}
+
+.figma-home .team-list {
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.figma-home .team-list article {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.figma-home .team-list article:last-child {
+  border-bottom: 0;
+}
+
+.figma-home .team-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gold);
+}
+
+.figma-home .team-copy h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.figma-home .team-copy p {
+  margin: 3px 0 0;
+  color: #acbad0;
+  font-size: 11px;
+}
+
+.figma-home .team-count {
+  text-align: center;
+}
+
+.figma-home .team-count strong {
+  display: block;
+  color: var(--gold);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.figma-home .team-count span {
+  color: #8292ae;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* the CTA drops to its own full-width row rather than crushing the name */
+.figma-home .team-list .home-button {
+  grid-column: 2 / -1;
+  justify-self: stretch;
+  min-height: 38px;
+  font-size: 12px;
+}
+
+.figma-home .skills-prompt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 16px;
+  color: #aebbd0;
+  font-size: 11.5px;
+}
+
+.figma-home .skills-prompt button {
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 99px;
+  background: transparent;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ------------------------------------------------- opportunities (gold) */
+
+.figma-home .opps-zone {
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 32px var(--gutter) 34px;
+  background: var(--wash-gold);
+  border: 0;
+  border-radius: 0;
+}
+
+.figma-home .opps-head h2 {
+  color: var(--navy-deep);
+  font-size: clamp(26px, 7.5vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+/* ------------------------------------------------------------ account */
+
+.figma-home .account-section {
+  display: grid;
+  gap: 10px;
+  padding: 28px 0 8px;
+}
+
+.figma-home .account-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--separator);
+  border-radius: 18px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.figma-home .account-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--wash-sky);
+  color: var(--navy);
+}
+
+.figma-home .account-text h3 {
+  margin: 0;
+  color: var(--navy-deep);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.figma-home .account-text p {
+  margin: 2px 0 0;
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+/* -------------------------------------------------------------- footer */
+
+.figma-home .home-footer {
+  margin: 18px calc(var(--gutter) * -1) 0;
+  padding: 26px var(--gutter) 30px;
+  background: var(--navy-deep);
+  color: #fff;
+}
+
+.figma-home .footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.figma-home .footer-brand > span {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--gold);
+  color: var(--navy-deep);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.figma-home .footer-brand b {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.figma-home .home-footer p {
+  margin: 10px 0 0;
+  color: #aebbd0;
+  font-size: 13px;
+}
+
+.figma-home .home-footer small {
+  display: block;
+  margin-top: 14px;
+  color: #73839e;
+  font-size: 11px;
+}
+
+/* the empty states have to read as copy, not as a section that failed */
+.figma-home .zone-empty {
+  margin: 0;
+  padding: 18px 16px;
+  border: 1px dashed rgba(23, 53, 107, 0.2);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.5;
 }
