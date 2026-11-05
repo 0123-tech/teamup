@@ -422,8 +422,8 @@ export function Home({ goFind }: { goFind: () => void }) {
             <h3>Open to join</h3>
             <span className="bento-meta">Let others find you without building a court.</span>
           </span>
-          <span className={`switch ${state.openToJoin ? 'on' : ''}`}>
-            <input type="checkbox" checked={state.openToJoin} onChange={toggleOpenToJoin} />
+          <span className={`switch ${state.me.openToJoin !== false ? 'on' : ''}`}>
+            <input type="checkbox" checked={state.me.openToJoin !== false} onChange={toggleOpenToJoin} />
           </span>
         </label>
         <button className="bento-card toggle-cell" onClick={() => setSettingsOpen(true)}>

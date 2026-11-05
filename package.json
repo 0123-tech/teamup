@@ -19,7 +19,8 @@
     "dev:lan": "vercel dev --listen 0.0.0.0:3000",
     "ios": "tsx scripts/ios.ts",
     "db:check:prod": "tsx scripts/check-db-prod.ts",
-    "check:api": "tsx --env-file-if-exists=.env.local scripts/check-api.ts"
+    "check:api": "tsx --env-file-if-exists=.env.local scripts/check-api.ts",
+    "check:ui": "tsx --env-file-if-exists=.env.local scripts/check-ui.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.4.1",

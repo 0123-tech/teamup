@@ -424,8 +424,8 @@ function Shell() {
         </nav>
         <label className="open-toggle" title="Signal you're available without building a court">
           <span>Open to join</span>
-          <span className={`switch ${state.openToJoin ? 'on' : ''}`}>
-            <input type="checkbox" checked={state.openToJoin} onChange={toggleOpenToJoin} />
+          <span className={`switch ${state.me.openToJoin !== false ? 'on' : ''}`}>
+            <input type="checkbox" checked={state.me.openToJoin !== false} onChange={toggleOpenToJoin} />
           </span>
         </label>
       </header>
