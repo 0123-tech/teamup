@@ -1,11 +1,19 @@
 /**
- * In-memory state behind a thin API so a real backend can slot in later:
- * components only touch `useStore()` — never the seed modules directly.
+ * Application state, backed entirely by Postgres.
+ *
+ * Every row below — profiles, teams, rosters, handshakes, swipes, bookmarks,
+ * threads, messages — arrives from the API and is written back through it.
+ * There is NO seeded cohort and no in-memory fallback: the app starts empty,
+ * `GET /api/state` fills it in one round trip at boot, and each mutation
+ * returns the server's authoritative copy of everything it touched.
+ *
+ * That replaced a store that merged real rows with 14 client-side sample
+ * students, which cost an "is this a fixture?" branch on every write path and
+ * made the server only half-authoritative.
  *
  * v2 model (docs/team-model.md): ONE `Team` type whoever owns it, roster rows
  * in `members`, a two-sided `JoinRequest` handshake, and `Interest` swipes
- * whose mutual 'yes' is a Match between two PEOPLE. v1's Project/Court +
- * OpenTeam split and the bench are gone.
+ * whose mutual 'yes' is a Match between two PEOPLE.
  */
 import {
   createContext,
@@ -18,16 +26,7 @@ import {
   type ReactNode,
 } from 'react'
 import * as backend from '../api/client'
-import {
-  ICEBREAKERS,
-  ME_ID,
-  seedEvents,
-  seedInterests,
-  seedMe,
-  seedMembers,
-  seedTeams,
-  seedUsers,
-} from '../data/seed'
+import { BLANK_ME, ICEBREAKERS, ME_ID } from '../data/seed'
 import {
   afterDecline,
   availableTeams,
@@ -53,11 +52,18 @@ import type {
   Team,
   TeamMember,
   TeamVisibility,
+  Thread,
   User,
 } from '../types'
 
 interface State {
   me: User
+  /**
+   * The signed-in user's REAL id. `me.id` stays ME_ID so every component can
+   * keep comparing against it, but match threads are named from both real ids
+   * in sorted order, so that name has to be available somewhere.
+   */
+  myId: string
   users: User[]
   events: CampusEvent[]
 
@@ -81,7 +87,10 @@ interface State {
   /** private bookmark list. Not a signal, not a handshake, nobody sees it. */
   saved: string[]
 
+  /** chat threads I belong to, as the server has them */
+  threads: Thread[]
   messages: Message[]
+  /** group threads, projected from `threads` — see syncState */
   groups: GroupChat[]
   findScope: FindScope
   openToJoin: boolean
@@ -91,28 +100,28 @@ interface State {
   repliedThreads: string[]
   readAt: Record<string, number>
   profilePromptDismissed: boolean
-  backend: 'checking' | 'live' | 'seeded'
-  hydrated: boolean
   /**
-   * true once team state round-trips to Postgres. While false, everything
-   * from `teams` down is in-memory only and resets on refresh — Settings says
-   * so rather than letting someone build a roster that quietly evaporates.
+   * 'unavailable' is a dead end by design. With no sample cohort there is
+   * nothing to show without the API, so the app says so instead of inventing
+   * a campus — which is exactly the ambiguity the samples created.
    */
-  persisted: boolean
+  backend: 'checking' | 'live' | 'unavailable'
+  hydrated: boolean
 }
 
+/** empty. Everything real arrives from GET /api/state. */
 const initialState: State = {
-  me: seedMe,
-  users: seedUsers,
-  events: seedEvents,
-  // other students' teams are ordinary Team rows now
-  teams: seedTeams,
-  members: seedMembers,
+  me: BLANK_ME,
+  myId: '',
+  users: [],
+  events: [],
+  teams: [],
+  members: [],
   requests: [],
   activeTeamId: '',
-  // a few people already said yes to you; say yes back and it's a match
-  interests: seedInterests,
+  interests: [],
   saved: [],
+  threads: [],
   messages: [],
   groups: [],
   findScope: { kind: 'all' },
@@ -124,7 +133,6 @@ const initialState: State = {
   profilePromptDismissed: false,
   backend: 'checking',
   hydrated: false,
-  persisted: false,
 }
 
 export interface NewTeam {
@@ -145,8 +153,6 @@ export type TeamPatch = Partial<Omit<Team, 'id' | 'ownerId'>>
 type Action =
   | { type: 'updateMe'; patch: Partial<User> }
   | { type: 'setInterest'; userId: string; choice: Interest['choice'] | null }
-  /** demo only: somebody else expressing interest in ME (them → me) */
-  | { type: 'theirInterest'; userId: string }
   | { type: 'toggleSaved'; userId: string }
   | { type: 'createTeam'; team: Team }
   | { type: 'updateTeam'; id: string; patch: TeamPatch }
@@ -163,9 +169,8 @@ type Action =
   | { type: 'openCourtFlow'; eventId?: string }
   | { type: 'closeCourtFlow' }
   | { type: 'send'; message: Message }
-  | { type: 'createGroup'; group: GroupChat }
-  | { type: 'addToGroup'; groupId: string; userIds: string[] }
-  | { type: 'leaveGroup'; groupId: string }
+  /** swap an optimistic message for the stored one the server returned */
+  | { type: 'confirmMessage'; tempId: string; message: Message }
   | { type: 'markReplied'; matchId: string }
   | { type: 'markMatchSeen'; matchId: string }
   | { type: 'markThreadRead'; threadId: string }
@@ -178,30 +183,6 @@ type Action =
    * server is the authority and this is simply what it says.
    */
   | { type: 'syncState'; state: backend.TeamState }
-
-/**
- * How many people Find needs before the sample cohort stops topping it up.
- * Below this, a real pool of two blank accounts makes the app look dead and
- * leaves the matcher with nothing to rank.
- */
-const MIN_POOL = 12
-
-/**
- * Real students first, then sample profiles to fill out the grid.
- *
- * Replacing the pool outright (the previous rule) meant that the moment ONE
- * real account existed, the 14-person sample cohort vanished — so early on
- * Find showed a single profile with no skills and matching had nothing to work
- * with. Samples carry `isSample`, which the UI renders as a visible chip, so
- * nobody mistakes one for a classmate.
- */
-function mergePool(incoming: User[] | undefined, current: User[]): User[] {
-  const real = (incoming ?? []).filter((u) => !u.isSample)
-  if (real.length >= MIN_POOL) return real
-  const samples = current.filter((u) => u.isSample)
-  const realIds = new Set(real.map((u) => u.id))
-  return [...real, ...samples.filter((u) => !realIds.has(u.id))]
-}
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
@@ -218,26 +199,6 @@ function reducer(state: State, action: Action): State {
         interests: action.choice
           ? [...rest, { fromId: ME_ID, toId: action.userId, choice: action.choice }]
           : rest,
-      }
-    }
-
-    case 'theirInterest': {
-      // The OTHER direction (them → me). It needs its own action: reusing
-      // 'setInterest' just rewrote my own row, so a delayed reciprocation
-      // could never complete a mutual pair and no match ever formed.
-      if (
-        state.interests.some(
-          (i) => i.fromId === action.userId && i.toId === ME_ID && i.choice === 'yes',
-        )
-      ) {
-        return state
-      }
-      return {
-        ...state,
-        interests: [
-          ...state.interests,
-          { fromId: action.userId, toId: ME_ID, choice: 'yes' as const },
-        ],
       }
     }
 
@@ -381,22 +342,12 @@ function reducer(state: State, action: Action): State {
       return { ...state, courtFlow: { open: false } }
     case 'send':
       return { ...state, messages: [...state.messages, action.message] }
-    case 'createGroup':
-      return { ...state, groups: [...state.groups, action.group] }
-    case 'addToGroup':
+    case 'confirmMessage':
       return {
         ...state,
-        groups: state.groups.map((g) =>
-          g.id === action.groupId
-            ? { ...g, memberIds: [...new Set([...g.memberIds, ...action.userIds])] }
-            : g,
+        messages: state.messages.map((m) =>
+          m.id === action.tempId ? action.message : m,
         ),
-      }
-    case 'leaveGroup':
-      return {
-        ...state,
-        groups: state.groups.filter((g) => g.id !== action.groupId),
-        messages: state.messages.filter((m) => m.matchId !== action.groupId),
       }
     case 'markReplied':
       return { ...state, repliedThreads: [...state.repliedThreads, action.matchId] }
@@ -412,63 +363,42 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         me: action.me ? { ...action.me, id: ME_ID } : state.me,
-        users: mergePool(action.users, state.users),
-        events: action.events?.length ? action.events : state.events,
+        myId: action.me?.id ?? state.myId,
+        users: action.users ?? state.users,
+        events: action.events ?? state.events,
         hydrated: true,
       }
     case 'syncState': {
       const next = action.state
+      // The server's copy, verbatim. There is nothing local to preserve any
+      // more: when sample teams and seeded swipes lived here, this had to
+      // merge them back in, and the fallbacks resurrected rows the user had
+      // just deleted (an unsaved bookmark, an un-demoted person) the moment
+      // the next sync landed.
       return {
         ...state,
-        // Sample teams and interests are CLIENT FIXTURES with no rows of
-        // their own, so keep them alongside what the server returns —
-        // otherwise hydrating wipes the demo cohort's teams and the people
-        // who already said yes to you.
-        teams: [...next.teams, ...state.teams.filter((t) => isFixture(t.id))],
-        members: [
-          ...next.members,
-          ...state.members.filter((m) => isFixture(m.teamId)),
-        ],
-        requests: [...next.requests, ...state.requests.filter((r) => isFixture(r.teamId))],
-        // MY OWN rows are now fully server-owned, so take the server's copy
-        // verbatim. Keeping a local fallback would resurrect an unsave or an
-        // un-demote the moment the next sync landed.
-        interests: dedupeInterests([...state.interests.filter(isSeededInterest), ...next.interests]),
+        teams: next.teams,
+        members: next.members,
+        requests: next.requests,
+        interests: next.interests,
         saved: next.saved,
-        messages: next.messages.length ? next.messages : state.messages,
-        persisted: true,
+        threads: next.threads,
+        messages: next.messages,
+        groups: next.threads
+          .filter((t) => t.kind === 'group')
+          .map((t) => ({
+            id: t.id,
+            name: t.name ?? 'Group',
+            imageHue: t.imageHue ?? 0,
+            // the client's shape lists everyone BUT me
+            memberIds: t.memberIds.filter((id) => id !== ME_ID),
+            createdBy: t.createdBy ?? ME_ID,
+          })),
       }
     }
     default:
       return state
   }
-}
-
-/**
- * The seeded fixtures: sample users u1..u14 and sample teams t1..t7.
- *
- * Neither has a database row, and the user-id columns are deliberately `text`
- * with NO foreign key so that relationships WITH a sample person — a swipe, a
- * bookmark, a roster seat — still persist like anything else.
- *
- * A sample TEAM is different: team_members.team_id and join_requests.team_id
- * DO reference teams(id), so anything scoped to t1..t7 has to stay local.
- * That's the only reason to skip a write.
- */
-const isSampleId = (id: string) => /^u\d+$/.test(id)
-const isFixture = (id: string) => /^t\d+$/.test(id)
-/**
- * Interest FROM a sample person toward you. These are seeded fiction — nobody
- * ever wrote them to the database — so a sync has to keep them, while
- * interests you expressed are the server's to own.
- */
-const isSeededInterest = (i: Interest) => isSampleId(i.fromId)
-
-/** last write wins per (from, to) pair — server rows come last, so they win */
-function dedupeInterests(list: Interest[]): Interest[] {
-  const map = new Map<string, Interest>()
-  for (const i of list) map.set(`${i.fromId}->${i.toId}`, i)
-  return [...map.values()]
 }
 
 /**
@@ -559,20 +489,40 @@ interface StoreApi {
   toggleOpenToJoin: () => void
   openCourtFlow: (eventId?: string) => void
   closeCourtFlow: () => void
-  createGroup: (name: string, memberIds: string[], imageHue: number) => string
+  /**
+   * Group chats are server rows, so creating one is a round trip and the id
+   * comes back from it. It used to be minted locally and the whole group
+   * disappeared on reload.
+   *
+   * You can only add people you've matched with or share a team with — the
+   * picker used to list every account on campus, which meant a stranger
+   * could be put in a thread and messaged without ever connecting.
+   */
+  createGroup: (name: string, memberIds: string[], imageHue: number) => Promise<string | null>
   addToGroup: (groupId: string, userIds: string[]) => void
   leaveGroup: (groupId: string) => void
+  /** @see createGroup — people you may put in a group chat */
+  connections: string[]
   sendGroupMessage: (groupId: string, text: string) => void
-  sendMessage: (matchId: string, toUserId: string, text: string) => void
+  sendMessage: (threadId: string, text: string) => void
   markMatchSeen: (matchId: string) => void
   unreadByThread: Record<string, number>
   unreadTotal: number
   markThreadRead: (threadId: string) => void
   dismissProfilePrompt: () => void
-  signIn: (name: string, email: string) => Promise<void>
+  /** email a one-time code; call before `signIn` */
+  requestCode: (email: string) => Promise<void>
+  /**
+   * `totp` is only wanted by accounts with an authenticator. The way to find
+   * out is to try without it: a rejection where `needsTotp(err)` is true
+   * means post again with the code, and the emailed code stays valid.
+   */
+  signIn: (name: string, email: string, code: string, totp?: string) => Promise<void>
   signOut: () => Promise<void>
-  /** false while team state is in-memory only and will reset on refresh */
-  persisted: boolean
+  /** enrol an authenticator app — the server generates and holds the secret */
+  beginTotp: () => Promise<backend.TotpEnrollment>
+  confirmTotp: (code: string) => Promise<void>
+  disableTotp: (code: string) => Promise<void>
   icebreakers: (userId: string) => string[]
 }
 
@@ -595,24 +545,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const ready = await backendReady()
       if (cancelled) return
       if (!ready) {
-        dispatch({ type: 'setBackend', backend: 'seeded' })
+        dispatch({ type: 'setBackend', backend: 'unavailable' })
         return
       }
       dispatch({ type: 'setBackend', backend: 'live' })
       try {
         const me = backend.sessionToken() ? await backend.getSession() : null
         const [users, events, teamState] = await Promise.all([
-          me ? backend.fetchUsers() : Promise.resolve(undefined),
+          me ? backend.fetchUsers() : Promise.resolve([]),
           backend.fetchEvents(),
           me ? backend.fetchState() : Promise.resolve(undefined),
         ])
         if (cancelled) return
         dispatch({ type: 'hydrate', me: me ?? undefined, users, events })
-        // teams, roster, handshakes, swipes, saved list and chat — the state
-        // that used to evaporate on refresh
+        // teams, roster, handshakes, swipes, bookmarks, threads and messages
         if (teamState) dispatch({ type: 'syncState', state: teamState })
       } catch (err) {
-        console.warn('[teamup] backend hydrate failed, staying on seed data', err)
+        // The app has nothing to show without this, so it must not look
+        // signed-in-and-empty: that is indistinguishable from "nobody is
+        // here", which is a very different thing to tell a student.
+        console.error('[teamup] could not load state', err)
+        dispatch({ type: 'setBackend', backend: 'unavailable' })
       }
     })()
     return () => {
@@ -665,14 +618,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  /**
+   * Step 1 of sign-in. Separate from `signIn` because the emailed code has to
+   * exist before there is anything to sign in with, and because asking for a
+   * new code must not look like a failed attempt.
+   */
+  const requestCode = useCallback(async (email: string) => {
+    if (!(await backendReady())) {
+      dispatch({ type: 'setBackend', backend: 'unavailable' })
+      throw new backend.ApiError(0, 'Can’t reach TeamUp right now.')
+    }
+    await backend.requestEmailCode(email)
+  }, [backendReady])
+
   const signIn = useCallback(
-    async (name: string, email: string) => {
+    async (name: string, email: string, code: string, totp?: string) => {
+      // No local sign-in. It used to fall back to setting a name on the
+      // in-memory profile, which looked like signing in and created no
+      // account — there was seeded data behind it, so the difference was
+      // invisible until nothing you did survived a refresh.
       if (!(await backendReady())) {
-        dispatch({ type: 'updateMe', patch: { name, email } })
-        return
+        dispatch({ type: 'setBackend', backend: 'unavailable' })
+        throw new backend.ApiError(0, 'Can’t reach TeamUp right now.')
       }
       dispatch({ type: 'setBackend', backend: 'live' })
-      const me = await backend.signIn(name, email)
+      const me = await backend.signIn(name, email, code, totp)
       dispatch({ type: 'hydrate', me })
       try {
         const [users, teamState] = await Promise.all([backend.fetchUsers(), backend.fetchState()])
@@ -690,35 +660,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     window.location.reload()
   }, [])
 
-  /**
-   * DEMO DYNAMICS — all of this comes out with the real backend.
-   * The other side of every handshake is simulated on a timer: seeded people
-   * answer invites and requests after a beat, and `willReciprocate` decides
-   * who says yes back to an expression of interest.
-   */
-  const answerLater = useCallback((fn: () => void, min = 1500, spread = 2200) => {
-    window.setTimeout(fn, min + Math.random() * spread)
-  }, [])
-
   const setInterest = useCallback(
     (userId: string, choice: Interest['choice'] | null) => {
       dispatch({ type: 'setInterest', userId, choice })
-      // Sample ids store fine: interests.from_id/to_id are text with no
-      // foreign key, which is exactly why they're text. Skipping them here
-      // was self-defeating — most of what you'd swipe on early IS a sample.
+      // The server decides whether this completes a match and creates the
+      // thread if it does, so the reply is the authority on both. Nothing
+      // simulates the other side any more — a match needs a real second
+      // person to say yes.
       void persist(() => backend.setInterest(userId, choice), 'setInterest')
-      if (choice !== 'yes') return
-      const them = stateRef.current.users.find((u) => u.id === userId)
-      const alreadyMutual = stateRef.current.interests.some(
-        (i) => i.fromId === userId && i.toId === ME_ID && i.choice === 'yes',
-      )
-      // demo: people who'd reciprocate say yes back shortly, which lands as a
-      // match. Anyone already on a full team simply never answers.
-      if (!alreadyMutual && them?.willReciprocate && !them.onFullTeam) {
-        answerLater(() => dispatch({ type: 'theirInterest', userId }))
-      }
     },
-    [answerLater, persist],
+    [persist],
   )
 
   /**
@@ -750,7 +701,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // must not close over a render-time copy of `saved`
       const nowSaved = !stateRef.current.saved.includes(userId)
       dispatch({ type: 'toggleSaved', userId })
-      // saved_people has no foreign key, so a bookmark on a sample persists
       void persist(() => backend.setSaved(userId, nowSaved), 'toggleSaved')
     },
     [persist],
@@ -768,39 +718,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'closeCourtFlow' })
   }, [])
 
-  const sendMessage = useCallback((matchId: string, toUserId: string, text: string) => {
+  /**
+   * Optimistic insert, then the stored row replaces it.
+   *
+   * `toUserId` is gone from the signature: it existed so a sample person
+   * could "reply" from a canned string after 1.4 seconds, which wrote fiction
+   * into the thread as though someone had typed it. Replies come from people
+   * now.
+   */
+  const sendMessage = useCallback((threadId: string, text: string) => {
+    const tempId = `pending_${Date.now()}`
     dispatch({
       type: 'send',
-      message: { id: `msg_${Date.now()}`, matchId, fromId: ME_ID, text, ts: Date.now() },
+      message: { id: tempId, matchId: threadId, fromId: ME_ID, text, ts: Date.now() },
     })
-    // Only the user's own messages persist. The canned demo replies are
-    // fiction and would be stored as if a real person had written them.
-    if (stateRef.current.backend === 'live') {
-      backend.postMessage(matchId, text).catch((err: unknown) => {
+    backend
+      .postMessage(threadId, text)
+      .then((message) => dispatch({ type: 'confirmMessage', tempId, message }))
+      .catch((err: unknown) => {
         console.error('[teamup] message send failed', err)
       })
-    }
-    if (!stateRef.current.repliedThreads.includes(matchId)) {
-      dispatch({ type: 'markReplied', matchId })
-      const reply = stateRef.current.users.find((u) => u.id === toUserId)?.cannedReply
-      if (reply) {
-        window.setTimeout(() => {
-          dispatch({
-            type: 'send',
-            message: {
-              id: `msg_${Date.now()}_r`,
-              matchId,
-              fromId: toUserId,
-              text: reply,
-              ts: Date.now(),
-            },
-          })
-        }, 1400)
-      }
-    }
   }, [])
 
-  const matches = useMemo(() => deriveMatchesFrom(state.interests, ME_ID), [state.interests])
+  /**
+   * Thread ids are built from both REAL ids (matchThreadId), so the
+   * derivation needs `myId` as well as ME_ID: the rows are in 'me' space but
+   * the thread name has to be the one the server wrote.
+   */
+  const matches = useMemo(
+    () => deriveMatchesFrom(state.interests, ME_ID, state.myId),
+    [state.interests, state.myId],
+  )
   const interestedInYou = useMemo(() => interestedIn(state.interests, ME_ID), [state.interests])
   const deprioritized = useMemo(
     () =>
@@ -813,6 +761,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => myTeamsOf(state.teams, state.members, ME_ID),
     [state.teams, state.members],
   )
+  /**
+   * People you may put in a group chat: matches and teammates.
+   *
+   * The server enforces the same rule (connectionsOf), so this exists to keep
+   * the picker honest rather than to be the check. Before it, the sheet
+   * listed every account on campus under the label "added by your invitation
+   * only", and adding a stranger worked.
+   */
+  const connections = useMemo(() => {
+    const ids = new Set(matches.map((m) => m.userId))
+    for (const team of mine) {
+      if (team.ownerId !== ME_ID) ids.add(team.ownerId)
+      for (const m of state.members) {
+        if (m.teamId === team.id && m.userId !== ME_ID) ids.add(m.userId)
+      }
+    }
+    return [...ids]
+  }, [matches, mine, state.members])
   const activeTeam = useMemo(
     () => mine.find((t) => t.id === state.activeTeamId) ?? mine[0] ?? null,
     [mine, state.activeTeamId],
@@ -860,34 +826,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       updateTeam: (id, patch) => {
         dispatch({ type: 'updateTeam', id, patch })
-        if (!isFixture(id)) void persist(() => backend.updateTeam(id, patch), 'updateTeam')
+        void persist(() => backend.updateTeam(id, patch), 'updateTeam')
       },
       disbandTeam: (id) => {
         dispatch({ type: 'disbandTeam', id })
-        if (!isFixture(id)) void persist(() => backend.disbandTeam(id), 'disbandTeam')
+        void persist(() => backend.disbandTeam(id), 'disbandTeam')
       },
       transferOwnership: (teamId, userId) => {
         dispatch({ type: 'transferOwnership', teamId, userId })
-        if (!isFixture(teamId)) {
-          void persist(() => backend.transferOwnership(teamId, userId), 'transferOwnership')
-        }
+        void persist(() => backend.transferOwnership(teamId, userId), 'transferOwnership')
       },
       leaveTeam: (teamId) => {
         dispatch({ type: 'leaveTeam', teamId })
-        if (!isFixture(teamId)) void persist(() => backend.removeMember(teamId, ME_ID), 'leaveTeam')
+        void persist(() => backend.removeMember(teamId, ME_ID), 'leaveTeam')
       },
       setActiveTeam,
       assignSpot: (teamId, userId, roleLabel) => {
         dispatch({ type: 'assignSpot', teamId, userId, roleLabel })
-        if (!isFixture(teamId)) {
-          void persist(() => backend.assignRole(teamId, userId, roleLabel), 'assignSpot')
-        }
+        void persist(() => backend.assignRole(teamId, userId, roleLabel), 'assignSpot')
       },
       removeMember: (teamId, userId) => {
         dispatch({ type: 'removeMember', teamId, userId })
-        if (!isFixture(teamId)) {
-          void persist(() => backend.removeMember(teamId, userId), 'removeMember')
-        }
+        void persist(() => backend.removeMember(teamId, userId), 'removeMember')
       },
 
       requestJoin: (teamId, roleLabel) => {
@@ -906,15 +866,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             attempts: gate.attemptsUsed + 1,
           },
         })
-        if (isFixture(teamId)) {
-          // a sample team has no owner to answer, so the demo answers for it.
-          // Owners already on a full team decline; everyone else accepts.
-          const team = stateRef.current.teams.find((t) => t.id === teamId)
-          const owner = stateRef.current.users.find((u) => u.id === team?.ownerId)
-          answerLater(() => dispatch({ type: 'answerRequest', id, accept: !owner?.onFullTeam }), 2200)
-        } else {
-          void persist(() => backend.openRequest({ teamId, roleLabel }), 'requestJoin')
-        }
+        // nobody answers on the owner's behalf; the ask sits pending until a
+        // real person accepts or declines it
+        void persist(() => backend.openRequest({ teamId, roleLabel }), 'requestJoin')
       },
 
       inviteToTeam: (teamId, userId, roleLabel) => {
@@ -931,22 +885,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             attempts: 0,
           },
         })
-        if (isFixture(teamId)) {
-          const them = stateRef.current.users.find((u) => u.id === userId)
-          if (!them?.onFullTeam) {
-            answerLater(() => dispatch({ type: 'answerRequest', id, accept: true }))
-          }
-        } else {
-          void persist(() => backend.openRequest({ teamId, roleLabel, userId }), 'inviteToTeam')
-        }
+        void persist(() => backend.openRequest({ teamId, roleLabel, userId }), 'inviteToTeam')
       },
 
       answerRequest: (id, accept) => {
         dispatch({ type: 'answerRequest', id, accept })
-        const req = state.requests.find((r) => r.id === id)
-        if (req && !isFixture(req.teamId)) {
-          void persist(() => backend.answerRequest(id, accept), 'answerRequest')
-        }
+        void persist(() => backend.answerRequest(id, accept), 'answerRequest')
       },
       requestGate: (teamId) => canRequest(state.requests, teamId, ME_ID),
       myRequestFor: (teamId) =>
@@ -968,49 +912,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       openCourtFlow,
       closeCourtFlow,
 
-      createGroup: (name, memberIds, imageHue) => {
-        const id = `g_${Date.now()}`
-        dispatch({ type: 'createGroup', group: { id, name, imageHue, memberIds, createdBy: ME_ID } })
-        return id
-      },
-      addToGroup: (groupId, userIds) => dispatch({ type: 'addToGroup', groupId, userIds }),
-      leaveGroup: (groupId) => dispatch({ type: 'leaveGroup', groupId }),
-      sendGroupMessage: (groupId, text) => {
-        dispatch({
-          type: 'send',
-          message: { id: `msg_${Date.now()}`, matchId: groupId, fromId: ME_ID, text, ts: Date.now() },
-        })
-        if (!stateRef.current.repliedThreads.includes(groupId)) {
-          dispatch({ type: 'markReplied', matchId: groupId })
-          const group = stateRef.current.groups.find((g) => g.id === groupId)
-          const responder = group?.memberIds
-            .map((id: string) => stateRef.current.users.find((u) => u.id === id))
-            .find((u: User | undefined) => u?.cannedReply)
-          if (responder) {
-            window.setTimeout(() => {
-              dispatch({
-                type: 'send',
-                message: {
-                  id: `msg_${Date.now()}_g`,
-                  matchId: groupId,
-                  fromId: responder.id,
-                  text: responder.cannedReply,
-                  ts: Date.now(),
-                },
-              })
-            }, 1400)
-          }
+      createGroup: async (name, memberIds, imageHue) => {
+        try {
+          const res = await backend.createGroup(name, imageHue, memberIds)
+          dispatch({ type: 'syncState', state: res })
+          return res.id
+        } catch (err) {
+          console.error('[teamup] createGroup failed', err)
+          return null
         }
       },
+      addToGroup: (groupId, userIds) => {
+        void persist(() => backend.addToGroup(groupId, userIds), 'addToGroup')
+      },
+      leaveGroup: (groupId) => {
+        void persist(() => backend.leaveGroup(groupId), 'leaveGroup')
+      },
+      connections,
+      // a group thread is a thread; nothing about posting to one differs
+      sendGroupMessage: (groupId, text) => sendMessage(groupId, text),
       sendMessage,
       markMatchSeen,
       unreadByThread,
       unreadTotal: Object.values(unreadByThread).reduce((sum, n) => sum + n, 0),
       markThreadRead,
       dismissProfilePrompt,
+      requestCode,
       signIn,
       signOut,
-      persisted: state.persisted,
+      beginTotp: () => backend.beginTotp(),
+      confirmTotp: async (code) => {
+        dispatch({ type: 'updateMe', patch: await backend.confirmTotp(code) })
+      },
+      disableTotp: async (code) => {
+        dispatch({ type: 'updateMe', patch: await backend.disableTotp(code) })
+      },
       icebreakers: (userId) => {
         const u = state.users.find((x) => x.id === userId)
         // v2: joining is decided in conversation, so the openers ask the
@@ -1024,7 +960,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     persistMe,
     setInterest,
     sendMessage,
-    answerLater,
+    connections,
+    requestCode,
     signIn,
     signOut,
     persist,

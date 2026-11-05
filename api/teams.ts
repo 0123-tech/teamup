@@ -45,16 +45,20 @@ export default route({
     await assertNoEventConflict(userId, eventId)
 
     const id = `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+    // one transaction, which is also one round trip instead of 1 + roles
     const db = sql()
-    await db`
-      insert into teams (id, owner_id, name, type, size, visibility, event_id, class_code,
-                         deadline, blurb, owner_role)
-      values (${id}, ${userId}, ${name}, ${type}, ${size}, ${visibility}, ${eventId ?? null},
-              ${classCode ?? null}, ${deadline ?? null}, ${blurb ?? null}, ${ownerRole ?? null})
-    `
-    for (const [idx, label] of roles.entries()) {
-      await db`insert into team_roles (team_id, idx, role_label) values (${id}, ${idx}, ${label})`
-    }
+    await db.transaction([
+      db`
+        insert into teams (id, owner_id, name, type, size, visibility, event_id, class_code,
+                           deadline, blurb, owner_role)
+        values (${id}, ${userId}, ${name}, ${type}, ${size}, ${visibility}, ${eventId ?? null},
+                ${classCode ?? null}, ${deadline ?? null}, ${blurb ?? null}, ${ownerRole ?? null})
+      `,
+      ...roles.map(
+        (label, idx) =>
+          db`insert into team_roles (team_id, idx, role_label) values (${id}, ${idx}, ${label})`,
+      ),
+    ])
 
     return { id, ...(await loadTeamState(userId)) }
   },
@@ -114,10 +118,15 @@ export default route({
         if (typeof r !== 'string' || !r.trim()) throw badRequest('Role labels must be text.')
         return r.trim().slice(0, 40)
       })
-      await db`delete from team_roles where team_id = ${id}`
-      for (const [idx, label] of labels.entries()) {
-        await db`insert into team_roles (team_id, idx, role_label) values (${id}, ${idx}, ${label})`
-      }
+      // atomic: a cleared label list with the inserts missing would leave the
+      // team with no seats at all
+      await db.transaction([
+        db`delete from team_roles where team_id = ${id}`,
+        ...labels.map(
+          (label, idx) =>
+            db`insert into team_roles (team_id, idx, role_label) values (${id}, ${idx}, ${label})`,
+        ),
+      ])
     }
 
     return loadTeamState(userId)

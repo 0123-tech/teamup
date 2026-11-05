@@ -4,16 +4,29 @@ A UCI app that matches students into project teams. React + Vite SPA, Vercel
 Functions for the API, Neon Postgres, Capacitor for iOS.
 
 **Read `docs/team-model.md` before changing anything about teams, matching, or
-the Find grid.** It is the agreed v2 model and the code is mid-migration
-toward it.
+the Find grid.** It is the agreed v2 model.
+
+**There is no sample data.** Profiles, teams, rosters, swipes, bookmarks,
+threads and messages all come from Postgres and nowhere else. `npm run dev`
+alone no longer shows an app — Vite doesn't serve `/api`, and with nothing to
+fall back to the UI says it can't reach TeamUp. Use `npm run dev:api`.
 
 ```bash
-npm run dev        # UI only — Vite does not serve /api, falls back to seed data
-npm run dev:api    # app + API together on :3000 (needs .env.local)
-npm run build      # tsc -b (typechecks src, api AND db) + vite build
+npm run dev:api     # app + API on :3000 — THE way to run this locally
+npm run dev         # UI only; no /api, so the app shows its offline screen
+npm run build       # tsc -b (typechecks src, api AND db) + vite build
 npm run lint
-npm run check      # ranking behaviour checks — run after touching matching.ts
+npm run check       # pure-logic checks: ranking + team rules. No server needed.
+npm run db:check    # does the database match the code? (dev branch)
+npm run check:api   # END-TO-END with real accounts against a running server
 ```
+
+`npm run check:api` is the one that matters most for anything touching the
+API. It signs up four real accounts (seeding its own sign-in codes), matches
+two of them, exchanges messages, builds a team, enrols an authenticator and
+proves the sign-in challenge holds, then deletes everything afterwards. A whole class of bug here is
+invisible to a typecheck and to a single browser window — see **Two accounts**
+below.
 
 ---
 
@@ -43,26 +56,67 @@ one school. They're fixed; don't reintroduce them.
 `npm run check` guards this: a blank profile's top five must span ≥4 majors and
 must not lead with a CS-cluster major.
 
-### `seedMe` must stay blank — never give it a major
+### `BLANK_ME` must stay blank — never give it a major
 
-`src/data/seed.ts` seeds the signed-in user with **no major, no year, no
-skills, no classes**. This is load-bearing. It used to seed an Informatics
-profile, which meant anyone who skipped profile setup silently inherited a
-computer-science home feed they never asked for.
+`src/data/seed.ts` holds the signed-in user's empty shape with **no major, no
+year, no skills, no classes**, and `POST /api/auth` creates the row the same
+way. This is load-bearing. It used to seed an Informatics profile, which meant
+anyone who skipped profile setup silently inherited a computer-science home
+feed they never asked for.
 
 Every consumer already handles "no cluster" as "show all of campus" — Home's
 zones, Opportunities, the matcher. A blank profile is a **supported state**,
 not a broken one. If you add personalization, it needs a no-cluster branch.
 
-### Email verification is off on purpose, not broken
+### Sign-in is two factors, both server-side
 
-There is no code step at sign-in and `/api/auth/signin` takes the `@uci.edu`
-address on trust. Do **not** "fix" this by generating a code in the browser and
-checking it in the browser — that verifies nothing, which is exactly why the
-old version was removed. The seam for doing it properly is documented at the
-top of `api/auth/signin.ts`.
+1. **Email.** `POST /api/auth?step=request-code` issues a 6-digit code, hashed
+   in `email_codes` and emailed via Resend. `POST /api/auth` checks it.
+2. **Authenticator**, when the account has one enrolled. Checked *before* the
+   email code is spent, so needing it never costs a second email.
 
-Same reason the SMS 2FA factor is gone. TOTP stayed because it genuinely works.
+**The code exists ONLY in the email.** It is never in a response body, never
+logged, and there is no development bypass — a bypass is indistinguishable
+from the hole. Both of these were decorative before, in the same way, and both
+were "fixed" by moving the decision to the server:
+
+- the first code step generated the code in the browser and checked it in the
+  browser, so it verified nothing and was deleted rather than kept
+- TOTP generated the secret in the browser, verified in the browser, and
+  stored the result with `updateMe` — which `PATCH /api/profile` doesn't
+  accept, so "2FA on" never reached the database and reset on reload
+
+What that was hiding: **one account per address was never the gap.** A unique
+index on `lower(email)` always made a second sign-up return the same account.
+The gap was that nothing proved you owned it, so typing a classmate's
+`@uci.edu` signed you into their account — and because sign-in refreshes the
+display name, let you rename it on the way in.
+
+Still out of scope, deliberately: proving someone is an *enrolled UCI
+student*. That needs UCI OIT (SAML/Shibboleth, and Duo the way UCI uses it
+with a push). The SSO row stays visibly disabled rather than faked.
+
+`totp_pending_secret` is a separate column from `totp_secret` on purpose. A
+secret becomes live only once a code from the app proves the app has it;
+writing it at generation time locks out anyone who doesn't finish scanning.
+Turning the factor off needs a current code too — otherwise a stolen session
+could strip it.
+
+### Email needs `RESEND_API_KEY`, and fails loudly without it
+
+`vercel integration add resend/resend-email` provisions it. With no key,
+`?step=request-code` answers **503** and says so. Do not add a fallback that
+logs the code, returns it, or skips the step.
+
+`MAIL_FROM` defaults to Resend's shared `onboarding@resend.dev`, which **only
+delivers to the address that owns the Resend account**. Reaching real students
+needs a verified domain with `MAIL_FROM` pointed at it; until then every other
+address gets a 403 from Resend, which `api/_lib/mail.ts` logs in full and
+reports to the user as "couldn't send".
+
+`npm run check:api` signs in without any of this: it writes its own rows into
+`email_codes` using the same hash, because it has database access and an
+attacker doesn't. That is why no bypass is needed in the API.
 
 ### `vercel dev` ignores `.env.local`
 
@@ -109,7 +163,12 @@ So whenever `db/schema.sql` changed, before `vercel --prod`:
 
 ```bash
 npm run db:push:prod     # applies schema.sql to main, prints the host first
+npm run db:check:prod    # then CONFIRM it — tables, columns, FKs, triggers
 ```
+
+`db:check` answers the one question a typecheck can't: does the database this
+code is about to talk to actually have the shape the code assumes? It is the
+only thing that catches the failure above before users do.
 
 This already nearly shipped broken once: `user_roles` existed only on the dev
 branch, and deploying would have 500'd every sign-in, because loading any user
@@ -132,11 +191,13 @@ Search splits a query into letters + number so student shorthand resolves: the
 registrar says `I&C SCI 162`, every student types `ics 162`.
 
 Coverage is genuinely campus-wide — `I&C SCI` has **56** courses while `EDUC`
-has 284, `BIO SCI` 267, `PSYCH` 224, `DRAMA` 182, `DANCE` 143. If classes look
-missing, you are almost certainly on the **offline sample**: `npm run dev`
-doesn't serve `/api`, so course search falls back to a 20-course list. The UI
-says so now; it used to fail silently, which read as "this app only knows
-about CS".
+has 284, `BIO SCI` 267, `PSYCH` 224, `DRAMA` 182, `DANCE` 143.
+
+There is no bundled fallback. A 20-course offline sample used to stand in when
+`/api` wasn't served, and it made the whole catalog look missing: you'd search
+for your dance class, get nothing, and reasonably conclude the app only knew
+about CS. The picker lets you add a code as typed instead, which is the honest
+version of the same escape hatch.
 
 ---
 
@@ -150,7 +211,7 @@ hides. That constraint is what lets it stay small; don't add filtering to it.
 | skills | **DIFFERENT** — reward what they bring that the viewer lacks |
 | commitment | similar |
 | style | similar, dropped when either side skipped the quiz |
-| activity | tiebreaker |
+| activity | tiebreaker — recency AND `onFullTeam`, which is COUNTED from the roster server-side, not stored |
 
 **Never score skills as similarity.** A closeness score ranks the person most
 like you first, and a team of five of you is not a team. Habits should match;
@@ -197,23 +258,57 @@ Rules live in `src/logic/teams.ts`, verified by `scripts/check-teams.ts`:
   add or remove anyone.
 
 **All of it persists** to Postgres via `GET /api/state` (one round trip at
-boot) plus write-through on every mutation. Two traps:
-
-- **Identity.** The store is in `ME_ID` ('me') space, the server in real user
-  ids; `src/api/client.ts` translates at the boundary. Skip it and every
-  `ownerId === ME_ID` check silently reports false.
-- **Fixtures.** User-id columns are `text` with NO foreign key so swipes,
-  bookmarks and roster seats involving sample people (u1..u14) still persist.
-  Sample TEAMS (t1..t7) are the exception — `team_members.team_id` references
-  `teams(id)` — so anything scoped to one stays local. That is the only reason
-  to skip a write.
+boot) plus write-through on every mutation. `syncState` takes the server's rows
+**verbatim** — it used to merge local fallbacks in, which resurrected an
+unsaved bookmark or an un-demoted person on the next sync.
 
 Rules live in `src/logic/team-rules.ts`, imported by the API too: a
 client-side rule is advisory, so one-per-event, throttling, fullness and
-who-may-answer are all enforced server-side.
+who-may-answer are all enforced server-side. Nothing answers a handshake but
+a real person; a request simply sits pending.
 
-Demo scaffolding (`answerLater`) still fakes the other side of a handshake on
-a timer for sample teams, and comes out when there are real people to answer.
+Two traps:
+
+- **Identity.** The store is in `ME_ID` ('me') space, the server in real user
+  ids; `src/api/client.ts` translates at the boundary. Skip it and every
+  `ownerId === ME_ID` check silently reports false. **Thread ids are the
+  exception** — they are built from real ids and must pass through untouched,
+  which is why `state.myId` exists alongside `me.id === ME_ID`.
+- **Atomicity.** The Neon http driver sends each statement as its own request,
+  so a sequence of writes is not a transaction unless you say so. Accepting a
+  request, transferring ownership and creating a team all use
+  `sql.transaction([...])`: half of any one of them is a broken team.
+
+### Chat is threads, scoped by membership
+
+- A **thread is a row** (`threads` + `thread_members`), for matches and groups
+  alike. `messages.thread_id` references it.
+- A match thread's id is derived so both sides can name it without a lookup,
+  but **from both ids in sorted order** — `matchThreadId()` in
+  `team-rules.ts`, imported by the API so there is exactly one definition.
+  Never rebuild this inline, and never pass it `ME_ID`.
+- **Reads and writes both check membership.** `loadTeamState` scopes messages
+  to your threads; `POST ?kind=message` calls `assertThreadMember`.
+- **Group members must be connections** — people you matched with or share a
+  team with (`connectionsOf` server-side, `connections` in the store).
+- A thread needs two people: `threads_prune_trg` deletes one that drops below
+  two members, which is also what makes deleting an account clean.
+
+### The user-id columns are real foreign keys
+
+`uuid references users (id) on delete cascade`, everywhere. They were `text`
+with no reference *only* to hold sample ids that had no account; now
+referential integrity is the database's job again. Two triggers back it up:
+
+- `team_members_guard_trg` — the owner is never a roster row, and a roster
+  can't exceed `teams.size`. The API checks both for the error message, but
+  its check is read-then-write, so two accepts arriving together could each
+  take the last seat.
+- `threads_prune_trg` — above.
+
+`db/schema.sql` is applied one statement at a time, and the splitter in
+`db/migrate.ts` now understands `$tag$` bodies. Adding a function or trigger
+without that would silently split the body on its semicolons.
 
 ## Testing on a phone
 
@@ -256,16 +351,34 @@ Playwright also makes it possible to drive the app for real: sign in, click
 through, and assert the page is still responsive. Prefer that over "it
 typechecks" for anything interaction-shaped.
 
-## The sample cohort tops up a thin real pool
+## There is no sample cohort — and two accounts is the test
 
-`seedUsers` all carry `isSample: true` and render a visible **SAMPLE** chip.
-`mergePool` in the store puts real students first and fills to `MIN_POOL` with
-samples.
+14 seeded students used to top the pool up (`mergePool`, `isSample`, a visible
+SAMPLE chip) so a thin real campus didn't look dead. They're gone, with the
+sample teams, the seeded swipes, the canned chat replies and the timer that
+answered handshakes on the other side's behalf.
 
-This replaced a rule that swapped the pool outright, which meant the moment
-ONE real account existed the 14-person cohort vanished — Find showed a single
-blank profile and the matcher had nothing to rank. Never remove the chip: a
-sample must never be mistakable for a classmate.
+They were not free. Every write path carried an "is this a fixture?" branch,
+the user-id columns had to stay `text` with no foreign key to hold ids that
+weren't accounts, and the server was only ever half-authoritative. Worse, they
+**hid three bugs that only appear with two real people**, all of which looked
+fine for as long as the other side of every conversation was fiction:
+
+| Bug | Why the samples hid it |
+| --- | --- |
+| A match thread's id was `m_<the other person's id>` — not symmetric, so each side wrote into a thread the other never read | the only replies were canned strings the client injected locally, into its own id |
+| `GET /api/state` returned **every message in the database** to anyone signed in, and `POST ?kind=message` accepted any thread id | all threads were with samples, so there was nothing real to leak |
+| The group-chat picker listed every account on campus under "added by your invitation only" | nobody to add but samples |
+
+So: **anything touching the API gets `npm run check:api`**, which uses four
+real accounts and a real server. `npm run check` still covers the pure rules
+and needs nothing running, but it cannot see any of the above.
+
+An empty pool is now a real state with its own copy, in Find and on Home. It
+is NOT the same as "no results for these filters", and it must never be shown
+as one — "nobody is here" and "we can't reach the server" are different things
+to tell a student, which is also why `backend: 'unavailable'` is a dead-end
+screen rather than an empty app.
 
 ## The render-loop trap (this froze the app once)
 
@@ -299,8 +412,12 @@ after everything else has already succeeded. `api/` currently sits at exactly
 That is why several functions carry more than one job: `auth.ts` is
 signin/session/signout by method, `teams.ts` takes `?id=` instead of a
 `[id].ts` route, `members.ts` takes `teamId` in the body, and `activity.ts`
-handles interests, saved and messages behind `?kind=`. A dynamic path segment
-costs a whole function for no benefit here.
+handles interests, bookmarks, messages **and group chats** behind `?kind=`. A
+dynamic path segment costs a whole function for no benefit here.
+
+Group chats landed inside `activity.ts` for exactly this reason — they needed
+create/add/leave, which as routes would have been three functions over the
+cap. Helpers under `api/_lib/` are free; only files in `api/` itself count.
 
 ```bash
 find api -name '*.ts' -not -path '*/_lib/*' | wc -l   # must stay <= 12
@@ -327,6 +444,8 @@ built-ins in `api/`.
   so you can merge your own immediately — the rule exists to stop accidents.
 - `npm run build` and `npm run lint` before pushing. Build typechecks `api/`
   and `db/` too, not just `src/`.
+- `npm run check` always; `npm run check:api` whenever `api/` changed (needs
+  `npm run dev:api` running); `npm run db:check` whenever `db/schema.sql` did.
 - **Never commit `.env.local`, `.env.vercel`, or `.vercel/`.** `.env.example` IS
   committed (there's a `!.env.example` negation; the `.env*` rule was
   swallowing it).

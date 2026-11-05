@@ -1,15 +1,24 @@
-import type { CampusEvent, Interest, JoinRequest, Message, Team, TeamMember, User } from '../types'
+import type {
+  CampusEvent,
+  Interest,
+  JoinRequest,
+  Message,
+  Team,
+  TeamMember,
+  Thread,
+  User,
+} from '../types'
 
 /**
  * The single seam between the app and the backend.
  *
- * The app has to run in three situations and this file is what makes that
- * possible without branching all over the components:
- *   - deployed with a database        → everything is real and persistent
- *   - `npm run dev` with no `vercel dev` → /api isn't served at all
- *   - a fresh clone with no DATABASE_URL → /api answers but has no storage
- * `probeBackend()` tells them apart once at boot; when the answer isn't
- * "ready" the store keeps its seeded in-memory state and nothing breaks.
+ * THE DATABASE IS NOT OPTIONAL. Every profile, team, roster, swipe and
+ * message comes from here; there is no seeded cohort to fall back to, so
+ * `probeBackend()` returning anything but 'ready' means the app says it can't
+ * reach TeamUp rather than quietly showing a different, invented campus.
+ * That is the point of removing the samples: one source of truth.
+ *
+ * (`npm run dev` serves no /api at all. Use `npm run dev:api`.)
  *
  * Auth travels two ways for one reason: the web build gets an httpOnly
  * cookie it can't read, and the Capacitor iOS build runs on a different
@@ -102,20 +111,83 @@ export async function probeBackend(): Promise<BackendState> {
 }
 
 /**
- * Sign in or sign up — same call. Email verification is OFF for now, so the
- * server takes the @uci.edu address on trust; see api/auth/signin.ts for
- * exactly what re-enabling it adds. When that lands, this grows a sibling
- * `requestCode(email)` and a `code` argument, and nothing else changes.
+ * Step 1 of sign-in: ask the server to email a one-time code.
+ *
+ * Resolves the same way whether or not that address has an account — the
+ * server refuses to say, because saying would make this a way to enumerate
+ * who is on TeamUp.
  */
-export async function signIn(name: string, email: string): Promise<User> {
+export const requestEmailCode = (email: string): Promise<{ sent: boolean }> =>
+  call<{ sent: boolean }>('/auth?step=request-code', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+
+/**
+ * Step 2: sign in or sign up with the emailed code — same call, since the
+ * first one creates the account.
+ *
+ * `totp` is only needed by accounts with an authenticator enrolled, and the
+ * only way to find that out is to be told: a 401 carrying
+ * `details.needsTotp` means "post this again with the 6-digit code". The
+ * emailed code SURVIVES that rejection, so it costs no second email.
+ */
+export async function signIn(
+  name: string,
+  email: string,
+  code: string,
+  totp?: string,
+): Promise<User> {
   const { user, token } = await call<{ user: User; token: string }>('/auth', {
     method: 'POST',
-    body: JSON.stringify({ name, email }),
+    body: JSON.stringify({ name, email, code, ...(totp ? { totp } : {}) }),
   })
   setToken(token)
   setMyServerId(user.id)
   return user
 }
+
+/** true when a failed sign-in is asking for the authenticator, not a retry */
+export const needsTotp = (err: unknown): boolean =>
+  err instanceof ApiError && err.details?.needsTotp === 'true'
+
+// ------------------------------------------------------- authenticator app
+
+export interface TotpEnrollment {
+  /** base32, for an app that can't take the URI */
+  secret: string
+  /** the same secret in 4-char groups, for typing in by hand */
+  pretty: string
+  /** otpauth:// — tapping it on a phone opens the authenticator directly */
+  uri: string
+}
+
+/**
+ * Starts enrollment. The SERVER generates the secret and holds it aside as
+ * pending until a code proves the app has it — the previous version did all
+ * of this in the browser, where a second factor the client decides about
+ * isn't one, and `PATCH /api/profile` didn't accept the fields anyway so it
+ * never persisted at all.
+ */
+export const beginTotp = (): Promise<TotpEnrollment> =>
+  call<TotpEnrollment>('/profile?step=totp-begin', { method: 'POST' })
+
+export const confirmTotp = async (code: string): Promise<User> =>
+  (
+    await call<{ user: User }>('/profile?step=totp-confirm', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    })
+  ).user
+
+/** needs a current code: otherwise a stolen session could strip the factor */
+export const disableTotp = async (code: string): Promise<User> =>
+  (
+    await call<{ user: User }>('/profile?step=totp-disable', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    })
+  ).user
 
 /** the signed-in user, or null — a null here is an answer, not an error */
 export async function getSession(): Promise<User | null> {
@@ -155,9 +227,10 @@ export interface CourseHit {
 }
 
 /**
- * Typeahead over the full UCI catalog. Returns [] rather than throwing when
- * there's no backend, so the caller can fall back to the bundled sample
- * without wrapping every keystroke in a try/catch.
+ * Typeahead over the full UCI catalog. Returns [] rather than throwing on a
+ * failed request, so the picker doesn't need a try/catch per keystroke — an
+ * empty result and an unreachable server look the same to a typeahead, and
+ * the picker lets you add a code as typed either way.
  */
 export async function fetchCourses(q: string, signal?: AbortSignal): Promise<CourseHit[]> {
   if (q.trim().length < 2) return []
@@ -189,6 +262,13 @@ export const setMyServerId = (id: string | null) => {
   myServerId = id
 }
 
+/**
+ * The signed-in user's REAL id. The store needs it to name match threads —
+ * matchThreadId() sorts the two ids, so feeding it ME_ID produces an id the
+ * server never wrote.
+ */
+export const myServerIdOrNull = (): string | null => myServerId
+
 /** 'me' → real id, for anything we send */
 const toServer = (id: string): string => (id === 'me' && myServerId ? myServerId : id)
 /** real id → 'me', for anything we receive */
@@ -200,6 +280,7 @@ export interface TeamState {
   requests: JoinRequest[]
   interests: Interest[]
   saved: string[]
+  threads: Thread[]
   messages: Message[]
 }
 
@@ -213,6 +294,10 @@ const localizeState = (s: TeamState): TeamState => ({
     toId: toLocal(i.toId),
   })),
   saved: s.saved.map(toLocal),
+  // thread ids are opaque here on purpose: a match thread's id is built from
+  // both REAL ids in sorted order, so rewriting one to 'me' would produce a
+  // name the server has never heard of
+  threads: s.threads.map((t) => ({ ...t, memberIds: t.memberIds.map(toLocal) })),
   messages: s.messages.map((m) => ({ ...m, fromId: toLocal(m.fromId) })),
 })
 
@@ -327,11 +412,48 @@ export const setSaved = async (userId: string, saved: boolean): Promise<TeamStat
     }),
   )
 
-export const postMessage = (threadId: string, text: string): Promise<{ id: string }> =>
-  call<{ id: string }>('/activity?kind=message', {
+/**
+ * Returns the STORED message, so the caller can replace its optimistic copy
+ * instead of holding a second one with a locally minted id until the next
+ * full sync.
+ */
+export async function postMessage(threadId: string, text: string): Promise<Message> {
+  const { message } = await call<{ message: Message }>('/activity?kind=message', {
     method: 'POST',
     body: JSON.stringify({ threadId, text }),
   })
+  return { ...message, fromId: toLocal(message.fromId) }
+}
+
+// ------------------------------------------------------------ group chats
+
+export async function createGroup(
+  name: string,
+  imageHue: number,
+  memberIds: string[],
+): Promise<TeamState & { id: string }> {
+  const res = await call<TeamState & { id: string }>('/activity?kind=group', {
+    method: 'POST',
+    body: JSON.stringify({ name, imageHue, memberIds: memberIds.map(toServer) }),
+  })
+  return { ...localizeState(res), id: res.id }
+}
+
+export const addToGroup = async (threadId: string, memberIds: string[]): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/activity?kind=group', {
+      method: 'PUT',
+      body: JSON.stringify({ threadId, memberIds: memberIds.map(toServer) }),
+    }),
+  )
+
+export const leaveGroup = async (threadId: string): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/activity?kind=group', {
+      method: 'DELETE',
+      body: JSON.stringify({ threadId }),
+    }),
+  )
 
 export async function fetchEvents(): Promise<CampusEvent[]> {
   const { events } = await call<{ events: CampusEvent[] }>('/events')

@@ -237,6 +237,18 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
             Browse everyone
           </button>
         </div>
+      ) : state.users.length === 0 ? (
+        /* Nobody else has an account yet. This is its own state, not "no
+           results": there used to be a 14-person sample cohort standing in
+           here, which answered the question with people who weren't real. */
+        <div className="empty">
+          <p>Nobody else is here yet</p>
+          <p className="empty-sub">
+            TeamUp is new. You&apos;ll see classmates as they join — finish your profile so
+            you&apos;re the one they find first, and send it to the people you&apos;d actually
+            want on a team.
+          </p>
+        </div>
       ) : visible.length === 0 ? (
         <div className="empty">
           <p>Nobody matches these filters right now.</p>
@@ -296,10 +308,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
                   </span>
                 </div>
                 <div className="card-body">
-                  <h3>
-                    {r.user.name}
-                    {r.user.isSample && <span className="sample-chip">SAMPLE</span>}
-                  </h3>
+                  <h3>{r.user.name}</h3>
                   <p className="card-meta">
                     {r.user.year} · {r.user.major}
                   </p>

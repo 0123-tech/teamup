@@ -7,6 +7,7 @@ import {
 } from '../../src/logic/team-rules.js'
 import { sql } from './db.js'
 import { ApiError, badRequest, notFound } from './http.js'
+import { threadsFor, type Thread } from './threads.js'
 
 /**
  * Team persistence and RULE ENFORCEMENT.
@@ -23,6 +24,8 @@ export interface TeamState {
   requests: JoinRequest[]
   interests: Interest[]
   saved: string[]
+  /** chat threads this user belongs to, with their rosters */
+  threads: Thread[]
   messages: { id: string; matchId: string; fromId: string; text: string; ts: number }[]
 }
 
@@ -32,10 +35,15 @@ export interface TeamState {
  *
  * Scope: teams they own or are on, PLUS every open team (so browse and event
  * pages work), and only their own interests, saved list and threads.
+ *
+ * MESSAGES ARE SCOPED BY THREAD MEMBERSHIP. They used to be `select * from
+ * messages order by created_at` — every message in the database, handed to
+ * anyone with a session. It read as harmless because the only threads were
+ * with sample people whose replies the client made up locally.
  */
 export async function loadTeamState(userId: string): Promise<TeamState> {
   const db = sql()
-  const [teamRows, roleRows, memberRows, requestRows, interestRows, savedRows, messageRows] =
+  const [teamRows, roleRows, memberRows, requestRows, interestRows, savedRows, messageRows, threads] =
     await Promise.all([
       db`
         select t.* from teams t
@@ -52,7 +60,12 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
       `,
       db`select from_id, to_id, choice from interests where from_id = ${userId} or to_id = ${userId}`,
       db`select saved_user_id from saved_people where user_id = ${userId}`,
-      db`select id, thread_id, from_id, body, created_at from messages order by created_at`,
+      db`
+        select id, thread_id, from_id, body, created_at from messages
+         where thread_id in (select thread_id from thread_members where user_id = ${userId})
+         order by created_at
+      `,
+      threadsFor(userId),
     ])
 
   const roles = new Map<string, string[]>()
@@ -110,6 +123,7 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
       choice: i.choice as Interest['choice'],
     })),
     saved: (savedRows as { saved_user_id: string }[]).map((s) => s.saved_user_id),
+    threads,
     messages: (messageRows as {
       id: string
       thread_id: string

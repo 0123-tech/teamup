@@ -111,10 +111,7 @@ export function ProfileSheet({
           <Avatar name={user.name} photoUrl={user.photoUrl} size={120} className="sheet-photo-img" />
           <div className="sheet-scrim">
             <div className="sheet-name-row">
-              <h2>
-              {user.name}
-              {user.isSample && <span className="sample-chip">SAMPLE</span>}
-            </h2>
+              <h2>{user.name}</h2>
               <span className="fit-badge big"><CountUp value={percent} />%</span>
             </div>
             <p className="sheet-meta">

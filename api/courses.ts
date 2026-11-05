@@ -6,8 +6,9 @@ import { route } from './_lib/http.js'
  * courses). Public: it's the registrar's course list, not user data.
  *
  * Searched over the wire rather than bundled, because the whole catalog is
- * larger than the app itself. The client keeps a small offline sample for
- * when there's no backend.
+ * larger than the app itself. It is also the ONLY course catalog: the client
+ * used to carry a 20-course offline sample, which made every department
+ * outside it look as though the app had never heard of it.
  *
  * Ranking matters more than it looks: "ics 162" must put I&C SCI 162 first,
  * not the hundreds of other courses numbered 162, so an exact department +
