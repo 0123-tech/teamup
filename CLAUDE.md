@@ -340,9 +340,22 @@ without that would silently split the body on its semicolons.
 ```bash
 npm run phone                      # phone-sized WebKit window
 npm run phone -- "iPhone SE"       # small screen — breaks layouts first
+npm run phone -- --as me@uci.edu   # open it already signed in
 npm run dev:lan                    # serve on the LAN for a real device
 npm run ios                        # the real iOS Simulator (needs Xcode)
 ```
+
+`--as` mints a session row and seeds the bearer token the Capacitor build
+already reads from localStorage, so the window opens past the gate. It needs
+`DATABASE_URL` — which is the whole argument for it, the same one check-api.ts
+makes: a local script with database access is taking a door an attacker has no
+key to. It adds nothing to the API and skips no check the API makes. Reach for
+it when email delivery isn't configured and the gate is a dead end.
+
+The default URL is **127.0.0.1**, not `localhost`. On macOS `localhost`
+resolves to `::1` first, so any other project holding port 3000 on IPv6
+answers instead — which renders somebody else's app inside what looks like
+your TeamUp window. `vercel dev` listens on IPv4.
 
 `npm run ios` is the real thing — the Capacitor native shell, the iOS WebKit
 build, real safe-area insets, the real keyboard, iOS scroll physics. It
