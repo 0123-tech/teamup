@@ -38,6 +38,7 @@ const TABLES = [
   'email_codes',
   'user_skills',
   'user_classes',
+  'user_completed_classes',
   'user_roles',
   'user_clubs',
   'user_event_interest',
