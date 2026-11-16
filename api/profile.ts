@@ -169,6 +169,15 @@ export default route({
       }
     }
 
+    const completed = arr(body, 'completedClasses')
+    if (completed) {
+      const codes = dedupe(completed.map(c => text(c, 'completedClasses[]', 20).toUpperCase())).slice(0, 40)
+      await db`delete from user_completed_classes where user_id = ${userId}`
+      for (const code of codes) {
+        await db`insert into user_completed_classes (user_id, code) values (${userId}, ${code}) on conflict do nothing`
+      }
+    }
+
     const clubs = arr(body, 'clubs')
     if (clubs) {
       const names = dedupe(clubs.map((c) => text(c, 'clubs', 60))).slice(0, MAX.clubs)

@@ -39,6 +39,8 @@ export interface User {
   lookingFor?: string
   skills: Skill[]
   classes: ClassRef[]
+  /** Previously completed courses, distinct from current classes. */
+  completedClasses?: string[]
   /** self-reported UCI clubs/orgs — never verified, shown so people can
    * find teammates in their orgs. Opt-in by adding. */
   clubs?: string[]
