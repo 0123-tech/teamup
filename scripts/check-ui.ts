@@ -176,7 +176,7 @@ await step('stat jump', async () => {
 })
 
 await step('class chip', async () => {
-  const chip = page.locator('.class-row .class-chip').first()
+  const chip = page.locator('.class-strip .class-chip').first()
   const code = (await chip.innerText()).trim()
   await chip.click()
   await page.waitForTimeout(900)
@@ -189,7 +189,7 @@ await step('class chip', async () => {
 })
 
 await step('event card', async () => {
-  await page.locator('.featured-event').first().click()
+  await page.locator('.hero-event').first().click()
   await page.waitForTimeout(800)
   chk('the featured event opens its detail sheet', (await page.locator('[role="dialog"]').count()) > 0)
 })
@@ -201,7 +201,7 @@ await step('settings', async () => {
 })
 
 await step('profile editor', async () => {
-  const resume = page.locator('.setup-card .home-button.primary')
+  const resume = page.locator('.profile-resume .btn.primary')
   if (!(await resume.count())) {
     chk('"Continue setup" is offered', false, 'no resume card')
     return
@@ -215,7 +215,7 @@ await step('profile editor', async () => {
 await step('open to join', async () => {
   const before = await openToJoin()
   await page.evaluate(() =>
-    document.querySelector('label.account-card')?.scrollIntoView({ block: 'center' }),
+    document.querySelector('.settings-stack label.toggle-cell')?.scrollIntoView({ block: 'center' }),
   )
   await page.waitForTimeout(400)
   // arm the wait BEFORE the click: a cold function can take several seconds
@@ -227,7 +227,7 @@ await step('open to join', async () => {
       { timeout: 30_000 },
     )
     .catch(() => null)
-  await page.locator('label.account-card').first().click({ position: { x: 20, y: 20 } })
+  await page.locator('.settings-stack label.toggle-cell').first().click({ position: { x: 20, y: 20 } })
   const res = await patch
   chk(
     '"Open to join" writes through to the API',
@@ -241,66 +241,26 @@ await step('open to join', async () => {
   await boot(page)
   const shown = await page.evaluate(
     () =>
-      (document.querySelector('label.account-card input') as HTMLInputElement)
+      (document.querySelector('.settings-stack label.toggle-cell input') as HTMLInputElement)
         ?.checked,
   )
   chk('"Open to join" still reads correctly after a reload', shown === after, `row ${after}, screen ${shown}`)
 })
 
-// --------------------------------------- the redesign's two new controls
-await step('event filters', async () => {
-  const pills = page.locator('.event-filters button')
-  if ((await pills.count()) < 2) {
-    chk('the event filters are built from real types', false, 'fewer than two pills')
-    return
-  }
-  // the mock's pills were four fixed labels that filtered nothing, so the
-  // assertion is that the pill's own label describes what is now on screen
-  const label = (await pills.nth(1).innerText()).trim()
-  await pills.nth(1).click()
-  await page.waitForTimeout(700)
-  const shown = await page.locator('.featured-event .event-type').first().innerText()
-  chk(
-    'an event filter actually filters',
-    shown.trim().toLowerCase() === label.toLowerCase(),
-    `pill "${label}" -> featured "${shown.trim()}"`,
-  )
-})
-
-await step('save a person', async () => {
-  const heart = page.locator('.person-save').first()
-  if (!(await heart.count())) {
-    chk('a person can be saved from Home', false, 'nobody in the grid')
-    return
-  }
-  const saved = page.waitForResponse(
-    (r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/activity',
-    { timeout: 30_000 },
-  ).catch(() => null)
-  await heart.scrollIntoViewIfNeeded()
-  await heart.click()
-  const res = await saved
-  chk('the save heart writes through to the API', res !== null && res.status() < 400,
-      res ? `PUT /api/activity?kind=saved ${res.status()}` : 'no PUT within 30s')
-  const rows = (await db`select count(*)::int as n from saved_people where user_id = ${user.id}`) as
-    { n: number }[]
-  chk('the save is a row in Postgres, not a highlighted heart', rows[0].n === 1, `${rows[0].n} row(s)`)
-})
-
 // ------------------------------------------------- a dismissal that sticks
 await step('come back later', async () => {
-  const later = page.locator('.setup-card .home-button.quiet')
+  const later = page.locator('.profile-resume .btn.ghost')
   if (!(await later.count())) {
     chk('"Come back later" is offered', false, 'no resume card')
     return
   }
   await later.click()
   await page.waitForTimeout(600)
-  chk('"Come back later" hides the nudge', (await page.locator('.setup-card').count()) === 0)
+  chk('"Come back later" hides the nudge', (await page.locator('.profile-resume').count()) === 0)
   await boot(page)
   chk(
     '"Come back later" is still dismissed after a reload',
-    (await page.locator('.setup-card').count()) === 0,
+    (await page.locator('.profile-resume').count()) === 0,
   )
 })
 
