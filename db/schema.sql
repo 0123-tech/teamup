@@ -537,3 +537,25 @@ drop trigger if exists threads_prune_trg on thread_members;
 create trigger threads_prune_trg
   after delete on thread_members
   for each row execute function threads_prune();
+
+-- Real dates on events, because there were none.
+--
+-- `events.date` is a curated display string with no year in it ('Oct 17-18',
+-- 'Nov 1'), so nothing in the app could tell a past event from an upcoming
+-- one. The whole catalog silently went stale: every event on Home had already
+-- happened, and Home kept advertising them as things to go and do.
+--
+-- Nullable on purpose. These are added to a table that already has rows, and
+-- an event whose date we do not know must still be VISIBLE — hiding a row
+-- because its date is missing would be a worse failure than showing a stale
+-- one, since it looks identical to "there is nothing on campus".
+alter table events add column if not exists starts_on date;
+alter table events add column if not exists ends_on   date;
+
+-- Only set where the `deadline` prose names a firm date. It is not a reason to
+-- hide an event: several of these explicitly admit walk-ins after signups
+-- close, so registration closing and the event being over are different facts.
+alter table events add column if not exists registration_closes_on date;
+
+-- Home and Find ask for upcoming events on every load, ordered by date.
+create index if not exists events_upcoming_idx on events (starts_on);

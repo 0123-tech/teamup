@@ -14,6 +14,14 @@ type CatalogEvent = Omit<CampusEvent, 'teamsForming'>
  * could disagree. Curated by hand today; written by an admin tool later.
  *
  * Ids stay short and human ('e1') because teams reference them.
+ *
+ * `date` is prose for the card and has no year in it. `startsOn` is the real
+ * one — the app filters and sorts on it, and WITHOUT it every event here went
+ * on being advertised on Home months after it happened. A new entry needs
+ * `startsOn` or it will be treated as undated and shown regardless.
+ *
+ * Everything below is fall quarter 2026 and has now passed, so Home shows its
+ * empty state until this list gains future events.
  */
 export const EVENT_CATALOG: CatalogEvent[] = [
   {
@@ -22,6 +30,9 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=800&q=60',
     type: 'Hackathon',
     date: 'Oct 17–18',
+    startsOn: '2026-10-17',
+    endsOn: '2026-10-18',
+    registrationClosesOn: '2026-10-10',
     time: 'Sat 9am – Sun 5pm',
     location: 'Donald Bren Hall',
     mapUrl: 'https://maps.google.com/?q=Donald+Bren+Hall+UCI',
@@ -44,6 +55,8 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&w=800&q=60',
     type: 'Case competition',
     date: 'Oct 25',
+    startsOn: '2026-10-25',
+    registrationClosesOn: '2026-10-20',
     time: '10am – 6pm',
     location: 'Merage School',
     mapUrl: 'https://maps.google.com/?q=Merage+School+of+Business+UCI',
@@ -65,6 +78,8 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=800&q=60',
     type: 'Art & design show',
     date: 'Nov 1',
+    startsOn: '2026-11-01',
+    registrationClosesOn: '2026-10-25',
     time: '6pm – 10pm',
     location: 'Claire Trevor School',
     mapUrl: 'https://maps.google.com/?q=Claire+Trevor+School+of+the+Arts+UCI',
@@ -84,6 +99,7 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&q=60',
     type: 'Research symposium',
     date: 'Nov 8',
+    startsOn: '2026-11-08',
     time: '11am – 4pm',
     location: 'Student Center',
     mapUrl: 'https://maps.google.com/?q=UCI+Student+Center',
@@ -104,6 +120,8 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=60',
     type: 'Pitch night',
     date: 'Nov 13',
+    startsOn: '2026-11-13',
+    registrationClosesOn: '2026-11-06',
     time: '6pm – 9pm',
     location: 'The Cove',
     mapUrl: 'https://maps.google.com/?q=The+Cove+UCI',
@@ -124,6 +142,7 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=800&q=60',
     type: 'Club fair',
     date: 'Oct 21',
+    startsOn: '2026-10-21',
     time: '10am – 3pm',
     location: 'Aldrich Park',
     mapUrl: 'https://maps.google.com/?q=Aldrich+Park+UCI',
@@ -141,6 +160,8 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1559027615-cd4628902d4a?auto=format&fit=crop&w=800&q=60',
     type: 'Service project',
     date: 'Nov 15',
+    startsOn: '2026-11-15',
+    registrationClosesOn: '2026-11-12',
     time: '8am – 2pm',
     location: 'Meet at Ring Road',
     description:
@@ -159,6 +180,8 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&w=800&q=60',
     type: 'Engineering expo',
     date: 'Nov 5',
+    startsOn: '2026-11-05',
+    registrationClosesOn: '2026-10-30',
     time: '12pm – 5pm',
     location: 'Engineering Plaza',
     mapUrl: 'https://maps.google.com/?q=Engineering+Plaza+UCI',
@@ -178,6 +201,8 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     imageUrl: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=60',
     type: 'Health & nursing',
     date: 'Oct 29',
+    startsOn: '2026-10-29',
+    registrationClosesOn: '2026-10-27',
     time: '5pm – 8pm',
     location: 'Sue & Bill Gross Hall',
     mapUrl: 'https://maps.google.com/?q=Sue+and+Bill+Gross+Hall+UCI',
