@@ -36,7 +36,8 @@ const daysSince = (iso: string) =>
 export async function loadUsers(ids: string[]): Promise<User[]> {
   if (ids.length === 0) return []
   const db = sql()
-  const [rowsRaw, skillsRaw, classesRaw, clubsRaw, rolesRaw, interestsRaw, typesRaw, fullRaw] = await Promise.all([
+  const [rowsRaw, skillsRaw, classesRaw, doneRaw, clubsRaw, rolesRaw, interestsRaw, typesRaw, fullRaw] =
+    await Promise.all([
     db`
       select id, email, name, photo_url, year, major, major_id, bio, looking_for,
              commitment, style, match_on_year, open_to_join, totp_enabled, last_active_at
@@ -44,6 +45,11 @@ export async function loadUsers(ids: string[]): Promise<User[]> {
     `,
     db`select user_id, name, level, evidence from user_skills where user_id = any(${ids})`,
     db`select user_id, code, visible from user_classes where user_id = any(${ids})`,
+    // Completed coursework. The write path (PATCH /api/profile) landed without
+    // this read, which is the openToJoin bug exactly: the rows went in and
+    // nothing ever brought them back, so the setup screen reopened empty every
+    // time and looked like it had failed to save.
+    db`select user_id, code from user_completed_classes where user_id = any(${ids})`,
     db`select user_id, club from user_clubs where user_id = any(${ids})`,
     db`select user_id, role from user_roles where user_id = any(${ids})`,
     db`select user_id, event_id from user_event_interest where user_id = any(${ids})`,
@@ -74,6 +80,7 @@ export async function loadUsers(ids: string[]): Promise<User[]> {
   const rows = rowsRaw as UserRow[]
   const skills = skillsRaw as { user_id: string; name: string; level: number; evidence: string | null }[]
   const classes = classesRaw as { user_id: string; code: string; visible: boolean }[]
+  const done = doneRaw as { user_id: string; code: string }[]
   const clubs = clubsRaw as { user_id: string; club: string }[]
   const roles = rolesRaw as { user_id: string; role: string }[]
   const interests = interestsRaw as { user_id: string; event_id: string }[]
@@ -106,13 +113,14 @@ export async function loadUsers(ids: string[]): Promise<User[]> {
     (c) => c.user_id,
     (c): ClassRef => ({ code: c.code, visible: c.visible }),
   )
+  const doneBy = group(done, (c) => c.user_id, (c) => c.code)
   const clubsBy = group(clubs, (c) => c.user_id, (c) => c.club)
   const rolesBy = group(roles, (r) => r.user_id, (r) => r.role)
   const interestsBy = group(interests, (i) => i.user_id, (i) => i.event_id)
   const typesBy = group(types, (t) => t.user_id, (t) => t.type as ProjectType)
 
   return rows.map((row) =>
-    toUser(row, { skillsBy, classesBy, clubsBy, rolesBy, interestsBy, typesBy, onFullTeam }),
+    toUser(row, { skillsBy, classesBy, doneBy, clubsBy, rolesBy, interestsBy, typesBy, onFullTeam }),
   )
 }
 
@@ -123,6 +131,7 @@ export async function loadUser(id: string): Promise<User | undefined> {
 interface Lookups {
   skillsBy: Map<string, Skill[]>
   classesBy: Map<string, ClassRef[]>
+  doneBy: Map<string, string[]>
   clubsBy: Map<string, string[]>
   rolesBy: Map<string, string[]>
   interestsBy: Map<string, string[]>
@@ -143,6 +152,7 @@ function toUser(row: UserRow, l: Lookups): User {
     lookingFor: row.looking_for ?? undefined,
     skills: l.skillsBy.get(row.id) ?? [],
     classes: l.classesBy.get(row.id) ?? [],
+    completedClasses: l.doneBy.get(row.id) ?? [],
     clubs: l.clubsBy.get(row.id) ?? [],
     desiredRoles: l.rolesBy.get(row.id) ?? [],
     commitment: row.commitment as User['commitment'],
