@@ -175,8 +175,10 @@ async function main() {
     await sql.query(
       `insert into events (id, name, type, image_url, date, time, location, map_url,
                            hot, description, deadline, cost, team_rules,
-                           bring, prizes, organizer, contact, registration_url, domains)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+                           bring, prizes, organizer, contact, registration_url, domains,
+                           starts_on, ends_on, registration_closes_on)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
+               $20,$21,$22)
        on conflict (id) do update set
          name = excluded.name, type = excluded.type, image_url = excluded.image_url,
          date = excluded.date, time = excluded.time, location = excluded.location,
@@ -186,13 +188,17 @@ async function main() {
          team_rules = excluded.team_rules, bring = excluded.bring,
          prizes = excluded.prizes, organizer = excluded.organizer,
          contact = excluded.contact, registration_url = excluded.registration_url,
-         domains = excluded.domains, updated_at = now()`,
+         domains = excluded.domains,
+         starts_on = excluded.starts_on, ends_on = excluded.ends_on,
+         registration_closes_on = excluded.registration_closes_on,
+         updated_at = now()`,
       [
         e.id, e.name, e.type, e.imageUrl ?? null, e.date, e.time ?? null, e.location,
         e.mapUrl ?? null, e.hot ?? false, e.description ?? null,
         e.deadline ?? null, e.cost ?? null, e.teamRules ?? null, e.bring ?? null,
         e.prizes ?? null, e.organizer ?? null, e.contact ?? null,
         e.registrationUrl ?? null, e.domains ?? [],
+        e.startsOn ?? null, e.endsOn ?? null, e.registrationClosesOn ?? null,
       ],
     )
   }

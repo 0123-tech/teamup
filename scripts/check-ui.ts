@@ -188,8 +188,22 @@ await step('class chip', async () => {
   )
 })
 
+// An empty catalog is a legitimate state now that past events are filtered
+// out server-side, so this asserts whichever case is actually on screen. A
+// hard failure here would just mean "the real catalog has nothing upcoming",
+// which is not a bug in the app.
 await step('event card', async () => {
-  await page.locator('.hero-event').first().click()
+  const hero = page.locator('.hero-event')
+  if ((await hero.count()) === 0) {
+    const empty = await page.locator('.events-zone .zone-empty').count()
+    chk(
+      'with no upcoming events, Home says so instead of showing a blank band',
+      empty > 0,
+      empty > 0 ? 'empty state shown' : 'no hero card AND no empty copy',
+    )
+    return
+  }
+  await hero.first().click()
   await page.waitForTimeout(800)
   chk('the featured event opens its detail sheet', (await page.locator('[role="dialog"]').count()) > 0)
 })
