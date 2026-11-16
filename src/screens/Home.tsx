@@ -311,6 +311,18 @@ export function Home({ goFind }: { goFind: () => void }) {
         <h2 id="zone1-h" className="section-h">
           {homeCluster ? 'Events for you' : 'Events on campus'}
         </h2>
+        {/* An empty catalog is a real state, and it must not read as a
+            loading bug — the same reason the discovery zone below says so
+            out loud. `backend: 'unavailable'` is a separate dead-end screen,
+            so reaching here means the server answered and had nothing
+            upcoming. Past events are filtered out server-side. */}
+        {state.events.length === 0 && (
+          <p className="zone-empty">
+            Nothing coming up on campus right now. Events show up here as soon as they&apos;re
+            posted, and drop off once they&apos;ve happened.
+          </p>
+        )}
+
         {forYou.length > 0 && heroCard(forYou[0], true)}
         {forYou.length > 1 && (
           <div className="event-rail">{forYou.slice(1).map((e, i) => railCard(e, i))}</div>

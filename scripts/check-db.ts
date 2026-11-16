@@ -140,6 +140,11 @@ for (const [table, column] of [
   ['users', 'email_verified_at'],
   ['users', 'totp_pending_secret'],
   ['users', 'totp_secret'],
+  // Without these, GET /api/events cannot tell a past event from an upcoming
+  // one, and the whole catalog goes on being advertised after it has happened.
+  ['events', 'starts_on'],
+  ['events', 'ends_on'],
+  ['events', 'registration_closes_on'],
 ] as [string, string][]) {
   chk(`${table}.${column} exists`, columnTypes.has(`${table}.${column}`))
 }
@@ -152,6 +157,7 @@ for (const index of [
   'thread_members_user_idx',
   'messages_thread_idx',
   'team_members_user_idx',
+  'events_upcoming_idx',
 ]) {
   chk(`index ${index}`, indexes.has(index))
 }

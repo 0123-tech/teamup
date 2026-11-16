@@ -87,7 +87,27 @@ export interface CampusEvent {
   /** photo backdrop for the Home card — swap in real event imagery later */
   imageUrl?: string
   type: string
+  /**
+   * Display string as curated ('Oct 17-18', 'Nov 1'), with no year in it.
+   *
+   * Never compare this to anything. It is prose for the card, and it is why
+   * every event on Home was months stale: there was no machine-readable date
+   * on an event at all, so nothing COULD filter the past out. `startsOn` is
+   * the one to sort and filter by.
+   */
   date: string
+  /** ISO `YYYY-MM-DD`, the real date the event begins. Sort and filter on this. */
+  startsOn?: string
+  /** ISO `YYYY-MM-DD` for a multi-day event; absent means it ends on startsOn. */
+  endsOn?: string
+  /**
+   * ISO `YYYY-MM-DD` registration closes, when the `deadline` prose names a
+   * firm date. Absent where there is no deadline, or where it is prose a date
+   * cannot capture ('walk-ins welcome', 'submissions closed; attendance open')
+   * — several of these events let you turn up after signups shut, so this
+   * going past does NOT mean the event should disappear.
+   */
+  registrationClosesOn?: string
   time?: string
   location: string
   /** maps link for the venue */
