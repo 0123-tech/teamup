@@ -82,9 +82,15 @@ function Reveal({ children }: { children: ReactNode }) {
 }
 
 /**
- * Home is a three-zone feed: events for your major and classes on top,
- * a visually distinct UCI news block, then campus-wide discovery so the
- * app never feels narrow. Everything keys off the user's stable majorId.
+ * Home is four blocks: events for your major and classes on top, then
+ * campus-wide discovery so the app never feels narrow, then tailored
+ * opportunities, then a visually distinct UCI news block. Everything keys
+ * off the user's stable majorId.
+ *
+ * Discovery sits ABOVE opportunities deliberately. Real students are what
+ * the app is for, and `Opportunities` still renders seeded listings whose
+ * CTA is disabled ("Sample listing — not claimable"), so putting it first
+ * led the page with the one block you cannot act on.
  */
 export function Home({ goFind }: { goFind: () => void }) {
   const {
@@ -299,7 +305,7 @@ export function Home({ goFind }: { goFind: () => void }) {
         </button>
       </div>
 
-      {/* ZONE 1 — events for your major & classes: hero + rail, sky-paper band */}
+      {/* events for your major & classes: hero + rail, sky-paper band */}
       <section aria-labelledby="zone1-h" className="events-zone">
         <span className="overline">What&apos;s happening</span>
         <h2 id="zone1-h" className="section-h">
@@ -325,17 +331,7 @@ export function Home({ goFind }: { goFind: () => void }) {
         </div>
       </section>
 
-      {/* OPPORTUNITIES — tailored perks, clubs, workshops */}
-      <Reveal>
-        <Opportunities />
-      </Reveal>
-
-      {/* ZONE 2 — campus bulletin, visually its own block */}
-      <Reveal>
-        <NewsBlock />
-      </Reveal>
-
-      {/* ZONE 3 — discovery beyond your major */}
+      {/* discovery beyond your major — people before perks, see the note above */}
       <section aria-labelledby="zone3-h" className="discover-zone">
         <span className="overline">Your campus</span>
         <h2 id="zone3-h" className="section-h">
@@ -414,6 +410,16 @@ export function Home({ goFind }: { goFind: () => void }) {
         )}
 
       </section>
+
+      {/* OPPORTUNITIES — tailored perks, clubs, workshops */}
+      <Reveal>
+        <Opportunities />
+      </Reveal>
+
+      {/* campus bulletin, visually its own block */}
+      <Reveal>
+        <NewsBlock />
+      </Reveal>
 
       {/* settings: L1 action cards on canvas — act-on-this zones stay light */}
       <section className="settings-stack" aria-label="Your settings">
