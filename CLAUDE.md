@@ -19,6 +19,7 @@ npm run lint
 npm run check       # pure-logic checks: ranking + team rules. No server needed.
 npm run db:check    # does the database match the code? (dev branch)
 npm run check:api   # END-TO-END with real accounts against a running server
+npm run check:ui    # clicks Home's controls in a real browser, same server
 ```
 
 `npm run check:api` is the one that matters most for anything touching the
@@ -33,6 +34,30 @@ below.
 ## Things that will bite you
 
 These are all deliberate. Each one looks like a bug or an oversight and isn't.
+
+### A stored preference needs BOTH halves wired, and only one was
+
+`openToJoin` wrote correctly and was never read back. The store kept its own
+top-level flag initialised to `true`, `toUser` in `api/_lib/users.ts` selected
+`open_to_join` and then didn't map it onto the user, and the toggle's patch
+was cast `as Partial<User>` for a key the type didn't have — so nothing
+anywhere complained.
+
+What that looked like: the switch came up **on** for everyone on every load,
+whatever the row said. And `GET /api/users` really does filter
+`where open_to_join`, so anyone whose row was `false` was invisible in Find
+while their own screen told them they were visible. Tapping the switch sent
+`false` again, because the flag it negated had just been reset to `true`.
+
+It now lives on the user next to `matchOnYear`, read as
+`state.me.openToJoin !== false`. **If you add a stored preference, assert the
+read, not just the write** — `npm run check:ui` does it by toggling, reading
+the row out of Postgres, reloading and comparing the screen to the row.
+
+The per-device twin of this is `profilePromptDismissed`, which is deliberately
+NOT on the user: it is localStorage (`teamup.profilePrompt.dismissed`), because
+dismissing a nudge on a laptop shouldn't dismiss it on a phone. It used to be
+in memory only, which made "come back later" mean "come back on reload".
 
 ### The app is for every major, not just ICS
 
@@ -315,9 +340,22 @@ without that would silently split the body on its semicolons.
 ```bash
 npm run phone                      # phone-sized WebKit window
 npm run phone -- "iPhone SE"       # small screen — breaks layouts first
+npm run phone -- --as me@uci.edu   # open it already signed in
 npm run dev:lan                    # serve on the LAN for a real device
 npm run ios                        # the real iOS Simulator (needs Xcode)
 ```
+
+`--as` mints a session row and seeds the bearer token the Capacitor build
+already reads from localStorage, so the window opens past the gate. It needs
+`DATABASE_URL` — which is the whole argument for it, the same one check-api.ts
+makes: a local script with database access is taking a door an attacker has no
+key to. It adds nothing to the API and skips no check the API makes. Reach for
+it when email delivery isn't configured and the gate is a dead end.
+
+The default URL is **127.0.0.1**, not `localhost`. On macOS `localhost`
+resolves to `::1` first, so any other project holding port 3000 on IPv6
+answers instead — which renders somebody else's app inside what looks like
+your TeamUp window. `vercel dev` listens on IPv4.
 
 `npm run ios` is the real thing — the Capacitor native shell, the iOS WebKit
 build, real safe-area insets, the real keyboard, iOS scroll physics. It

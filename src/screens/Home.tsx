@@ -227,10 +227,13 @@ export function Home({ goFind }: { goFind: () => void }) {
     <div className="screen home">
       <header className="screen-head row hero">
         <div>
+          <span className="overline">
+            <i aria-hidden="true" /> Made for Anteaters
+          </span>
           <h1>
-            Find your
+            Big ideas.
             <br />
-            next team.
+            Better <em>together.</em>
           </h1>
           <p className="subtitle">
             {homeCluster
@@ -277,6 +280,10 @@ export function Home({ goFind }: { goFind: () => void }) {
         </section>
       )}
 
+      {/* Every figure here is counted, not written down: events and people
+          are row counts, teamsForming is summed from the rosters the API
+          returns. A stat strip is exactly where an invented number would
+          never be questioned, so none of them are. */}
       <div className="stat-row" aria-label="This week at a glance">
         <span className="stat-block">
           <strong>{state.events.length}</strong> events
@@ -287,10 +294,14 @@ export function Home({ goFind }: { goFind: () => void }) {
         <span className="stat-block">
           <strong>{state.users.length}</strong> people scouting
         </span>
+        <button className="stat-jump" onClick={goFind}>
+          See who&apos;s here <ChevronIcon size={15} />
+        </button>
       </div>
 
       {/* ZONE 1 — events for your major & classes: hero + rail, sky-paper band */}
       <section aria-labelledby="zone1-h" className="events-zone">
+        <span className="overline">What&apos;s happening</span>
         <h2 id="zone1-h" className="section-h">
           {homeCluster ? 'Events for you' : 'Events on campus'}
         </h2>
@@ -326,6 +337,7 @@ export function Home({ goFind }: { goFind: () => void }) {
 
       {/* ZONE 3 — discovery beyond your major */}
       <section aria-labelledby="zone3-h" className="discover-zone">
+        <span className="overline">Your campus</span>
         <h2 id="zone3-h" className="section-h">
           Around campus
         </h2>
@@ -410,8 +422,8 @@ export function Home({ goFind }: { goFind: () => void }) {
             <h3>Open to join</h3>
             <span className="bento-meta">Let others find you without building a court.</span>
           </span>
-          <span className={`switch ${state.openToJoin ? 'on' : ''}`}>
-            <input type="checkbox" checked={state.openToJoin} onChange={toggleOpenToJoin} />
+          <span className={`switch ${state.me.openToJoin !== false ? 'on' : ''}`}>
+            <input type="checkbox" checked={state.me.openToJoin !== false} onChange={toggleOpenToJoin} />
           </span>
         </label>
         <button className="bento-card toggle-cell" onClick={() => setSettingsOpen(true)}>
