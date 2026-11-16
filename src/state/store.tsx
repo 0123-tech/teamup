@@ -93,7 +93,6 @@ interface State {
   /** group threads, projected from `threads` — see syncState */
   groups: GroupChat[]
   findScope: FindScope
-  openToJoin: boolean
   /** the team-creation overlay; eventId prefills the event beat */
   courtFlow: { open: boolean; eventId?: string }
   seenMatchIds: string[]
@@ -110,6 +109,32 @@ interface State {
 }
 
 /** empty. Everything real arrives from GET /api/state. */
+/**
+ * "Come back later" on the profile nudge.
+ *
+ * Per-device, so it lives in localStorage rather than on the user: it is a
+ * UI preference about one browser, not a fact about the account, and giving
+ * it a column would mean dismissing it on a laptop also dismissed it on a
+ * phone. It used to be in memory only, which made "come back later" mean
+ * "come back on the next reload".
+ */
+const DISMISS_KEY = 'teamup.profilePrompt.dismissed'
+const readDismissed = (): boolean => {
+  // Safari private mode throws on ACCESS, not on use
+  try {
+    return window.localStorage.getItem(DISMISS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+const rememberDismissed = () => {
+  try {
+    window.localStorage.setItem(DISMISS_KEY, '1')
+  } catch {
+    // a dismissal we can't store just comes back next load; nothing breaks
+  }
+}
+
 const initialState: State = {
   me: BLANK_ME,
   myId: '',
@@ -125,12 +150,11 @@ const initialState: State = {
   messages: [],
   groups: [],
   findScope: { kind: 'all' },
-  openToJoin: true,
   courtFlow: { open: false },
   seenMatchIds: [],
   repliedThreads: [],
   readAt: {},
-  profilePromptDismissed: false,
+  profilePromptDismissed: readDismissed(),
   backend: 'checking',
   hydrated: false,
 }
@@ -165,7 +189,6 @@ type Action =
   | { type: 'removeMember'; teamId: string; userId: string }
   | { type: 'setActiveTeam'; id: string }
   | { type: 'setScope'; scope: FindScope }
-  | { type: 'toggleOpenToJoin' }
   | { type: 'openCourtFlow'; eventId?: string }
   | { type: 'closeCourtFlow' }
   | { type: 'send'; message: Message }
@@ -334,8 +357,6 @@ function reducer(state: State, action: Action): State {
       return { ...state, activeTeamId: action.id }
     case 'setScope':
       return { ...state, findScope: action.scope }
-    case 'toggleOpenToJoin':
-      return { ...state, openToJoin: !state.openToJoin }
     case 'openCourtFlow':
       return { ...state, courtFlow: { open: true, eventId: action.eventId } }
     case 'closeCourtFlow':
@@ -709,6 +730,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'setActiveTeam', id })
   }, [])
   const dismissProfilePrompt = useCallback(() => {
+    rememberDismissed()
     dispatch({ type: 'dismissProfilePrompt' })
   }, [])
   const openCourtFlow = useCallback((eventId?: string) => {
@@ -905,9 +927,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         conflictForEvent(state.teams, state.members, ME_ID, eventId, exceptTeamId),
 
       setScope,
+      // Stored on the user, so it goes through the same dispatch+persist
+      // path as every other profile field. The old version kept its own
+      // top-level flag AND cast the patch to Partial<User> for a key the
+      // type didn't have, so the PATCH went out and nothing ever read the
+      // answer back.
       toggleOpenToJoin: () => {
-        dispatch({ type: 'toggleOpenToJoin' })
-        persistMe({ openToJoin: !state.openToJoin } as Partial<User>)
+        const next = state.me.openToJoin === false
+        dispatch({ type: 'updateMe', patch: { openToJoin: next } })
+        persistMe({ openToJoin: next })
       },
       openCourtFlow,
       closeCourtFlow,

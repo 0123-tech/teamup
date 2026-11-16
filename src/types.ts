@@ -57,6 +57,15 @@ export interface User {
   style?: number[]
   /** opt-out for the soft year-proximity factor; default true. Never a hard filter. */
   matchOnYear?: boolean
+  /**
+   * "let others find you without building a court"; default true.
+   *
+   * It lives on the user, not in UI state, because it is a stored preference
+   * like matchOnYear. It used to be a top-level store field initialised to
+   * true, which meant the switch always came up ON no matter what the row
+   * said — the write worked and the read never happened.
+   */
+  openToJoin?: boolean
   /** self-serve 2FA for the TeamUp account (TOTP secret, base32) */
   totpSecret?: string
   totpEnabled?: boolean

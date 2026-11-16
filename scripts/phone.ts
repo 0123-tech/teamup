@@ -13,9 +13,22 @@
  * phone dimensions, tap-target sizing, touch-vs-hover code paths, and JS
  * errors that only show up in WebKit.
  *
- *   npm run phone                          iPhone 15 Pro, localhost:3000
+ *   npm run phone                          iPhone 15 Pro, 127.0.0.1:3000
  *   npm run phone -- "iPhone SE"           a small screen, which breaks layouts first
  *   npm run phone -- "iPhone 15 Pro Max" https://teamup-delta.vercel.app
+ *   npm run phone -- --as me@uci.edu       open already signed in as that account
+ *
+ * 127.0.0.1 rather than localhost on purpose: on macOS `localhost` resolves
+ * to ::1 first, and any other project holding port 3000 on IPv6 will answer
+ * instead of this one — which looks like TeamUp rendering somebody else's
+ * app. `vercel dev` listens on IPv4.
+ *
+ * --as mints a session row straight in the database and seeds the bearer
+ * token the Capacitor build already reads from localStorage. It needs
+ * DATABASE_URL, which is the point: it is the same reasoning as check-api.ts,
+ * a local script with database access taking a door an attacker has no key
+ * to. It adds nothing to the API and skips no check the API makes. Use it
+ * when email delivery isn't set up and the gate is a dead end.
  *
  * WHAT IT LIES ABOUT — do not draw conclusions about any of these here:
  *   - safe-area insets: `env(safe-area-inset-*)` is 0, so the notch and
@@ -32,14 +45,19 @@
  * For any of those: a real iPhone over the LAN (`npm run dev:lan`), or the
  * iOS Simulator, which needs Xcode — not just the Command Line Tools.
  */
+import { neon } from '@neondatabase/serverless'
 import { devices, webkit } from 'playwright'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const args = process.argv.slice(2)
+const argv = process.argv.slice(2)
+const asAt = argv.indexOf('--as')
+const asEmail = asAt >= 0 ? argv[asAt + 1] : undefined
+const args = argv.filter((_, i) => i !== asAt && i !== asAt + 1)
 const deviceName = args.find((a) => !a.startsWith('http')) ?? 'iPhone 15 Pro'
-const url = args.find((a) => a.startsWith('http')) ?? 'http://localhost:3000'
+const url = args.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:3000'
 
 const device = devices[deviceName]
 if (!device) {
@@ -60,6 +78,38 @@ const context = await webkit.launchPersistentContext(profile, {
   args: [],
 })
 
+// --as: become an existing account without going through the emailed code
+let signedInAs: string | undefined
+if (asEmail) {
+  const dbUrl = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL
+  if (!dbUrl) {
+    console.error('  --as needs DATABASE_URL — put it in .env.local, which npm run phone loads.')
+    process.exit(1)
+  }
+  const db = neon(dbUrl)
+  const rows = (await db`select id from users where lower(email) = ${asEmail.toLowerCase()}`) as {
+    id: string
+  }[]
+  if (!rows[0]) {
+    console.error(`  No account for ${asEmail} in that database.`)
+    process.exit(1)
+  }
+  const token = randomBytes(32).toString('base64url')
+  await db`
+    insert into sessions (token_hash, user_id, expires_at, user_agent)
+    values (${createHash('sha256').update(token).digest('hex')}, ${rows[0].id},
+            ${new Date(Date.now() + 86_400_000).toISOString()}, 'npm run phone --as')
+  `
+  await context.addInitScript((t: string) => {
+    try {
+      window.localStorage.setItem('teamup.session', t)
+    } catch {
+      /* private mode — the cookie would have to carry it instead */
+    }
+  }, token)
+  signedInAs = asEmail
+}
+
 const page = context.pages()[0] ?? (await context.newPage())
 
 // Surface page errors in the terminal — on a phone there's no console to open,
@@ -76,7 +126,8 @@ page.on('requestfailed', (req) =>
 
 console.log(`\n  ${deviceName}  ${device.viewport.width}×${device.viewport.height} @${device.deviceScaleFactor}x`)
 console.log(`  WebKit (Safari's engine), touch ${device.hasTouch ? 'on' : 'off'}`)
-console.log(`  → ${url}\n`)
+console.log(`  → ${url}`)
+console.log(signedInAs ? `  signed in as ${signedInAs} (24h session)\n` : '')
 console.log('  Page errors appear here. Close the window to exit.\n')
 
 try {

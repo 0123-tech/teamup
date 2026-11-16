@@ -72,8 +72,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
               <strong>Open to join</strong>
               <span>Let others find you without building a court.</span>
             </div>
-            <span className={`switch ${state.openToJoin ? 'on' : ''}`}>
-              <input type="checkbox" checked={state.openToJoin} onChange={toggleOpenToJoin} />
+            <span className={`switch ${state.me.openToJoin !== false ? 'on' : ''}`}>
+              <input type="checkbox" checked={state.me.openToJoin !== false} onChange={toggleOpenToJoin} />
             </span>
           </div>
 
