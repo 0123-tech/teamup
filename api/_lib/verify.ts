@@ -72,7 +72,7 @@ export async function checkCode(email: string, code: string): Promise<void> {
   `) as { code_hash: string; expires_at: string; attempts: number }[]
   const row = rows[0]
 
-  if (!row) throw badRequest('Ask for a new code — that one has expired or was already used.')
+  if (!row) throw badRequest('Ask for a new code. That one has expired or was already used.')
   if (new Date(row.expires_at).getTime() < Date.now()) {
     await sql()`delete from email_codes where email = ${email}`
     throw badRequest('That code has expired. Ask for a new one.')

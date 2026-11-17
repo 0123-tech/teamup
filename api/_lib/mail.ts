@@ -82,7 +82,7 @@ export const signInCode = (code: string, minutes: number): Mail => ({
     '',
     `It expires in ${minutes} minutes and works once.`,
     '',
-    "If you didn't try to sign in, you can ignore this email — somebody typed",
+    "If you didn't try to sign in, you can ignore this email. Somebody typed",
     'your address and this is what stopped them getting in.',
   ].join('\n'),
   html: [
@@ -91,7 +91,7 @@ export const signInCode = (code: string, minutes: number): Mail => ({
     `<p style="font-size:34px;font-weight:700;letter-spacing:5px;margin:18px 0">${code}</p>`,
     `<p style="font-size:14px;color:#666">Expires in ${minutes} minutes. Works once.</p>`,
     '<p style="font-size:13px;color:#888;margin-top:22px">If you didn’t try to sign in, ',
-    'you can ignore this email — somebody typed your address, and this is what ',
+    'you can ignore this email. Somebody typed your address, and this is what ',
     'stopped them getting in.</p>',
     '</div>',
   ].join(''),

@@ -9220,3 +9220,43 @@ button.bento-card.toggle-cell {
   box-shadow: 0 0 0 4px rgba(23, 53, 107, 0.12);
   background-color: #fff;
 }
+
+/* ---------- a notice you can close ---------- */
+.notice.closable {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 10px 12px 14px;
+  border-radius: var(--r-md);
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.notice.closable p {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice.closable .gate-link {
+  font-weight: 700;
+}
+
+/* 28px circle with the hit area padded out to 44 */
+.notice-close {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(122, 90, 16, 0.12);
+  color: var(--gold-ink);
+}
+
+.notice-close::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}

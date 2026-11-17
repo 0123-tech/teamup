@@ -122,7 +122,7 @@ export function EventDetail({
                   You&apos;re already on <strong>{conflict.team.name}</strong> for this event.
                   Joining another means leaving it
                   {conflict.wouldDisband
-                    ? ' — and since you\u2019re its only member, it would be disbanded.'
+                    ? '. You\u2019re its only member, so it would be disbanded.'
                     : ', and naming a new owner if it\u2019s yours.'}
                 </p>
               )}
