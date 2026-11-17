@@ -301,7 +301,9 @@ export function CourtRing({
                 <b className="plate-rating">{s.rating ?? p.code}</b>
                 <span className="plate-name">
                   {s.user.name.split(' ')[0]}
-                  <em>{s.matched ? p.role : 'waiting'}</em>
+                  {/* the role they actually hold. This printed the POSITION's flavour
+                      label, so a Designer in the first seat read "Researcher" */}
+                  <em>{s.matched ? (s.roleLabel ?? p.role) : 'waiting'}</em>
                 </span>
               </span>
             </div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useStore } from '../state/store'
 import { fetchCourses } from '../api/client'
-import { MAJORS, SKILL_CLUSTERS } from '../data/domains'
+import { MAJORS, SKILL_CLUSTERS, clusterOf } from '../data/domains'
 import { CLUB_LIST } from '../data/seed'
 import type { ClassRef, Skill, SkillLevel } from '../types'
 import { avatarHueFor, AVATAR_HUES } from './Avatar'
@@ -87,17 +87,32 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: () =
 }
 
 const clusterIcons: IconName[] = ['briefcase','building','palette','tool','calendar','heart','users','flask','code','rocket','pen']
-const categories = SKILL_CLUSTERS.map((cluster, index) => ({name:cluster.label, icon:clusterIcons[index], skills:cluster.skills}))
+/** one tint per area, so the list reads as eleven different things and not eleven grey rows */
+const clusterHues = [212, 28, 320, 262, 158, 350, 190, 92, 232, 12, 44]
+const categories = SKILL_CLUSTERS.map((cluster, index) => ({id:cluster.id, name:cluster.label, icon:clusterIcons[index], hue:clusterHues[index], skills:cluster.skills}))
 const generalSkills = ['Public Speaking', 'Writing', 'Project Management', 'Social Media', 'Event Planning']
+const allSkills = [...new Set([...categories.flatMap(c => c.skills), ...generalSkills])]
 /** must match PHOTO_MAX in api/profile.ts — the API rejects anything longer */
 const PHOTO_MAX = 8000
 
 const roles = [
-  ['Builder', 'hammer'], ['Designer', 'layout'], ['Researcher', 'flask'], ['Writer', 'pen'], ['Presenter', 'mic'], ['Organiser', 'calendar'], ['Analyst', 'chart'],
-] as [string, IconName][]
+  ['Builder', 'hammer', 'Makes the thing actually work', 212],
+  ['Designer', 'layout', 'Shapes how it looks and feels', 320],
+  ['Researcher', 'flask', 'Digs up what’s true', 158],
+  ['Writer', 'pen', 'Puts it into words', 28],
+  ['Presenter', 'mic', 'Sells it to the room', 350],
+  ['Organiser', 'calendar', 'Keeps everyone on track', 92],
+  ['Analyst', 'chart', 'Finds the story in the numbers', 262],
+] as [string, IconName, string, number][]
 const commitments = [
-  ['Casual', 'A few hours', 'clock'], ['Steady', 'Weekly rhythm', 'calendar'], ['Serious', 'High priority', 'flag'], ['All-in', 'Fully committed', 'rocket'],
-] as [string, string, IconName][]
+  ['Casual', 'A few hours when I can'], ['Steady', 'A regular weekly rhythm'], ['Serious', 'A high priority this term'], ['All-in', 'Whatever it takes'],
+] as [string, string][]
+const stages = [
+  ['About you', 'The basics your future teammates see first.'],
+  ['Your skills', 'Pick what you bring. Teams are built on what’s different, so a short honest list beats a long one.'],
+  ['Team style', 'How you like to work, so habits line up.'],
+  ['Campus life', 'The classes and clubs you’d team up in.'],
+]
 const preferences = [
   { q: 'Starting a project', a: ['Plan it first', 'Figure it out'], icons: ['layout', 'rocket'] },
   { q: 'Best working hours', a: ['Mornings', 'Late nights'], icons: ['sun', 'moon'] },
@@ -118,7 +133,6 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
   const [matchYear, setMatchYear] = useState(me.matchOnYear !== false)
   const [photo, setPhoto] = useState(me.photoUrl || '')
   const [errors, setErrors] = useState<Record<string,string>>({})
-  const [category, setCategory] = useState(0)
   const [skills, setSkills] = useState<Record<string, number>>(Object.fromEntries(me.skills.map(s => [s.name,s.level])))
   const [customSkill, setCustomSkill] = useState('')
   const [selectedRoles, setSelectedRoles] = useState<string[]>(me.desiredRoles ?? [])
@@ -127,13 +141,10 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
   const [answers, setAnswers] = useState<Record<number,string>>(() => Object.fromEntries((me.style ?? []).map((v,i) => [i, preferences[i]?.a[v > 0.5 ? 1 : 0]])))
   const [lookingFor, setLookingFor] = useState(me.lookingFor ?? '')
   const [classes, setClasses] = useState<ClassRef[]>(me.classes)
-  const [completedClasses, setCompletedClasses] = useState<string[]>(me.completedClasses ?? [])
   const [clubs, setClubs] = useState<string[]>(me.clubs ?? [])
   const [classQuery, setClassQuery] = useState('')
-  const [completedQuery, setCompletedQuery] = useState('')
   const [clubQuery, setClubQuery] = useState('')
   const [courseHits, setCourseHits] = useState<{code:string;title:string}[]>([])
-  const [completedHits, setCompletedHits] = useState<{code:string;title:string}[]>([])
   const [searching, setSearching] = useState(false)
   const [showCompletion, setShowCompletion] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -169,18 +180,6 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
     },180)
     return () => {controller.abort();window.clearTimeout(timer)}
   },[classQuery])
-  useEffect(() => {
-    const q = completedQuery.trim()
-    if (q.length < 2) {setCompletedHits([]);return}
-    const controller = new AbortController()
-    const timer = window.setTimeout(async () => {
-      const fetched = await fetchCourses(q,controller.signal)
-      if (controller.signal.aborted) return
-      setCompletedHits(fetched.length ? fetched : [])
-    },180)
-    return () => {controller.abort();window.clearTimeout(timer)}
-  },[completedQuery])
-
   function persist() {
     const mappedYear = ({'First year':'1st year','Second year':'2nd year','Third year':'3rd year','Fourth year':'4th year','Graduate':'Grad','Prefer not to say':''} as Record<string,string>)[year] ?? year
     const majorRecord = MAJORS.find(m => m.name === major)
@@ -194,7 +193,10 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
       desiredRoles:selectedRoles,commitment: Math.max(1,commitments.findIndex(c => c[0] === commitment)+1) as 1|2|3|4,
       lookingFor:lookingFor.trim() || undefined,
       style: quizComplete ? preferences.map((p,i) => answers[i] === p.a[1] ? 0.8 : 0.2) : me.style,
-      classes,completedClasses,clubs,
+      // `completedClasses` is deliberately absent. The screen no longer asks
+      // for it, and PATCH /api/profile only rewrites that table when the key
+      // is present — so sending nothing leaves what people already entered.
+      classes,clubs,
     })
   }
   function go(next:number) {
@@ -252,27 +254,26 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
   if (showCompletion) return <div className="figma-profile setup-overlay" ref={shellRef}><Completion name={name} major={major} year={year} initials={initials} photo={photo} hue={hue} cssHue={cssHue} skills={selectedSkillEntries.map(([s])=>s)} roles={selectedRoles} onEdit={() => {setShowCompletion(false);setStage(0)}} onExplore={onDone}/></div>
   return <div className="figma-profile setup-overlay" ref={shellRef} role="dialog" aria-modal="true" aria-label="Set up your profile">
     <div className="app-shell">
-      <header className="topbar"><button className="finish-later" onClick={() => {persist();onDone()}}>Finish later</button></header>
+      <header className="topbar">
+        {/* Four segments, not four numbered tabs. The tabs sat in a
+            three-column grid, so step 4 wrapped onto a row of its own. */}
+        <nav className="progress" aria-label="Setup progress">{stages.map(([title],i) => <button key={title} aria-label={`Step ${i+1}: ${title}`} aria-current={i === stage ? 'step' : undefined} className={i <= stage ? 'done' : ''} disabled={!editMode && i >= stage} onClick={() => go(i)}><span/></button>)}</nav>
+        <button className="finish-later" onClick={() => {persist();onDone()}}>{editMode ? 'Done' : 'Finish later'}</button>
+      </header>
       <main className="onboarding">
-        <div className="intro"><h1>{['About you','Your skills','Team style','Campus life'][stage]}</h1><div className="stage-count">{String(stage+1).padStart(2,'0')}<span>/04</span></div></div>
-        <nav className="progress" aria-label="Onboarding progress">{['About','Skills','Style','Campus'].map((title,i) => <button key={title} className={`${i === stage ? 'active' : ''} ${i < stage ? 'done' : ''}`} onClick={() => i < stage && go(i)}><span>{i < stage ? <Icon name="check" size={14}/> : i+1}</span><b>{title}</b></button>)}</nav>
+        <div className="intro"><span className="section-kicker">Step {stage+1} of 4</span><h1>{stages[stage][0]}</h1><p>{stages[stage][1]}</p></div>
         <div key={stage} className={`stage stage-${direction}`}>
           {stage === 0 && <><AboutStage {...{name,setName,year,setYear,major,setMajor,bio,setBio,matchYear,setMatchYear,initials,hue,cssHue,photo,setPhoto,upload,fileRef,errors}}/>{errors.photo && <p className="error">{errors.photo}</p>}</>}
-          {stage === 1 && <SkillsStage {...{category,setCategory,skills,addSkill,removeSkill,setSkills,selectedSkillEntries,customSkill,setCustomSkill,addCustomSkill}}/>}
+          {stage === 1 && <SkillsStage {...{major,skills,addSkill,removeSkill,setSkills,selectedSkillEntries,customSkill,setCustomSkill,addCustomSkill}}/>}
           {stage === 2 && <TeamStage {...{selectedRoles,setSelectedRoles,commitment,setCommitment,prefIndex,setPrefIndex,answers,setAnswers,lookingFor,setLookingFor}}/>}
           {stage === 3 && <section className="campus-layout">
-            <div className="campus-card"><div className="section-heading"><div><span className="section-kicker">Your experience</span><h2>Completed courses</h2></div></div>
-              <div className="search-input"><Icon name="search" size={18}/><input value={completedQuery} onChange={e=>setCompletedQuery(e.target.value)} placeholder="Search courses you've taken…" aria-label="Search completed courses"/></div>
-              {completedQuery.trim().length >= 2 && <div className="campus-suggestions">{completedHits.filter(c=>!completedClasses.includes(c.code)).slice(0,5).map(c=><button key={c.code} onClick={()=>{if(completedClasses.length<40)setCompletedClasses(prev=>[...prev,c.code]);setCompletedQuery('')}}><b>{c.code}</b><small>{c.title}</small><Icon name="plus" size={17}/></button>)}<button onClick={()=>{const code=completedQuery.trim().toUpperCase().slice(0,20);if(code && completedClasses.length<40 && !completedClasses.includes(code))setCompletedClasses(prev=>[...prev,code]);setCompletedQuery('')}}>Add "{completedQuery.trim().toUpperCase().slice(0,20)}"</button></div>}
-              <div className="campus-chips">{completedClasses.map(code=><button key={code} onClick={()=>setCompletedClasses(prev=>prev.filter(x=>x!==code))}>{code} ×</button>)}</div>
-            </div>
-            <div className="campus-card"><div className="section-heading"><div><span className="section-kicker">This term</span><h2>Current classes</h2></div><small>Choose who can see each class</small></div>
+            <div className="campus-card"><div className="section-heading"><div><span className="section-kicker">This term</span><h2>Current classes</h2></div></div>
               <div className="search-input"><Icon name="search" size={18}/><input value={classQuery} onChange={e=>setClassQuery(e.target.value)} placeholder="Search UCI courses…" aria-label="Search current courses"/></div>
               {searching && <p className="campus-hint">Searching courses…</p>}
               {classQuery.trim().length>=2 && <div className="campus-suggestions">{courseHits.filter(c=>!classes.some(x=>x.code===c.code)).slice(0,6).map(c=><button key={c.code} onClick={()=>{if(classes.length<12)setClasses(prev=>[...prev,{code:c.code,visible:true}]);setClassQuery('')}}><b>{c.code}</b><small>{c.title}</small><Icon name="plus" size={17}/></button>)}<button onClick={()=>{const code=classQuery.trim().toUpperCase().slice(0,20);if(code && classes.length<12 && !classes.some(c=>c.code===code))setClasses(prev=>[...prev,{code,visible:true}]);setClassQuery('')}}>Add "{classQuery.trim().toUpperCase().slice(0,20)}"</button></div>}
-              <div className="campus-classes">{classes.map(c=><div className="campus-class" key={c.code}><button className="campus-remove" aria-label={`Remove ${c.code}`} onClick={()=>setClasses(prev=>prev.filter(x=>x.code!==c.code))}><Icon name="close" size={15}/></button><b>{c.code}</b><span>{c.visible?'Visible':'Hidden'}</span><Toggle label={`Visibility for ${c.code}`} checked={c.visible} onChange={()=>setClasses(prev=>prev.map(x=>x.code===c.code?{...x,visible:!x.visible}:x))}/></div>)}{!classes.length && <p className="campus-hint">No classes added yet.</p>}</div>
+              <div className="campus-classes">{classes.map(c=><div className="campus-class" key={c.code}><button className="campus-remove" aria-label={`Remove ${c.code}`} onClick={()=>setClasses(prev=>prev.filter(x=>x.code!==c.code))}><Icon name="close" size={15}/></button><b>{c.code}</b><span>{c.visible?'Visible':'Hidden'}</span><Toggle label={`Visibility for ${c.code}`} checked={c.visible} onChange={()=>setClasses(prev=>prev.map(x=>x.code===c.code?{...x,visible:!x.visible}:x))}/></div>)}{classes.length ? <p className="campus-hint">Switch a class off to keep it private.</p> : <p className="campus-hint">No classes yet. Add the ones you’d want a project partner in.</p>}</div>
             </div>
-            <div className="campus-card"><div className="section-heading"><div><span className="section-kicker">Your community</span><h2>Clubs & organizations</h2></div><small>Optional</small></div>
+            <div className="campus-card"><div className="section-heading"><div><span className="section-kicker">Your community</span><h2>Clubs & organizations</h2></div></div>
               <div className="search-input"><Icon name="search" size={18}/><input value={clubQuery} onChange={e=>setClubQuery(e.target.value)} placeholder="Find a club…" aria-label="Search clubs"/></div>
               {clubQuery.trim() && <div className="campus-suggestions">{CLUB_LIST.filter(c=>c.toLowerCase().includes(clubQuery.toLowerCase())&&!clubs.includes(c)).slice(0,5).map(c=><button key={c} onClick={()=>{if(clubs.length<8)setClubs(prev=>[...prev,c]);setClubQuery('')}}>{c}<Icon name="plus" size={17}/></button>)}<button onClick={()=>{const club=clubQuery.trim().slice(0,40);if(club && clubs.length<8 && !clubs.includes(club))setClubs(prev=>[...prev,club]);setClubQuery('')}}>Add "{clubQuery.trim().slice(0,40)}"</button></div>}
               <div className="campus-chips">{clubs.map(c=><button key={c} onClick={()=>setClubs(prev=>prev.filter(x=>x!==c))}>{c} ×</button>)}</div>
@@ -280,7 +281,7 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
           </section>}
         </div>
       </main>
-      <footer className="bottom-nav"><Button variant="secondary" icon="back" onClick={()=>go(stage-1)} disabled={stage===0}>Back</Button><div className="nav-hint">{stage===3?'Last step':`${3-stage} left`}</div><Button icon={stage===3?'spark':'arrow'} onClick={()=>go(stage+1)}>{stage===3?(editMode?'Save changes':'Finish'):'Continue'}</Button></footer>
+      <footer className="bottom-nav"><Button variant="secondary" icon="back" onClick={()=>go(stage-1)} disabled={stage===0}>Back</Button><Button icon={stage===3?'spark':'arrow'} onClick={()=>go(stage+1)}>{stage===3?(editMode?'Save changes':'Finish'):'Continue'}</Button></footer>
     </div>
   </div>
 }
@@ -296,7 +297,7 @@ function AboutStage(props: any) {
   return <section className="about-grid">
     <div className="profile-card">
       <div className="avatar" style={{ backgroundColor: cssHue(hue) }}>{hasPhoto ? <img src={photo} alt="Profile preview"/> : <span>{initials}</span>}<button aria-label="Upload photo" onClick={() => fileRef.current?.click()}><Icon name="camera" size={17}/></button></div>
-      <div className="avatar-copy"><h2>Your profile photo</h2><p>Show your future teammates who you are.</p><Button variant="secondary" onClick={() => fileRef.current?.click()}>Upload photo</Button><input ref={fileRef} hidden type="file" accept="image/*" onChange={upload}/></div>
+      <div className="avatar-copy"><button className="photo-link" onClick={() => fileRef.current?.click()}>{hasPhoto ? 'Change photo' : 'Add a photo'}</button><span>or pick a colour</span><input ref={fileRef} hidden type="file" accept="image/*" onChange={upload}/></div>
       <div className="colors" aria-label="Avatar background color">{AVATAR_HUES.map((h: number) => <button key={h} aria-label={`Use the ${h} degree colour tile`} aria-pressed={!hasPhoto && hue === h} className={!hasPhoto && hue === h ? 'selected' : ''} style={{ backgroundColor: cssHue(h) }} onClick={() => setPhoto(`gen:${h}`)}/>)}</div>
     </div>
     <div className="form-card">
@@ -311,19 +312,52 @@ function AboutStage(props: any) {
   </section>
 }
 
+const tint = (hue: number) => ({ ['--h' as string]: hue })
+
+/**
+ * No "choose a category" step. It asked someone who had just told us their
+ * major to then pick an area before a single skill appeared, and the eleven
+ * areas scrolled sideways in alphabetical order with Business selected.
+ *
+ * Now the major does that work: its home area (`clusterOf`, the same lookup
+ * Home uses) opens the screen as suggestions, the search box reaches every
+ * skill in every area at once, and the other areas are a list you can open
+ * if you want to browse. With no major there is nothing to suggest, so the
+ * list is all there is — alphabetical, which is the field-neutral order.
+ */
 function SkillsStage(props: any) {
-  const { category, setCategory, skills, addSkill, removeSkill, setSkills, selectedSkillEntries, customSkill, setCustomSkill, addCustomSkill } = props
+  const { major, skills, addSkill, removeSkill, setSkills, selectedSkillEntries, customSkill, setCustomSkill, addCustomSkill } = props
+  const [openArea, setOpenArea] = useState<string | null>(null)
+  const homeId = clusterOf({ major, majorId: MAJORS.find(m => m.name === major)?.id })?.id
+  const home = categories.find(c => c.id === homeId)
+  const others = categories.filter(c => c !== home)
+  const q = customSkill.trim().toLowerCase()
+  const hits = q ? allSkills.filter(sk => sk.toLowerCase().includes(q)).slice(0, 12) : []
+  const exact = allSkills.some(sk => sk.toLowerCase() === q) || Object.keys(skills).some(sk => sk.toLowerCase() === q)
+  const chip = (skill: string) => <button key={skill} className={skills[skill] ? 'selected' : ''} aria-pressed={!!skills[skill]} onClick={() => skills[skill] ? removeSkill(skill) : addSkill(skill)}><Icon name={skills[skill] ? 'check' : 'plus'} size={14}/>{skill}</button>
   return <section className="skills-layout">
-    <div className="section-heading"><div><span className="section-kicker">Explore by area</span><h2>Choose a category</h2></div><span className="selection-total">{selectedSkillEntries.length} selected</span></div>
-    <div className="category-scroller">{categories.map((cat, index) => <button key={cat.name} className={category === index ? 'active' : ''} onClick={() => setCategory(index)}><span><Icon name={cat.icon}/></span><b>{cat.name}</b><Icon name="chevron" size={15}/></button>)}</div>
-    <div className="skill-panel">
-      <div className="panel-title"><span><Icon name={categories[category].icon}/></span><div><h3>{categories[category].name}</h3><p>Tap a skill to add it</p></div></div>
-      <div className="skill-options">{categories[category].skills.map((skill) => <button key={skill} className={skills[skill] ? 'selected' : ''} onClick={() => skills[skill] ? removeSkill(skill) : addSkill(skill)}>{skills[skill] && <Icon name="check" size={14}/>} {skill}</button>)}</div>
-    </div>
-    <div className="general-skills"><span className="section-kicker">Useful on any team</span><div>{generalSkills.map((skill) => <button key={skill} className={skills[skill] ? 'selected' : ''} onClick={() => skills[skill] ? removeSkill(skill) : addSkill(skill)}>{skills[skill] ? <Icon name="check" size={14}/> : <Icon name="plus" size={14}/>} {skill}</button>)}</div></div>
-    <div className="custom-add"><input value={customSkill} onChange={(e) => setCustomSkill(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCustomSkill()} placeholder="Add another skill…"/><Button variant="secondary" onClick={addCustomSkill} disabled={!customSkill.trim()}>Add skill</Button></div>
-    {selectedSkillEntries.length > 0 && <div className="selected-skills"><div className="section-heading"><div><span className="section-kicker">Your toolkit</span><h2>Set your level</h2></div><small>1 Beginner · 2 Experienced · 3 Expert</small></div>
-      <div className="skill-list">{selectedSkillEntries.map(([skill, level]: [string, number]) => <div className="skill-row" key={skill}><div><b>{skill}</b><small>{['', 'Beginner', 'Experienced', 'Expert'][level]}</small></div><div className="levels" aria-label={`${skill} proficiency`}>{[1, 2, 3].map((n) => <button key={n} aria-label={`Level ${n}`} className={level >= n ? 'filled' : ''} onClick={() => setSkills((prev: any) => ({ ...prev, [skill]: n }))}>{n}</button>)}</div><button className="remove" aria-label={`Remove ${skill}`} onClick={() => removeSkill(skill)}><Icon name="close" size={17}/></button></div>)}</div>
+    <div className="search-input skill-search"><Icon name="search" size={18}/><input value={customSkill} onChange={(e) => setCustomSkill(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCustomSkill()} placeholder="Search skills, or type your own" aria-label="Search skills"/>{customSkill && <button aria-label="Clear search" onClick={() => setCustomSkill('')}><Icon name="close" size={16}/></button>}</div>
+    {q ? <div className="skill-panel">
+      <div className="skill-options">{hits.map(chip)}{!exact && <button className="add-custom" onClick={addCustomSkill}><Icon name="plus" size={14}/>Add “{customSkill.trim().slice(0, 45)}”</button>}</div>
+    </div> : <>
+      {home && <div className="skill-panel featured" style={tint(home.hue)}>
+        <div className="panel-title"><span className="tile"><Icon name={home.icon}/></span><div><h3>{home.name}</h3><p>Suggested for {major}</p></div></div>
+        <div className="skill-options">{home.skills.map(chip)}</div>
+      </div>}
+      <div className="skill-panel general-skills"><span className="section-kicker">Useful on any team</span><div className="skill-options">{generalSkills.map(chip)}</div></div>
+      <div className="area-list"><span className="section-kicker">{home ? 'More areas' : 'Browse by area'}</span>
+        <div className="area-card">{others.map(cat => {
+          const count = cat.skills.filter(sk => skills[sk]).length
+          const open = openArea === cat.id
+          return <div key={cat.id} className={`area ${open ? 'open' : ''}`} style={tint(cat.hue)}>
+            <button className="area-row" aria-expanded={open} onClick={() => setOpenArea(open ? null : cat.id)}><span className="tile"><Icon name={cat.icon} size={18}/></span><b>{cat.name}</b>{count > 0 && <em>{count}</em>}<Icon name="chevron" size={16}/></button>
+            {open && <div className="skill-options">{cat.skills.map(chip)}</div>}
+          </div>
+        })}</div>
+      </div>
+    </>}
+    {selectedSkillEntries.length > 0 && <div className="selected-skills"><div className="section-heading"><div><span className="section-kicker">Your toolkit · {selectedSkillEntries.length}</span><h2>How well do you know each?</h2></div></div>
+      <div className="skill-list">{selectedSkillEntries.map(([skill, level]: [string, number]) => <div className="skill-row" key={skill}><div><b>{skill}</b><small>{['', 'Beginner', 'Experienced', 'Expert'][level]}</small></div><div className="levels" aria-label={`${skill} proficiency`}>{[1, 2, 3].map((n) => <button key={n} aria-label={['', 'Beginner', 'Experienced', 'Expert'][n]} className={level >= n ? 'filled' : ''} onClick={() => setSkills((prev: any) => ({ ...prev, [skill]: n }))}/>)}</div><button className="remove" aria-label={`Remove ${skill}`} onClick={() => removeSkill(skill)}><Icon name="close" size={16}/></button></div>)}</div>
     </div>}
   </section>
 }
@@ -332,20 +366,29 @@ function TeamStage(props: any) {
   const { selectedRoles, setSelectedRoles, commitment, setCommitment, prefIndex, setPrefIndex, answers, setAnswers, lookingFor, setLookingFor } = props
   const preference = preferences[prefIndex]
   const toggleRole = (role: string) => setSelectedRoles((prev: string[]) => prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role])
+  const advance = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(advance.current), [])
+  // answering moves on by itself; the dots and arrows are still there to go back
+  const answer = (value: string) => {
+    setAnswers((prev: any) => ({ ...prev, [prefIndex]: value }))
+    window.clearTimeout(advance.current)
+    if (prefIndex < preferences.length - 1) advance.current = window.setTimeout(() => setPrefIndex(prefIndex + 1), 380)
+  }
   return <section className="team-layout">
-    <div className="section-heading"><div><span className="section-kicker">Pick any</span><h2>Your favorite roles</h2></div><span className="selection-total">{selectedRoles.length} picked</span></div>
-    <div className="role-grid">{roles.map(([role, icon]) => <button key={role} className={selectedRoles.includes(role) ? 'selected' : ''} onClick={() => toggleRole(role)}><span><Icon name={icon}/></span><b>{role}</b>{selectedRoles.includes(role) && <i><Icon name="check" size={12}/></i>}</button>)}</div>
+    <div className="section-heading"><div><span className="section-kicker">Pick any that fit</span><h2>Roles you like to play</h2></div></div>
+    <div className="role-grid">{roles.map(([role, icon, blurb, hue]) => <button key={role} style={tint(hue)} aria-pressed={selectedRoles.includes(role)} className={selectedRoles.includes(role) ? 'selected' : ''} onClick={() => toggleRole(role)}><span className="tile"><Icon name={icon}/></span><span className="role-text"><b>{role}</b><small>{blurb}</small></span><i>{selectedRoles.includes(role) && <Icon name="check" size={13}/>}</i></button>)}</div>
     <div className="commitment">
       <div className="section-heading"><div><span className="section-kicker">Your pace</span><h2>How much time can you give?</h2></div></div>
-      <div className="commitment-grid">{commitments.map(([title, text, icon]) => <button key={title} className={commitment === title ? 'selected' : ''} onClick={() => setCommitment(title)}><Icon name={icon}/><span><b>{title}</b><small>{text}</small></span>{commitment === title && <i><Icon name="check" size={12}/></i>}</button>)}</div>
+      <div className="commitment-grid">{commitments.map(([title], n) => <button key={title} aria-pressed={commitment === title} className={commitment === title ? 'selected' : ''} onClick={() => setCommitment(title)}><span className="bars" aria-hidden="true">{[0, 1, 2, 3].map((k) => <i key={k} className={k <= n ? 'on' : ''}/>)}</span><b>{title}</b></button>)}</div>
+      <p className="commitment-caption">{commitments.find(([title]) => title === commitment)?.[1]}</p>
     </div>
     <div className="preference-card">
-      <div className="quiz-top"><span className="section-kicker">Quick picks</span><span>{prefIndex + 1} / {preferences.length}</span></div>
+      <div className="quiz-top"><span className="section-kicker">Quick picks</span><span>{prefIndex + 1} of {preferences.length}</span></div>
       <h2>{preference.q}</h2><p>Which feels more like you?</p>
-      <div className="choice-grid">{preference.a.map((answer, index) => <button key={answer} className={answers[prefIndex] === answer ? 'selected' : ''} onClick={() => setAnswers((prev: any) => ({ ...prev, [prefIndex]: answer }))}><Icon name={preference.icons[index]} size={25}/><b>{answer}</b>{answers[prefIndex] === answer && <i><Icon name="check" size={13}/></i>}</button>)}</div>
-      <div className="quiz-nav"><button onClick={() => setPrefIndex(Math.max(0, prefIndex - 1))} disabled={prefIndex === 0}><Icon name="back" size={17}/> Previous</button><div>{preferences.map((_, i) => <button key={i} aria-label={`Question ${i + 1}`} onClick={() => setPrefIndex(i)} className={`${i === prefIndex ? 'active' : ''} ${answers[i] ? 'answered' : ''}`}/>)}</div><button onClick={() => setPrefIndex(Math.min(preferences.length - 1, prefIndex + 1))} disabled={prefIndex === preferences.length - 1}>Next <Icon name="arrow" size={17}/></button></div>
+      <div className="choice-grid" key={prefIndex}>{preference.a.map((ans, index) => <button key={ans} className={answers[prefIndex] === ans ? 'selected' : ''} onClick={() => answer(ans)}><Icon name={preference.icons[index]} size={24}/><b>{ans}</b></button>)}</div>
+      <div className="quiz-nav"><button onClick={() => setPrefIndex(Math.max(0, prefIndex - 1))} disabled={prefIndex === 0} aria-label="Previous question"><Icon name="back" size={18}/></button><div>{preferences.map((_, i) => <button key={i} aria-label={`Question ${i + 1}`} onClick={() => setPrefIndex(i)} className={`${i === prefIndex ? 'active' : ''} ${answers[i] ? 'answered' : ''}`}/>)}</div><button onClick={() => setPrefIndex(Math.min(preferences.length - 1, prefIndex + 1))} disabled={prefIndex === preferences.length - 1} aria-label="Next question"><Icon name="arrow" size={18}/></button></div>
     </div>
-    <Field label="What are you looking for?" optional><input value={lookingFor} onChange={(e) => setLookingFor(e.target.value)} placeholder="A creative teammate, a hackathon crew…"/></Field>
+    <div className="form-card"><Field label="What are you looking for?" optional><input value={lookingFor} onChange={(e) => setLookingFor(e.target.value)} placeholder="e.g. a hackathon crew"/></Field></div>
   </section>
 }
 
