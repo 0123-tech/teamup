@@ -114,10 +114,12 @@ async function boot(p: Page) {
 /** close any overlay, then make sure Home is the tab on screen */
 async function toHome() {
   for (let i = 0; i < 5; i++) {
-    if ((await page.locator('[role="dialog"], .setup').count()) === 0) break
-    // ProfileSetup has no Escape handler — it closes on its own X — so try
-    // both rather than spinning here until the next click times out
-    const x = page.locator('.sheet-close, .setup-close').first()
+    if ((await page.locator('[role="dialog"], .setup, .setup-overlay').count()) === 0) break
+    // ProfileSetup has no Escape handler — it closes on its own control — so
+    // try those rather than spinning here until the next click times out.
+    // `.finish-later` is the redesigned setup's exit, and it saves on the way
+    // out rather than discarding what you typed.
+    const x = page.locator('.sheet-close, .setup-close, .finish-later').first()
     if ((await x.count()) && (await x.isVisible().catch(() => false))) {
       await x.click().catch(() => {})
     } else {
@@ -125,6 +127,9 @@ async function toHome() {
     }
     await page.waitForTimeout(450)
   }
+  // The redesigned setup persists as it closes, so let that settle before the
+  // next step starts clicking — a reload with a write in flight loses it.
+  await page.waitForLoadState('networkidle').catch(() => {})
   await page
     .locator('.tabbar .tab-btn', { hasText: 'Home' })
     .first()
@@ -222,7 +227,10 @@ await step('profile editor', async () => {
   }
   await resume.click()
   await page.waitForTimeout(800)
-  chk('"Continue setup" opens the profile editor', (await page.locator('.setup').count()) > 0)
+  chk(
+    '"Continue setup" opens the profile editor',
+    (await page.locator('.setup, .setup-overlay').count()) > 0,
+  )
 })
 
 // ---------------------------------------------- the write AND the read back
@@ -235,9 +243,19 @@ await step('open to join', async () => {
   // arm the wait BEFORE the click: a cold function can take several seconds
   // to answer, and a fixed pause here is exactly the kind of flake that
   // teaches people to ignore a failing check
+  // Match this toggle's OWN request, by body. Matching on method+path alone
+  // was wrong once the redesigned ProfileSetup began SAVING when it closes:
+  // `toHome()` dismisses it with "Finish later", which fires a full-profile
+  // PATCH that is still in flight when this step arms. The wait then resolved
+  // on that response, the row was read before the toggle's own PATCH had
+  // committed, and `boot()` reloading aborted it mid-request — so the write
+  // genuinely vanished and the failure looked like a broken toggle.
   const patch = page
     .waitForResponse(
-      (r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/profile',
+      (r) =>
+        r.request().method() === 'PATCH' &&
+        new URL(r.url()).pathname === '/api/profile' &&
+        (r.request().postData() ?? '').includes('openToJoin'),
       { timeout: 30_000 },
     )
     .catch(() => null)

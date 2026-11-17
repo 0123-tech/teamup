@@ -20,6 +20,7 @@ npm run check       # pure-logic checks: ranking + team rules. No server needed.
 npm run db:check    # does the database match the code? (dev branch)
 npm run check:api   # END-TO-END with real accounts against a running server
 npm run check:ui    # clicks Home's controls in a real browser, same server
+npm run check:setup # drives PROFILE SETUP in a browser, same server
 ```
 
 `npm run check:api` is the one that matters most for anything touching the
@@ -53,6 +54,16 @@ It now lives on the user next to `matchOnYear`, read as
 `state.me.openToJoin !== false`. **If you add a stored preference, assert the
 read, not just the write** — `npm run check:ui` does it by toggling, reading
 the row out of Postgres, reloading and comparing the screen to the row.
+
+**This has now happened twice.** `completedClasses` arrived with a correct
+write path and no read: `PATCH /api/profile` filled `user_completed_classes`
+and `loadUsers` never selected it, so profile setup reopened with the field
+empty and looked like it had failed to save. `npm run check:setup` answers the
+general case — it seeds a full profile through the API, then asserts every
+field reads back onto the screen. It is also the only check that can see a
+MAPPING bug: `year` is stored `'3rd year'` and displayed `'Third year'`,
+`commitment` is `3` and displayed `'Serious'`, and a style axis of `0.8` has
+to light the second answer, not the first.
 
 The per-device twin of this is `profilePromptDismissed`, which is deliberately
 NOT on the user: it is localStorage (`teamup.profilePrompt.dismissed`), because

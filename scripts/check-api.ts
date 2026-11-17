@@ -294,6 +294,30 @@ chk(
   `major=${JSON.stringify(fresh.user.major)} year=${JSON.stringify(fresh.user.year)}`,
 )
 
+// ------------------------------------------- completed coursework round-trip
+// The write half shipped without the read half, which is the openToJoin bug
+// again: rows went into user_completed_classes and nothing brought them back,
+// so profile setup reopened empty and looked like it had not saved. Assert the
+// READ, not just that the PATCH returned 200.
+await api(alice, '/profile', {
+  method: 'PATCH',
+  body: JSON.stringify({ completedClasses: ['ics 31', 'WRITING 39B', 'ics 31'] }),
+})
+const done = await api<{ user: { completedClasses?: string[] } }>(alice, '/auth')
+const back = [...(done.user.completedClasses ?? [])].sort()
+chk(
+  'completed coursework comes BACK, not just in',
+  back.length === 2 && back[0] === 'ICS 31' && back[1] === 'WRITING 39B',
+  JSON.stringify(done.user.completedClasses ?? null),
+)
+
+await api(alice, '/profile', { method: 'PATCH', body: JSON.stringify({ completedClasses: [] }) })
+chk(
+  'clearing completed coursework clears the rows',
+  ((await api<{ user: { completedClasses?: string[] } }>(alice, '/auth')).user.completedClasses ?? [])
+    .length === 0,
+)
+
 // ------------------------------------------------------------------ matching
 
 await api(alice, '/activity?kind=interest', {

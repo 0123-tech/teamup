@@ -106,6 +106,13 @@ create table if not exists user_skills (
 
 create index if not exists user_skills_name_idx on user_skills (name);
 
+-- Courses a student has already completed (separate from current classes).
+create table if not exists user_completed_classes (
+  user_id uuid not null references users(id) on delete cascade,
+  code text not null,
+  primary key (user_id, code)
+);
+
 create table if not exists user_classes (
   user_id uuid    not null references users (id) on delete cascade,
   code    text    not null,
