@@ -24,6 +24,17 @@ import { loadUser } from './_lib/users.js'
 
 const MAX = { name: 60, major: 40, bio: 160, lookingFor: 80, skills: 40, classes: 12, clubs: 8, roles: 7 }
 
+/**
+ * `photo_url` holds either a URL, a `gen:<hue>` tile, or a small data URL from
+ * the upload control, so it needs room for base64 — but not unlimited room:
+ * GET /api/users returns photo_url for EVERY user in the grid, so a megabyte
+ * each would be a megabyte each on a phone.
+ *
+ * 8000 characters is about 6 KB, which a 96x96 JPEG fits inside comfortably.
+ * ProfileSetup downscales to that before sending.
+ */
+const PHOTO_MAX = 8000
+
 export default route({
   GET: async (req) => ({ user: await loadUser(await requireUserId(req)) }),
 
@@ -110,7 +121,18 @@ export default route({
 
     // ---- scalar columns. coalesce keeps an absent key as "don't touch".
     const name = str(body, 'name', { max: MAX.name })
-    const photoUrl = str(body, 'photoUrl', { max: 2000 })
+    // Checked BEFORE str(), which TRUNCATES by design — right for a long bio,
+    // silently destructive for an image. A data URL cut mid-base64 is still a
+    // 200 and still a stored row, and the only symptom is a broken picture
+    // that falls back to initials, so the upload looks like it worked and the
+    // photo is simply gone on reload. Reject it and say so instead.
+    const rawPhoto = body.photoUrl
+    if (typeof rawPhoto === 'string' && rawPhoto.length > PHOTO_MAX) {
+      throw badRequest('That photo is too large to store. Choose a smaller image.', {
+        photoUrl: `Must be under ${PHOTO_MAX} characters once encoded`,
+      })
+    }
+    const photoUrl = str(body, 'photoUrl', { max: PHOTO_MAX })
     const year = str(body, 'year', { max: 20 })
     const major = str(body, 'major', { max: MAX.major })
     const majorId = str(body, 'majorId', { max: 60 })
