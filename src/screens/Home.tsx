@@ -355,7 +355,7 @@ export function Home({ goFind }: { goFind: () => void }) {
             loading bug. */}
         {discover.length === 0 && (
           <p className="zone-empty">
-            No other students yet. Yours is one of the first accounts — invite the people
+            No other students yet. Yours is one of the first accounts. Invite the people
             you&apos;d want on a team and they&apos;ll show up here.
           </p>
         )}
@@ -367,7 +367,7 @@ export function Home({ goFind }: { goFind: () => void }) {
                 key={r.user.id}
                 className="person-mini"
                 onClick={goFind}
-                aria-label={`${r.user.name}, ${r.percent} percent fit — open Find`}
+                aria-label={`${r.user.name}, ${r.percent} percent fit, open Find`}
               >
                 <Avatar name={r.user.name} photoUrl={r.user.photoUrl} size={52} />
                 <strong>{r.user.name.split(' ')[0]}</strong>

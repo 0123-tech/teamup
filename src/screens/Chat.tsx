@@ -160,7 +160,7 @@ export function Chat({ goFind }: { goFind: () => void }) {
                 ? `together on ${sharedTeams.map((t) => t.name).join(', ')}`
                 : theirTeams.length > 0
                   ? `on ${theirTeams.map((t) => t.name).join(', ')}`
-                  : 'matched — not on a team together yet'}
+                  : 'matched, not on a team together yet'}
             </span>
           </div>
         </header>
@@ -365,7 +365,7 @@ function CreateGroup({
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={40}
-              placeholder="e.g. UCI AI Club — Winter Projects"
+              placeholder="e.g. UCI AI Club Winter Projects"
             />
           </label>
 
@@ -374,7 +374,7 @@ function CreateGroup({
           </h4>
           {invitable.length === 0 && (
             <p className="setup-status">
-              Match with someone first, or join a team — a group chat is built from people
+              Match with someone first, or join a team. A group chat is built from people
               you&apos;re already connected to.
             </p>
           )}

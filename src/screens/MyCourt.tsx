@@ -2,7 +2,24 @@ import { useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { CourtManager } from '../components/CourtManager'
 import { NewProjectModal } from '../components/NewProjectModal'
+import { XIcon } from '../components/Icons'
 import { useStore } from '../state/store'
+
+/**
+ * Court notices you've closed, as `<teamId>:<kind>`. Per device, like the
+ * profile nudge (`teamup.profilePrompt.dismissed`): it is a hint, not a
+ * setting, so it isn't worth a column. Keyed by kind as well as team so
+ * closing "not listed" doesn't also swallow "invite only" later.
+ */
+const NOTICE_KEY = 'teamup.courtNotice.dismissed'
+const readDismissed = (): string[] => {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(NOTICE_KEY) ?? '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
 
 /**
  * Outbound side of the handshake: teams I asked to join and where each ask
@@ -69,6 +86,16 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
     activeSpots,
   } = store
   const [editing, setEditing] = useState(false)
+  const [dismissed, setDismissed] = useState(readDismissed)
+  const dismiss = (key: string) => {
+    const next = [...dismissed, key].slice(-50)
+    setDismissed(next)
+    try {
+      window.localStorage.setItem(NOTICE_KEY, JSON.stringify(next))
+    } catch {
+      /* private mode: it stays closed until reload, which is fine for a hint */
+    }
+  }
 
   const activeTeam = store.activeTeam
 
@@ -152,23 +179,43 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
         </div>
       </header>
 
-      {isOwner && unassigned && (
-        <p className="notice">
-          This team isn&apos;t tied to an event or class, so nobody can find it — browse lists
-          teams by event and by class.{' '}
-          <button className="gate-link" onClick={() => setEditing(true)}>
-            Assign one
+      {isOwner && unassigned && !dismissed.includes(`${activeTeam.id}:unlisted`) && (
+        <div className="notice closable">
+          <p>
+            Not listed yet. Add a class or event so people can find this team.{' '}
+            <button className="gate-link" onClick={() => setEditing(true)}>
+              Add one
+            </button>
+          </p>
+          <button
+            className="notice-close"
+            onClick={() => dismiss(`${activeTeam.id}:unlisted`)}
+            aria-label="Dismiss"
+          >
+            <XIcon size={12} />
           </button>
-        </p>
+        </div>
       )}
-      {isOwner && !unassigned && activeTeam.visibility === 'invite' && (
-        <p className="notice">
-          Invite only, so it stays off the browse list. You invite people; nobody can request.{' '}
-          <button className="gate-link" onClick={() => setEditing(true)}>
-            Change
-          </button>
-        </p>
-      )}
+      {isOwner &&
+        !unassigned &&
+        activeTeam.visibility === 'invite' &&
+        !dismissed.includes(`${activeTeam.id}:invite`) && (
+          <div className="notice closable">
+            <p>
+              Invite only. This team stays off the browse list.{' '}
+              <button className="gate-link" onClick={() => setEditing(true)}>
+                Change
+              </button>
+            </p>
+            <button
+              className="notice-close"
+              onClick={() => dismiss(`${activeTeam.id}:invite`)}
+              aria-label="Dismiss"
+            >
+              <XIcon size={12} />
+            </button>
+          </div>
+        )}
 
       <div className="scoreboard" role="status">
         <span className="scoreboard-cell">
