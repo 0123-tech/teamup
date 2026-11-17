@@ -69,7 +69,7 @@ export function Opportunities() {
                   {o.real ? o.cta : 'Learn more'} ↗
                 </a>
               ) : (
-                <button className="opp-cta" disabled title="Sample listing — not claimable">
+                <button className="opp-cta" disabled title="Sample listing, not claimable">
                   Sample listing
                 </button>
               )}

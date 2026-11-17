@@ -245,7 +245,7 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
           const url=canvas.toDataURL('image/jpeg',quality)
           if (url.length<=PHOTO_MAX) {setPhoto(url);setErrors(x=>({...x,photo:''}));return}
         }
-        setErrors(x=>({...x,photo:'That image could not be shrunk enough — try another.'}))
+        setErrors(x=>({...x,photo:'That image could not be shrunk enough. Try another.'}))
       }
       img.src=String(reader.result)
     }

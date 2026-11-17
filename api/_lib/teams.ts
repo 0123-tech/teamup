@@ -243,7 +243,7 @@ export async function assertNoEventConflict(
   if (conflict) {
     throw badRequest(
       `You're already on "${conflict.team.name}" for this event. Leave it first` +
-        (conflict.wouldDisband ? ' — you are its only member, so it would be disbanded.' : '.'),
+        (conflict.wouldDisband ? '. You are its only member, so it would be disbanded.' : '.'),
     )
   }
 }

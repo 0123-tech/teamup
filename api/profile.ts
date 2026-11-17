@@ -74,7 +74,7 @@ export default route({
         }[],
       )
       const pending = row?.totp_pending_secret
-      if (!pending) throw badRequest('Start the setup again — there’s nothing waiting to confirm.')
+      if (!pending) throw badRequest('Start the setup again. There’s nothing waiting to confirm.')
       if (!verifyTotp(pending, code)) {
         throw badRequest('That code isn’t right. Check the app and try the next one.')
       }

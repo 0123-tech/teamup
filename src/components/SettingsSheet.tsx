@@ -64,7 +64,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           <p className="settings-note-line">
             {profile.complete
               ? 'Edit your name, photo, year, major, bio, skills, classes, clubs, and commitment.'
-              : `Profile ${profile.percent}% complete — next up: ${profile.nextLabel}.`}
+              : `Profile ${profile.percent}% complete. Next up: ${profile.nextLabel}.`}
           </p>
 
           <div className="sec-row">
@@ -101,7 +101,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             </p>
           ) : (
             <p className="settings-note-line warn">
-              Can&apos;t reach TeamUp — nothing you change right now will be saved.
+              Can&apos;t reach TeamUp. Nothing you change right now will be saved.
             </p>
           )}
 

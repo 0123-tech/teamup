@@ -213,7 +213,7 @@ export function SecuritySheet({ onClose }: { onClose: () => void }) {
               <strong>Verify with UCI login</strong>
               <span>
                 Coming soon. Real enrollment verification runs through the university’s identity
-                system (UCI OIT) and needs an official partnership — including Duo the way UCI
+                system (UCI OIT) and needs an official partnership, including Duo the way UCI
                 uses it, with a push to your phone. We won’t fake either.
               </span>
             </div>
