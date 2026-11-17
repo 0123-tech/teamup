@@ -309,9 +309,12 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
                 </div>
                 <div className="card-body">
                   <h3>{r.user.name}</h3>
-                  <p className="card-meta">
-                    {r.user.year} · {r.user.major}
-                  </p>
+                  {/* skipped-setup profiles have neither; don't print a lone "·" */}
+                  {(r.user.year || r.user.major) && (
+                    <p className="card-meta">
+                      {[r.user.year, r.user.major].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
                   <div className="chip-row tight">
                     {r.user.skills.slice(0, 3).map((s) => (
                       <span

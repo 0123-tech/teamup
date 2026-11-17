@@ -27,7 +27,9 @@ export interface ProfileStatus {
 
 export function profileStatus(me: User): ProfileStatus {
   const checks: ProfileCheck[] = [
-    { step: 0, label: 'Year and major', done: !!me.majorId && !!me.year },
+    { step: 0, label: 'Year and major', // `major` too: a profile written without the id (the API accepts a bare
+    // name) was told to go fill in a major it already had
+    done: !!(me.majorId || me.major.trim()) && !!me.year },
     { step: 1, label: 'Your skills', done: me.skills.length > 0 },
     { step: 2, label: 'Working style', done: !!me.style?.length },
     {

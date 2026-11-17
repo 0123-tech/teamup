@@ -1,307 +1,1618 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-.figma-profile {--navy:#1d376d;--navy-deep:#142957;--gold:#f4b942;--gold-soft:#fff6df;--bg:#f7f9fc;--text:#17243b;--muted:#697586;--line:#e3e9f2;--soft:#f1f4f9;--green:#198f6b;--white:#ffffff;font-family:Inter,system-ui,sans-serif;color:var(--text);background:var(--bg)}
-.figma-profile * { scrollbar-width: thin; scrollbar-color: #c9d2e1 transparent; }
-.figma-profile .app-shell { width: min(100%, 860px); min-height: 100vh; margin: 0 auto; background: var(--white); box-shadow: 0 0 0 1px rgba(29,55,109,.04), 0 24px 70px rgba(29,55,109,.08); }
-.figma-profile .topbar { height: 58px; padding: 0 28px; display: flex; align-items: center; justify-content: flex-end; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.92); backdrop-filter: blur(14px); position: sticky; top: 0; z-index: 20; }
-.figma-profile .logo { display: flex; align-items: center; gap: 11px; }
-.figma-profile .logo > span { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 12px; background: var(--navy); color: white; font-size: 21px; font-weight: 700; position: relative; }
-.figma-profile .logo > span i { color: var(--gold); font-size: 10px; font-style: normal; position: absolute; right: 4px; top: 4px; }
-.figma-profile .logo > div { display: flex; gap: 8px; align-items: baseline; letter-spacing: .14em; }
-.figma-profile .logo b { font-size: 12px; color: var(--navy-deep); }
-.figma-profile .logo small { font-size: 9px; color: #8a96a8; font-weight: 700; }
-.figma-profile .finish-later { border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; padding: 10px; border-radius: 10px; transform: translate(-8px, 5px); }
-.figma-profile .finish-later:hover { background: var(--soft); color: var(--navy); }
-.figma-profile .onboarding { padding: 24px 48px 120px; }
-.figma-profile .intro { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
-.figma-profile .eyebrow, .figma-profile .section-kicker { color: #a87500; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 800; }
-.figma-profile .intro h1, .figma-profile .complete-copy h1, .figma-profile .explore-content h1 { margin: 0; color: var(--navy-deep); font-size: clamp(28px, 4vw, 38px); line-height: 1.05; letter-spacing: -.045em; font-weight: 800; }
-.figma-profile .intro p, .figma-profile .complete-copy p, .figma-profile .explore-content p { margin: 0; color: var(--muted); font-size: 14px; }
-.figma-profile .stage-count { flex: none; color: var(--navy); font-size: 20px; font-weight: 800; letter-spacing: -.04em; }
-.figma-profile .stage-count span { color: #a6b0bf; font-size: 12px; margin-left: 3px; }
-.figma-profile .progress { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 5px; border-radius: 16px; background: var(--soft); margin-bottom: 26px; }
-.figma-profile .progress button { min-width: 0; border: 0; color: #8995a7; display: flex; align-items: center; gap: 8px; padding: 9px; border-radius: 12px; background: transparent; text-align: left; }
-.figma-profile .progress button > span { flex: none; width: 25px; height: 25px; display: grid; place-items: center; border-radius: 8px; background: #e4e9f1; font-size: 11px; font-weight: 700; }
-.figma-profile .progress button b { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.figma-profile .progress button.active { color: var(--navy); background: white; box-shadow: 0 2px 12px rgba(29,55,109,.09); }
-.figma-profile .progress button.active > span { background: var(--navy); color: white; }
-.figma-profile .progress button.done { color: var(--green); }
-.figma-profile .progress button.done > span { background: #e4f5ee; }
-.figma-profile .stage { animation: stageIn .32s cubic-bezier(.2,.7,.2,1) both; }
-.figma-profile .stage-backward { animation-name: stageBack; }
-@keyframes stageIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
-@keyframes stageBack { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
-.figma-profile .bottom-nav { min-height: 84px; padding: 14px 28px; position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 860px); background: rgba(255,255,255,.93); backdrop-filter: blur(16px); border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 30; }
-.figma-profile .button { border: 0; min-height: 48px; padding: 0 19px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-weight: 700; font-size: 14px; transition: .2s ease; }
-.figma-profile .button.primary { background: var(--navy); color: white; box-shadow: 0 8px 20px rgba(29,55,109,.2); }
-.figma-profile .button.primary:hover { background: var(--navy-deep); transform: translateY(-1px); }
-.figma-profile .button.secondary { color: var(--navy); background: var(--soft); box-shadow: none; }
-.figma-profile .button.secondary:hover { background: #e6ebf3; }
-.figma-profile .button.ghost { color: var(--muted); background: transparent; }
-.figma-profile .button:disabled { opacity: .35; transform: none !important; }
-.figma-profile .nav-hint { color: #98a3b3; font-size: 11px; }
-.figma-profile .about-grid { display: grid; grid-template-columns: 250px 1fr; gap: 22px; align-items: start; }
-.figma-profile .profile-card, .figma-profile .form-card, .figma-profile .skill-panel, .figma-profile .preference-card, .figma-profile .campus-card { border: 1px solid var(--line); background: white; border-radius: 20px; }
-.figma-profile .profile-card { background: linear-gradient(145deg, #f2f5fb, #fff); padding: 25px; display: flex; flex-direction: column; align-items: center; text-align: center; position: sticky; top: 100px; }
-.figma-profile .avatar { width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; color: white; font-size: 34px; font-weight: 800; border: 5px solid white; box-shadow: 0 8px 24px rgba(29,55,109,.18); position: relative; overflow: visible; }
-.figma-profile .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-.figma-profile .avatar > button { position: absolute; right: -4px; bottom: 2px; width: 34px; height: 34px; display: grid; place-items: center; color: var(--navy); background: var(--gold); border: 3px solid white; border-radius: 50%; }
-.figma-profile .avatar-copy h2 { font-size: 16px; margin: 18px 0 5px; }
-.figma-profile .avatar-copy p { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 0 0 13px; }
-.figma-profile .profile-card .button { min-height: 39px; font-size: 12px; border-radius: 11px; }
-.figma-profile .colors { display: flex; gap: 9px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); width: 100%; justify-content: center; }
-.figma-profile .colors button { width: 25px; height: 25px; border: 3px solid white; box-shadow: 0 0 0 1px #d7deea; border-radius: 50%; transition: .2s; }
-.figma-profile .colors button.selected { box-shadow: 0 0 0 2px var(--navy); transform: scale(1.1); }
-.figma-profile .form-card { padding: 24px; display: flex; flex-direction: column; gap: 20px; }
-.figma-profile .field { display: flex; flex-direction: column; gap: 8px; position: relative; }
-.figma-profile .field > label { font-size: 12px; color: var(--text); font-weight: 700; }
-.figma-profile .field > label span { color: #97a2b1; font-size: 10px; font-weight: 500; margin-left: 6px; text-transform: uppercase; }
-.figma-profile .field input, .figma-profile .field textarea, .figma-profile .custom-add input { width: 100%; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 12px; outline: none; padding: 13px 14px; font-size: 14px; transition: .2s; }
-.figma-profile .field input:focus, .figma-profile .field textarea:focus, .figma-profile .custom-add input:focus { border-color: #8aa0ce; box-shadow: 0 0 0 3px rgba(29,55,109,.08); background: white; }
-.figma-profile .field textarea { resize: vertical; min-height: 78px; }
-.figma-profile .counter { position: absolute; right: 12px; bottom: 8px; font-size: 9px; color: #9ba5b4; }
-.figma-profile .error { margin: 0; color: #bd3d47; font-size: 11px; }
-.figma-profile .pill-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-.figma-profile .pill-grid button { min-height: 42px; color: #536176; font-size: 11px; border: 1px solid var(--line); background: var(--bg); border-radius: 11px; padding: 7px; display: flex; align-items: center; justify-content: center; gap: 4px; }
-.figma-profile .pill-grid button.selected { color: var(--navy); background: #edf2ff; border-color: #8ba4d8; font-weight: 700; }
-.figma-profile .preference-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding-top: 18px; border-top: 1px solid var(--line); }
-.figma-profile .preference-icon { width: 38px; height: 38px; display: grid; place-items: center; background: var(--gold-soft); color: #9b700b; border-radius: 11px; }
-.figma-profile .preference-row b { font-size: 13px; }
-.figma-profile .preference-row p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
-.figma-profile .toggle { flex: none; width: 42px; height: 24px; padding: 3px; border: 0; border-radius: 999px; background: #cbd3df; transition: .2s; }
-.figma-profile .toggle span { display: block; width: 18px; height: 18px; border-radius: 50%; background: white; box-shadow: 0 1px 4px rgba(0,0,0,.2); transition: .2s; }
-.figma-profile .toggle.on { background: var(--navy); }
-.figma-profile .toggle.on span { transform: translateX(18px); }
-.figma-profile .search-select { position: relative; }
-.figma-profile .search-input { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 13px; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; color: #8c98a8; }
-.figma-profile .search-input:focus-within { background: white; border-color: #8aa0ce; box-shadow: 0 0 0 3px rgba(29,55,109,.08); }
-.figma-profile .search-input input { border: 0; outline: 0; background: transparent; flex: 1; min-width: 0; font-size: 13px; color: var(--text); }
-.figma-profile .search-input button { border: 0; background: transparent; color: var(--muted); }
-.figma-profile .suggestions { position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: white; border: 1px solid var(--line); border-radius: 13px; z-index: 15; overflow: hidden; box-shadow: 0 16px 35px rgba(29,55,109,.14); }
-.figma-profile .suggestions > button { width: 100%; display: grid; grid-template-columns: 1fr auto; text-align: left; align-items: center; border: 0; background: white; padding: 10px 13px; color: var(--text); }
-.figma-profile .suggestions > button:hover { background: var(--bg); }
-.figma-profile .suggestions > button span { font-size: 12px; font-weight: 700; }
-.figma-profile .suggestions > button small { grid-row: 2; font-size: 10px; color: var(--muted); margin-top: 2px; }
-.figma-profile .suggestions > button svg { grid-row: 1 / 3; grid-column: 2; color: var(--navy); }
-.figma-profile .no-results { padding: 18px; text-align: center; display: flex; flex-direction: column; align-items: center; color: var(--muted); }
-.figma-profile .no-results span { font-size: 12px; font-weight: 700; margin-top: 5px; color: var(--text); }
-.figma-profile .no-results small { font-size: 10px; margin-top: 2px; }
-.figma-profile .selected-value { min-height: 54px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 11px; background: #eef3ff; border: 1px solid #cad7f1; padding: 9px 12px; border-radius: 12px; color: var(--navy); }
-.figma-profile .selected-value span { display: flex; flex-direction: column; }
-.figma-profile .selected-value b { font-size: 12px; }
-.figma-profile .selected-value small { color: var(--muted); font-size: 9px; margin-top: 2px; }
-.figma-profile .selected-value button { border: 0; background: transparent; color: var(--muted); }
-.figma-profile .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 15px; }
-.figma-profile .section-heading h2 { color: var(--navy-deep); font-size: 20px; margin: 4px 0 0; letter-spacing: -.025em; }
-.figma-profile .selection-total { color: var(--navy); background: #eef2fb; border-radius: 999px; padding: 7px 10px; font-size: 10px; font-weight: 700; }
-.figma-profile .category-scroller { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 18px; }
-.figma-profile .category-scroller button { min-width: 0; min-height: 86px; padding: 11px; text-align: left; display: grid; grid-template-columns: auto 1fr; align-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--line); background: white; border-radius: 14px; color: #657185; transition: .2s; }
-.figma-profile .category-scroller button:hover { transform: translateY(-2px); border-color: #b7c5df; }
-.figma-profile .category-scroller button > span { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 9px; background: var(--soft); color: var(--navy); }
-.figma-profile .category-scroller button b { grid-column: 1 / 3; font-size: 10px; line-height: 1.35; }
-.figma-profile .category-scroller button > svg { position: absolute; opacity: 0; }
-.figma-profile .category-scroller button.active { background: var(--navy); color: white; border-color: var(--navy); box-shadow: 0 9px 20px rgba(29,55,109,.15); }
-.figma-profile .category-scroller button.active > span { background: rgba(255,255,255,.13); color: var(--gold); }
-.figma-profile .skill-panel { padding: 18px; background: linear-gradient(145deg, #f7f9fc, white); }
-.figma-profile .panel-title { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
-.figma-profile .panel-title > span, .figma-profile .campus-title > span { width: 40px; height: 40px; display: grid; place-items: center; color: var(--navy); background: #eaf0fb; border-radius: 12px; }
-.figma-profile .panel-title h3 { font-size: 14px; margin: 0; }
-.figma-profile .panel-title p { font-size: 10px; color: var(--muted); margin: 3px 0 0; }
-.figma-profile .skill-options, .figma-profile .general-skills > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.figma-profile .skill-options button, .figma-profile .general-skills button { border: 1px solid var(--line); color: #46556b; background: white; min-height: 38px; border-radius: 10px; padding: 0 12px; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
-.figma-profile .skill-options button.selected, .figma-profile .general-skills button.selected { color: var(--navy); background: var(--gold-soft); border-color: #eacb7f; }
-.figma-profile .general-skills { margin: 20px 0 14px; }
-.figma-profile .general-skills .section-kicker { display: block; margin-bottom: 10px; color: var(--muted); }
-.figma-profile .custom-add { display: flex; gap: 8px; }
-.figma-profile .custom-add input { min-width: 0; }
-.figma-profile .custom-add .button { min-height: 46px; flex: none; }
-.figma-profile .selected-skills { margin-top: 26px; padding-top: 24px; border-top: 1px solid var(--line); }
-.figma-profile .selected-skills .section-heading small { color: var(--muted); font-size: 9px; text-align: right; max-width: 190px; }
-.figma-profile .skill-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.figma-profile .skill-row { min-width: 0; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); background: white; border-radius: 13px; }
-.figma-profile .skill-row > div:first-child { min-width: 0; display: flex; flex-direction: column; }
-.figma-profile .skill-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.figma-profile .skill-row small { font-size: 9px; color: var(--muted); margin-top: 3px; }
-.figma-profile .levels { display: flex; gap: 4px; }
-.figma-profile .levels button { width: 23px; height: 23px; padding: 0; border: 1px solid #ccd5e2; background: white; border-radius: 50%; color: #8994a4; font-size: 9px; font-weight: 700; }
-.figma-profile .levels button.filled { background: var(--gold); border-color: var(--gold); color: var(--navy-deep); }
-.figma-profile .remove { border: 0; background: transparent; color: #9aa5b5; padding: 4px; }
-.figma-profile .role-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
-.figma-profile .role-grid > button { min-width: 0; min-height: 86px; position: relative; border: 1px solid var(--line); background: white; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: #627084; }
-.figma-profile .role-grid button > span { width: 34px; height: 34px; display: grid; place-items: center; background: var(--soft); color: var(--navy); border-radius: 10px; }
-.figma-profile .role-grid button b { font-size: 9px; }
-.figma-profile .role-grid button.selected { color: var(--navy); background: var(--gold-soft); border-color: #e2c267; box-shadow: 0 5px 14px rgba(112,83,12,.08); }
-.figma-profile .role-grid button.selected > span { background: var(--gold); }
-.figma-profile .role-grid i, .figma-profile .commitment-grid i, .figma-profile .choice-grid i { position: absolute; top: 7px; right: 7px; width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; background: var(--navy); color: white; font-style: normal; }
-.figma-profile .commitment { margin-top: 30px; }
-.figma-profile .commitment-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.figma-profile .commitment-grid button { min-height: 74px; position: relative; display: flex; align-items: center; gap: 10px; padding: 12px; text-align: left; border-radius: 14px; border: 1px solid var(--line); background: white; color: var(--navy); }
-.figma-profile .commitment-grid button > svg { flex: none; color: #8390a3; }
-.figma-profile .commitment-grid span { display: flex; flex-direction: column; }
-.figma-profile .commitment-grid b { font-size: 11px; }
-.figma-profile .commitment-grid small { color: var(--muted); font-size: 9px; margin-top: 4px; }
-.figma-profile .commitment-grid button.selected { background: #edf2ff; border-color: #8ba4d8; }
-.figma-profile .commitment-grid button.selected > svg { color: var(--navy); }
-.figma-profile .preference-card { margin: 28px 0 22px; padding: 22px; background: linear-gradient(135deg, #142957, #264784); color: white; border: 0; overflow: hidden; position: relative; }
-.figma-profile .preference-card::after { content: ""; position: absolute; width: 180px; height: 180px; border-radius: 50%; background: rgba(244,185,66,.09); top: -90px; right: -40px; }
-.figma-profile .quiz-top { display: flex; justify-content: space-between; position: relative; z-index: 1; }
-.figma-profile .quiz-top .section-kicker { color: var(--gold); }
-.figma-profile .quiz-top > span:last-child { font-size: 10px; color: #afbdd7; }
-.figma-profile .preference-card h2 { margin: 12px 0 3px; font-size: 20px; position: relative; z-index: 1; }
-.figma-profile .preference-card > p { color: #b8c3d7; font-size: 11px; margin: 0 0 16px; }
-.figma-profile .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; position: relative; z-index: 1; }
-.figma-profile .choice-grid > button { min-height: 74px; position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 13px; border: 1px solid rgba(255,255,255,.16); color: white; background: rgba(255,255,255,.08); }
-.figma-profile .choice-grid button b { font-size: 12px; }
-.figma-profile .choice-grid button.selected { color: var(--navy-deep); background: var(--gold); border-color: var(--gold); }
-.figma-profile .quiz-nav { margin-top: 17px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; position: relative; z-index: 1; }
-.figma-profile .quiz-nav > button { border: 0; background: transparent; color: #d9e1ee; font-size: 10px; display: flex; align-items: center; gap: 4px; }
-.figma-profile .quiz-nav > button:last-child { justify-self: end; }
-.figma-profile .quiz-nav > button:disabled { opacity: .25; }
-.figma-profile .quiz-nav > div { display: flex; gap: 5px; }
-.figma-profile .quiz-nav > div button { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 99px; background: #657797; transition: .2s; }
-.figma-profile .quiz-nav > div button.answered { background: #d7a83f; }
-.figma-profile .quiz-nav > div button.active { width: 18px; background: white; }
-.figma-profile .campus-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-.figma-profile .campus-card { padding: 20px; }
-.figma-profile .campus-card:last-child { grid-column: 1 / 3; }
-.figma-profile .campus-title { display: flex; align-items: center; gap: 11px; margin-bottom: 15px; }
-.figma-profile .campus-title h2 { color: var(--navy-deep); font-size: 15px; margin: 0; }
-.figma-profile .campus-title p { color: var(--muted); font-size: 10px; margin: 3px 0 0; }
-.figma-profile .chip-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
-.figma-profile .chip-list > span { max-width: 100%; display: grid; grid-template-columns: 1fr auto; padding: 8px 9px; background: #eef3ff; color: var(--navy); border: 1px solid #d8e1f4; border-radius: 10px; }
-.figma-profile .chip-list b { font-size: 10px; }
-.figma-profile .chip-list small { grid-row: 2; max-width: 170px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 8px; color: var(--muted); margin-top: 2px; }
-.figma-profile .chip-list button { grid-column: 2; grid-row: 1 / 3; border: 0; background: transparent; color: #78869a; }
-.figma-profile .chip-list.simple { margin-bottom: 12px; }
-.figma-profile .chip-list.simple > span { display: flex; align-items: center; gap: 5px; border-radius: 99px; padding: 7px 9px 7px 11px; background: var(--gold-soft); border-color: #eedb9f; }
-.figma-profile .course-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.figma-profile .course-card { position: relative; border: 1px solid var(--line); border-radius: 13px; padding: 12px; background: var(--bg); }
-.figma-profile .course-code { display: flex; gap: 9px; color: var(--navy); }
-.figma-profile .course-code span { display: flex; flex-direction: column; padding-right: 20px; }
-.figma-profile .course-code b { font-size: 11px; }
-.figma-profile .course-code small { font-size: 8px; color: var(--muted); margin-top: 3px; }
-.figma-profile .course-card > .remove { position: absolute; top: 7px; right: 7px; }
-.figma-profile .visibility { margin-top: 11px; padding-top: 9px; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; color: var(--muted); }
-.figma-profile .visibility > span { font-size: 9px; }
-.figma-profile .visibility .toggle { transform: scale(.8); transform-origin: right; }
-.figma-profile .empty { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 80px; margin-top: 12px; color: #9ba5b4; background: var(--bg); border: 1px dashed #dce2eb; border-radius: 12px; }
-.figma-profile .empty > span { width: 31px; height: 31px; display: grid; place-items: center; background: white; border-radius: 9px; }
-.figma-profile .empty div { display: flex; flex-direction: column; }
-.figma-profile .empty b { color: #687588; font-size: 10px; }
-.figma-profile .empty small { font-size: 8px; margin-top: 2px; }
-.figma-profile .campus-card:last-child .custom-add { margin-top: 12px; }
-.figma-profile .completion { min-height: 100vh; max-width: 860px; margin: 0 auto; padding: 30px 24px 40px; background: radial-gradient(circle at 50% -10%, #fff5d7 0, transparent 33%), var(--bg); position: relative; overflow: hidden; }
-.figma-profile .completion > .logo { justify-content: center; }
-.figma-profile .complete-copy { text-align: center; margin: 35px auto 24px; }
-.figma-profile .success-mark { width: 55px; height: 55px; margin: 0 auto 14px; display: grid; place-items: center; color: white; background: var(--navy); border-radius: 18px; box-shadow: 0 0 0 8px #e9eef8, 0 10px 25px rgba(29,55,109,.2); animation: success .6s .15s cubic-bezier(.2,.8,.2,1.3) both; }
-@keyframes success { from { transform: scale(0) rotate(-12deg); } to { transform: scale(1) rotate(0); } }
-.figma-profile .complete-copy h1 { font-size: clamp(32px, 5vw, 44px); }
-.figma-profile .profile-preview { width: min(100%, 460px); margin: 0 auto; background: white; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; box-shadow: 0 24px 60px rgba(29,55,109,.12); animation: cardUp .55s .1s both; }
-@keyframes cardUp { from { opacity: 0; transform: translateY(18px); } }
-.figma-profile .preview-cover { height: 80px; background: var(--navy); padding: 18px; color: rgba(255,255,255,.5); font-size: 9px; letter-spacing: .18em; font-weight: 800; text-align: right; }
-.figma-profile .preview-cover b { color: var(--gold); }
-.figma-profile .preview-main { padding: 0 24px 24px; }
-.figma-profile .avatar.large { width: 82px; height: 82px; margin-top: -42px; font-size: 26px; }
-.figma-profile .avatar.large img { width: 100%; height: 100%; object-fit: cover; }
-.figma-profile .preview-name { margin: 12px 0 21px; }
-.figma-profile .preview-name h2 { color: var(--navy-deep); margin: 0; font-size: 22px; letter-spacing: -.03em; }
-.figma-profile .preview-name p { color: var(--muted); margin: 5px 0 0; font-size: 11px; display: flex; align-items: center; gap: 5px; }
-.figma-profile .preview-block { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 15px; }
-.figma-profile .preview-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-.figma-profile .preview-tags span { padding: 7px 9px; border-radius: 8px; background: #edf2fb; color: var(--navy); font-size: 10px; font-weight: 600; }
-.figma-profile .preview-tags.gold span { background: var(--gold-soft); color: #805b00; }
-.figma-profile .preview-tags small { color: var(--muted); font-size: 10px; }
-.figma-profile .complete-actions { display: flex; justify-content: center; gap: 10px; margin-top: 24px; }
-.figma-profile .confetti i { position: absolute; width: 7px; height: 14px; border-radius: 3px; background: var(--gold); top: -20px; left: calc(6% + var(--x, 0%)); animation: fall 3.4s ease-out forwards; opacity: 0; }
+/* ==================================================================
+   PROFILE SETUP
+   ------------------------------------------------------------------
+   One column of white cards on the app's campus-blue paper, in the
+   app's own type and tokens. It used to load Inter and carry a second
+   navy/gold of its own, so opening it looked like leaving TeamUp.
+
+   Everything is scoped under .figma-profile because the class names
+   here are short (.avatar, .button, .progress) and index.css has its
+   own rules for several of them. That collision is what made the
+   "Events & ops" heading white on white: a global `.panel-title h3`
+   won. Every text colour below is therefore stated, never inherited.
+
+   Inputs are 16px on purpose — iOS zooms the page on focus below that.
+   ================================================================== */
+
+.figma-profile {
+  --ink: var(--label, #17243b);
+  --muted: var(--secondary, rgba(23, 36, 59, 0.64));
+  --faint: var(--tertiary, rgba(23, 36, 59, 0.4));
+  --line: var(--separator, rgba(23, 53, 107, 0.14));
+  --soft: var(--fill, rgba(23, 53, 107, 0.07));
+  --card: #fff;
+  --paper: var(--bg, #eef3fb);
+  --shadow: 0 1px 2px rgba(23, 36, 59, 0.04), 0 10px 30px rgba(23, 53, 107, 0.07);
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.figma-profile,
+.figma-profile * {
+  box-sizing: border-box;
+}
+
+.figma-profile button {
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.figma-profile button:disabled {
+  cursor: default;
+}
+
+.figma-profile.setup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.figma-profile .app-shell {
+  width: min(100%, 640px);
+  min-height: 100%;
+  margin: 0 auto;
+}
+
+/* ---------- top bar: progress + exit ---------- */
+
+.figma-profile .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: calc(12px + env(safe-area-inset-top)) 20px 12px;
+  /* the global .topbar draws a hairline and a grey glass; this one is paper */
+  border: 0;
+  background: color-mix(in srgb, var(--paper) 96%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.figma-profile .progress {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+}
+
+/* the bar is 4px tall; the button around it is the 28px tap target */
+.figma-profile .progress button {
+  flex: 1;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+}
+
+.figma-profile .progress button span {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fill-strong, rgba(23, 53, 107, 0.15));
+  overflow: hidden;
+}
+
+.figma-profile .progress button span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--navy);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s var(--ease-out, ease);
+}
+
+.figma-profile .progress button.done span::after {
+  transform: scaleX(1);
+}
+
+.figma-profile .progress button[aria-current] span::after {
+  background: linear-gradient(90deg, var(--navy), #2f5fb3);
+}
+
+.figma-profile .finish-later {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 6px 2px;
+}
+
+/* ---------- page head ---------- */
+
+.figma-profile .onboarding {
+  padding: 8px 20px calc(120px + env(safe-area-inset-bottom));
+}
+
+.figma-profile .intro {
+  margin: 8px 2px 22px;
+}
+
+.figma-profile .eyebrow,
+.figma-profile .section-kicker {
+  display: block;
+  color: var(--gold-ink, #7a5a10);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.figma-profile .intro h1,
+.figma-profile .complete-copy h1 {
+  margin: 6px 0 0;
+  font-family: var(--font-head);
+  color: var(--navy-deep);
+  font-size: 34px;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+
+.figma-profile .intro p,
+.figma-profile .complete-copy p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 15.5px;
+  line-height: 1.45;
+  max-width: 46ch;
+}
+
+.figma-profile .stage {
+  animation: fp-stage-in 0.36s var(--ease-out, ease) both;
+}
+
+.figma-profile .stage-backward {
+  animation-name: fp-stage-back;
+}
+
+@keyframes fp-stage-in {
+  from { opacity: 0; transform: translateX(18px); }
+}
+
+@keyframes fp-stage-back {
+  from { opacity: 0; transform: translateX(-18px); }
+}
+
+.figma-profile .section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px;
+  margin: 0 2px 12px;
+}
+
+.figma-profile .section-heading h2 {
+  margin: 4px 0 0;
+  font-family: var(--font-head);
+  color: var(--navy-deep);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+/* ---------- cards ---------- */
+
+.figma-profile .profile-card,
+.figma-profile .form-card,
+.figma-profile .skill-panel,
+.figma-profile .area-card,
+.figma-profile .campus-card,
+.figma-profile .skill-list,
+.figma-profile .role-grid {
+  background: var(--card);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+}
+
+/* a soft tinted square behind an icon — the one place colour is allowed in */
+.figma-profile .tile {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: hsl(var(--h, 215) 85% 94%);
+  color: hsl(var(--h, 215) 62% 38%);
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-spring, ease);
+}
+
+/* ---------- bottom nav ---------- */
+
+.figma-profile .bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: min(100%, 640px);
+  padding: 12px 20px calc(14px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: color-mix(in srgb, var(--paper) 96%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.figma-profile .button {
+  border: 0;
+  min-height: 52px;
+  padding: 0 22px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 16.5px;
+  transition: transform 0.14s ease, opacity 0.2s ease;
+}
+
+.figma-profile .button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.figma-profile .button.primary {
+  flex: 1;
+  background: linear-gradient(180deg, #1f4487, var(--navy));
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(23, 53, 107, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.figma-profile .button.secondary {
+  color: var(--navy);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.figma-profile .button.ghost {
+  color: var(--muted);
+  background: transparent;
+}
+
+/* Back on the first step has nowhere to go — take it away instead of greying it */
+.figma-profile .bottom-nav .button.secondary {
+  flex-direction: row-reverse;
+}
+
+.figma-profile .bottom-nav .button.secondary:disabled {
+  display: none;
+}
+
+/* ---------- stage 1: about ---------- */
+
+.figma-profile .about-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.figma-profile .profile-card {
+  padding: 26px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.figma-profile .avatar {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 38px;
+  font-weight: 700;
+  box-shadow: 0 0 0 4px #fff, 0 14px 30px rgba(23, 53, 107, 0.22);
+  transition: background-color 0.25s ease;
+}
+
+.figma-profile .avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.figma-profile .avatar > button {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--navy-deep);
+  background: var(--gold);
+  border: 3px solid #fff;
+  border-radius: 50%;
+}
+
+.figma-profile .avatar-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.figma-profile .photo-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.figma-profile .colors {
+  display: flex;
+  gap: 12px;
+}
+
+.figma-profile .colors button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+  transition: transform 0.2s var(--ease-spring, ease), box-shadow 0.2s ease;
+}
+
+.figma-profile .colors button.selected {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4.5px var(--navy);
+  transform: scale(1.08);
+}
+
+.figma-profile .form-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.figma-profile .field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+}
+
+.figma-profile .field > label {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.figma-profile .field > label span {
+  color: var(--faint);
+  font-size: 13px;
+  font-weight: 500;
+  margin-left: 6px;
+}
+
+.figma-profile .field input,
+.figma-profile .field textarea {
+  width: 100%;
+  border: 1.5px solid transparent;
+  background: var(--soft);
+  color: var(--ink);
+  border-radius: 14px;
+  outline: none;
+  padding: 14px;
+  font: inherit;
+  font-size: 16px;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.figma-profile .field input::placeholder,
+.figma-profile .field textarea::placeholder,
+.figma-profile .search-input input::placeholder {
+  color: var(--faint);
+}
+
+.figma-profile .field input:focus,
+.figma-profile .field textarea:focus,
+.figma-profile .search-input:focus-within {
+  background: #fff;
+  border-color: var(--navy);
+  box-shadow: 0 0 0 4px rgba(23, 53, 107, 0.1);
+}
+
+.figma-profile .field textarea {
+  resize: none;
+  min-height: 92px;
+  padding-bottom: 26px;
+}
+
+.figma-profile .counter {
+  position: absolute;
+  right: 14px;
+  bottom: 9px;
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.figma-profile .error {
+  margin: 10px 4px 0;
+  color: var(--red, #d3402e);
+  font-size: 13.5px;
+}
+
+.figma-profile .pill-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.figma-profile .pill-grid button {
+  min-height: 40px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.14s ease;
+}
+
+.figma-profile .pill-grid button:active {
+  transform: scale(0.96);
+}
+
+.figma-profile .pill-grid button.selected {
+  background: var(--navy);
+  color: #fff;
+  font-weight: 600;
+}
+
+.figma-profile .preference-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding-top: 18px;
+  border-top: 0.5px solid var(--line);
+}
+
+.figma-profile .preference-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: var(--gold-soft);
+  color: var(--gold-ink, #7a5a10);
+  border-radius: 12px;
+}
+
+.figma-profile .preference-row b {
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.figma-profile .preference-row p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* the iOS switch, same proportions as the one in the app's top bar */
+.figma-profile .toggle {
+  flex: none;
+  width: 51px;
+  height: 31px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-strong, rgba(23, 53, 107, 0.15));
+  transition: background 0.22s ease;
+}
+
+.figma-profile .toggle span {
+  display: block;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
+  transition: transform 0.22s var(--ease-spring, ease);
+}
+
+.figma-profile .toggle.on {
+  background: var(--navy);
+}
+
+.figma-profile .toggle.on span {
+  transform: translateX(20px);
+}
+
+/* ---------- search (major, skills, classes, clubs) ---------- */
+
+.figma-profile .search-select {
+  position: relative;
+}
+
+.figma-profile .search-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1.5px solid transparent;
+  background: var(--soft);
+  border-radius: 14px;
+  color: var(--faint);
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.figma-profile .search-input input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.figma-profile .search-input button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fill-strong, rgba(23, 53, 107, 0.15));
+  color: var(--muted);
+}
+
+.figma-profile .suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 15;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 2px 6px rgba(23, 36, 59, 0.08), 0 18px 44px rgba(23, 53, 107, 0.18);
+}
+
+.figma-profile .suggestions > button,
+.figma-profile .campus-suggestions button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border: 0;
+  background: #fff;
+  padding: 13px 14px;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.figma-profile .suggestions > button + button,
+.figma-profile .campus-suggestions button + button {
+  border-top: 0.5px solid var(--line);
+}
+
+.figma-profile .suggestions > button:hover,
+.figma-profile .campus-suggestions button:hover {
+  background: var(--soft);
+}
+
+.figma-profile .suggestions > button span {
+  flex: 1;
+  font-weight: 500;
+}
+
+.figma-profile .suggestions > button svg,
+.figma-profile .campus-suggestions button svg {
+  flex: none;
+  color: var(--navy);
+}
+
+.figma-profile .no-results {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.figma-profile .no-results span {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.figma-profile .no-results small {
+  font-size: 13px;
+}
+
+.figma-profile .selected-value {
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  background: var(--tint-soft, rgba(23, 53, 107, 0.08));
+  padding: 10px 12px 10px 14px;
+  border-radius: 14px;
+  color: var(--navy);
+}
+
+.figma-profile .selected-value span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.figma-profile .selected-value b {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.figma-profile .selected-value small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.figma-profile .selected-value button {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--muted);
+}
+
+/* ---------- stage 2: skills ---------- */
+
+.figma-profile .skills-layout {
+  display: grid;
+  gap: 14px;
+}
+
+.figma-profile .skill-search {
+  background: var(--card);
+  box-shadow: var(--shadow);
+  min-height: 54px;
+  border-radius: 16px;
+}
+
+.figma-profile .skill-panel {
+  padding: 18px;
+}
+
+.figma-profile .skill-panel.featured {
+  background: linear-gradient(160deg, hsl(var(--h) 90% 97%), #fff 62%);
+}
+
+.figma-profile .panel-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.figma-profile .panel-title h3 {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--navy-deep);
+}
+
+.figma-profile .panel-title p {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.figma-profile .general-skills .section-kicker {
+  margin-bottom: 12px;
+  color: var(--faint);
+}
+
+.figma-profile .skill-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.figma-profile .skill-options button {
+  min-height: 40px;
+  padding: 0 14px 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.18s var(--ease-spring, ease);
+}
+
+.figma-profile .skill-options button svg {
+  color: var(--faint);
+}
+
+.figma-profile .skill-options button:active {
+  transform: scale(0.95);
+}
+
+.figma-profile .skill-options button.selected {
+  background: var(--navy);
+  color: #fff;
+  font-weight: 600;
+}
+
+.figma-profile .skill-options button.selected svg {
+  color: var(--gold);
+}
+
+.figma-profile .skill-options button.add-custom {
+  background: var(--gold-soft);
+  color: var(--gold-ink, #7a5a10);
+  font-weight: 600;
+}
+
+.figma-profile .skill-options button.add-custom svg {
+  color: inherit;
+}
+
+.figma-profile .area-list > .section-kicker {
+  margin: 8px 4px 10px;
+  color: var(--faint);
+}
+
+.figma-profile .area-card {
+  overflow: hidden;
+}
+
+.figma-profile .area + .area {
+  border-top: 0.5px solid var(--line);
+}
+
+.figma-profile .area-row {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.figma-profile .area-row .tile {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.figma-profile .area-row b {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.figma-profile .area-row em {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-style: normal;
+}
+
+.figma-profile .area-row > svg {
+  flex: none;
+  color: var(--faint);
+  transition: transform 0.22s ease;
+}
+
+.figma-profile .area.open .area-row > svg {
+  transform: rotate(90deg);
+}
+
+.figma-profile .area .skill-options {
+  padding: 2px 16px 16px;
+  animation: fp-drop 0.24s var(--ease-out, ease) both;
+}
+
+@keyframes fp-drop {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+
+.figma-profile .selected-skills {
+  margin-top: 14px;
+}
+
+.figma-profile .skill-list {
+  overflow: hidden;
+}
+
+.figma-profile .skill-row {
+  min-height: 62px;
+  padding: 10px 10px 10px 16px;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.figma-profile .skill-row + .skill-row {
+  border-top: 0.5px solid var(--line);
+}
+
+.figma-profile .skill-row > div:first-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.figma-profile .skill-row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.figma-profile .skill-row small {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* three dots, each with a 32px tap target around a 14px mark */
+.figma-profile .levels {
+  display: flex;
+}
+
+.figma-profile .levels button {
+  width: 32px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+}
+
+.figma-profile .levels button::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--fill-strong, rgba(23, 53, 107, 0.15));
+  transition: background 0.15s ease, transform 0.2s var(--ease-spring, ease);
+}
+
+.figma-profile .levels button.filled::after {
+  background: var(--gold);
+  transform: scale(1.12);
+}
+
+.figma-profile .remove {
+  width: 32px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+}
+
+/* ---------- stage 3: team style ---------- */
+
+.figma-profile .team-layout {
+  display: grid;
+}
+
+.figma-profile .role-grid {
+  overflow: hidden;
+}
+
+.figma-profile .role-grid > button {
+  width: 100%;
+  min-height: 66px;
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  transition: background 0.18s ease;
+}
+
+.figma-profile .role-grid > button + button {
+  border-top: 0.5px solid var(--line);
+}
+
+.figma-profile .role-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.figma-profile .role-grid b {
+  font-size: 16.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.figma-profile .role-grid small {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+/* the check ring fills, and the icon tile goes from tint to solid */
+.figma-profile .role-grid i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--fill-strong, rgba(23, 53, 107, 0.15));
+  color: #fff;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.25s var(--ease-spring, ease);
+}
+
+.figma-profile .role-grid button.selected {
+  background: hsl(var(--h) 90% 97.5%);
+}
+
+.figma-profile .role-grid button.selected .tile {
+  background: hsl(var(--h) 62% 46%);
+  color: #fff;
+  transform: scale(1.06);
+}
+
+.figma-profile .role-grid button.selected i {
+  background: var(--navy);
+  border-color: var(--navy);
+  transform: scale(1.08);
+}
+
+.figma-profile .commitment {
+  margin-top: 30px;
+}
+
+/* a four-step segmented control; each step draws its own signal-bar meter */
+.figma-profile .commitment-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--fill-strong, rgba(23, 53, 107, 0.15));
+}
+
+.figma-profile .commitment-grid button {
+  min-width: 0;
+  padding: 14px 4px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.figma-profile .commitment-grid b {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.figma-profile .bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 22px;
+}
+
+.figma-profile .bars i {
+  width: 6px;
+  border-radius: 2px;
+  background: rgba(23, 53, 107, 0.16);
+  transition: background 0.2s ease;
+}
+
+.figma-profile .bars i:nth-child(1) { height: 40%; }
+.figma-profile .bars i:nth-child(2) { height: 60%; }
+.figma-profile .bars i:nth-child(3) { height: 80%; }
+.figma-profile .bars i:nth-child(4) { height: 100%; }
+
+.figma-profile .bars i.on {
+  background: rgba(23, 53, 107, 0.42);
+}
+
+.figma-profile .commitment-grid button.selected {
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(23, 36, 59, 0.08), 0 4px 12px rgba(23, 53, 107, 0.12);
+}
+
+.figma-profile .commitment-grid button.selected b {
+  color: var(--navy-deep);
+}
+
+.figma-profile .commitment-grid button.selected .bars i.on {
+  background: var(--gold);
+}
+
+.figma-profile .commitment-caption {
+  margin: 10px 4px 0;
+  text-align: center;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+.figma-profile .preference-card {
+  position: relative;
+  overflow: hidden;
+  margin: 30px 0 14px;
+  padding: 22px 20px 16px;
+  border-radius: 24px;
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgba(244, 185, 66, 0.2), transparent 60%),
+    linear-gradient(160deg, #1f4487, var(--navy-deep));
+  color: #fff;
+  box-shadow: 0 16px 36px rgba(16, 39, 79, 0.28);
+}
+
+.figma-profile .quiz-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.figma-profile .quiz-top .section-kicker {
+  color: var(--gold-bright, #ffd15e);
+}
+
+.figma-profile .quiz-top > span:last-child {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+.figma-profile .preference-card h2 {
+  margin: 12px 0 2px;
+  font-family: var(--font-head);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+
+.figma-profile .preference-card > p {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.figma-profile .choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  animation: fp-drop 0.28s var(--ease-out, ease) both;
+}
+
+.figma-profile .choice-grid > button {
+  min-height: 104px;
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.2s var(--ease-spring, ease);
+}
+
+.figma-profile .choice-grid > button:active {
+  transform: scale(0.96);
+}
+
+.figma-profile .choice-grid button b {
+  font-size: 15.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.figma-profile .choice-grid button.selected {
+  background: var(--gold);
+  color: var(--navy-deep);
+}
+
+.figma-profile .quiz-nav {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+}
+
+.figma-profile .quiz-nav > button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.figma-profile .quiz-nav > button:disabled {
+  opacity: 0.25;
+}
+
+.figma-profile .quiz-nav > div {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.figma-profile .quiz-nav > div button {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.28);
+  transition: width 0.25s ease, background 0.2s ease;
+}
+
+.figma-profile .quiz-nav > div button.answered {
+  background: var(--gold);
+}
+
+.figma-profile .quiz-nav > div button.active {
+  width: 20px;
+  background: #fff;
+}
+
+/* ---------- stage 4: campus ---------- */
+
+.figma-profile .campus-layout {
+  display: grid;
+  gap: 14px;
+}
+
+.figma-profile .campus-card {
+  min-width: 0;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.figma-profile .campus-card .section-heading {
+  margin: 0;
+}
+
+.figma-profile .campus-suggestions {
+  display: flex;
+  flex-direction: column;
+  max-height: 264px;
+  overflow-y: auto;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 0.5px var(--line);
+}
+
+.figma-profile .campus-suggestions b {
+  flex: none;
+  font-weight: 600;
+}
+
+.figma-profile .campus-suggestions small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.figma-profile .campus-suggestions button:last-child {
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.figma-profile .campus-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.figma-profile .campus-chips:empty,
+.figma-profile .campus-classes:empty {
+  display: none;
+}
+
+.figma-profile .campus-chips button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tint-soft, rgba(23, 53, 107, 0.08));
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.figma-profile .campus-class {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+
+.figma-profile .campus-class + .campus-class {
+  border-top: 0.5px solid var(--line);
+}
+
+.figma-profile .campus-class b {
+  flex: 1;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.figma-profile .campus-class > span {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.figma-profile .campus-remove {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--muted);
+}
+
+.figma-profile .campus-hint {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+/* ---------- completion ---------- */
+
+.figma-profile .completion {
+  position: relative;
+  overflow: hidden;
+  min-height: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(28px + env(safe-area-inset-top)) 20px calc(36px + env(safe-area-inset-bottom));
+  background: radial-gradient(80% 36% at 50% 0%, rgba(244, 185, 66, 0.28), transparent 70%);
+}
+
+.figma-profile .logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.figma-profile .logo > span {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.figma-profile .logo > span i {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  color: var(--gold);
+  font-size: 10px;
+  font-style: normal;
+}
+
+.figma-profile .logo > div {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  letter-spacing: 0.14em;
+}
+
+.figma-profile .logo b {
+  font-size: 12px;
+  color: var(--navy-deep);
+}
+
+.figma-profile .logo small {
+  font-size: 10px;
+  color: var(--faint);
+  font-weight: 700;
+}
+
+.figma-profile .complete-copy {
+  text-align: center;
+  margin: 34px auto 24px;
+}
+
+.figma-profile .complete-copy p {
+  margin-inline: auto;
+}
+
+.figma-profile .complete-copy .eyebrow {
+  margin-bottom: 4px;
+}
+
+.figma-profile .success-mark {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(180deg, #1f4487, var(--navy));
+  border-radius: 50%;
+  box-shadow: 0 0 0 8px rgba(23, 53, 107, 0.08), 0 12px 28px rgba(23, 53, 107, 0.28);
+  animation: fp-success 0.6s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1.3) both;
+}
+
+@keyframes fp-success {
+  from { transform: scale(0) rotate(-12deg); }
+}
+
+.figma-profile .profile-preview {
+  width: min(100%, 440px);
+  margin: 0 auto;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 26px;
+  box-shadow: 0 2px 6px rgba(23, 36, 59, 0.06), 0 26px 60px rgba(23, 53, 107, 0.16);
+  animation: fp-card-up 0.55s 0.1s both;
+}
+
+@keyframes fp-card-up {
+  from { opacity: 0; transform: translateY(18px); }
+}
+
+.figma-profile .preview-cover {
+  height: 84px;
+  padding: 16px 18px;
+  background:
+    radial-gradient(70% 120% at 100% 0%, rgba(244, 185, 66, 0.28), transparent 60%),
+    linear-gradient(160deg, #1f4487, var(--navy-deep));
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  font-weight: 800;
+  text-align: right;
+}
+
+.figma-profile .preview-cover b {
+  color: var(--gold);
+}
+
+.figma-profile .preview-main {
+  padding: 0 22px 22px;
+}
+
+.figma-profile .avatar.large {
+  width: 84px;
+  height: 84px;
+  margin-top: -42px;
+  font-size: 28px;
+}
+
+.figma-profile .preview-name {
+  margin: 14px 0 20px;
+}
+
+.figma-profile .preview-name h2 {
+  margin: 0;
+  font-family: var(--font-head);
+  color: var(--navy-deep);
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.figma-profile .preview-name p {
+  margin: 4px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.figma-profile .preview-block {
+  border-top: 0.5px solid var(--line);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+
+.figma-profile .preview-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.figma-profile .preview-tags span {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--tint-soft, rgba(23, 53, 107, 0.08));
+  color: var(--navy);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.figma-profile .preview-tags.gold span {
+  background: var(--gold-soft);
+  color: var(--gold-ink, #7a5a10);
+}
+
+.figma-profile .preview-tags small {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.figma-profile .complete-actions {
+  width: min(100%, 440px);
+  margin: 22px auto 0;
+  display: flex;
+  gap: 10px;
+}
+
+.figma-profile .confetti i {
+  position: absolute;
+  top: -20px;
+  width: 7px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--gold);
+  opacity: 0;
+  animation: fp-fall 3.4s ease-out forwards;
+}
+
 .figma-profile .confetti i:nth-child(2n) { background: var(--navy); width: 6px; height: 6px; border-radius: 50%; }
 .figma-profile .confetti i:nth-child(3n) { background: #65bca4; }
-.figma-profile .confetti i:nth-child(1) { left: 8%; animation-delay: .1s }
-.figma-profile .confetti i:nth-child(2) { left: 15%; animation-delay: .5s }
-.figma-profile .confetti i:nth-child(3) { left: 23%; animation-delay: .2s }
-.figma-profile .confetti i:nth-child(4) { left: 31%; animation-delay: .8s }
-.figma-profile .confetti i:nth-child(5) { left: 39%; animation-delay: .4s }
-.figma-profile .confetti i:nth-child(6) { left: 47%; animation-delay: .05s }
-.figma-profile .confetti i:nth-child(7) { left: 55%; animation-delay: .7s }
-.figma-profile .confetti i:nth-child(8) { left: 63%; animation-delay: .25s }
-.figma-profile .confetti i:nth-child(9) { left: 71%; animation-delay: .6s }
-.figma-profile .confetti i:nth-child(10) { left: 79%; animation-delay: .15s }
-.figma-profile .confetti i:nth-child(11) { left: 87%; animation-delay: .9s }
-.figma-profile .confetti i:nth-child(12) { left: 93%; animation-delay: .35s }
-@keyframes fall { 0% { transform: translateY(0) rotate(0); opacity: 0; } 10% { opacity: 1; } 100% { transform: translateY(420px) rotate(500deg); opacity: 0; } }
-.figma-profile .explore-screen { min-height: 100vh; background: var(--navy-deep); color: white; padding: 30px; display: flex; flex-direction: column; }
-.figma-profile .explore-screen .logo { color: white; }
-.figma-profile .explore-screen .logo b { color: white; }
-.figma-profile .explore-content { margin: auto; text-align: center; max-width: 560px; padding-bottom: 80px; }
-.figma-profile .explore-content h1 { color: white; font-size: clamp(38px, 7vw, 62px); }
-.figma-profile .explore-content p { color: #b7c3da; line-height: 1.7; margin: 15px auto 25px; }
-.figma-profile .explore-icon { width: 78px; height: 78px; display: grid; place-items: center; margin: 0 auto 24px; background: var(--gold); color: var(--navy); border-radius: 24px; box-shadow: 0 0 0 10px rgba(244,185,66,.12); }
-@media  (max-width: 700px) {.figma-profile .app-shell { box-shadow: none; }
-.figma-profile .topbar { height: 54px; padding: 0 18px; }
-.figma-profile .logo > span { width: 35px; height: 35px; border-radius: 10px; }
-.figma-profile .logo > div { flex-direction: column; gap: 1px; }
-.figma-profile .logo small { font-size: 8px; }
-.figma-profile .onboarding { padding: 18px 18px 112px; }
-.figma-profile .intro { margin-bottom: 14px; }
-.figma-profile .intro h1 { font-size: 29px; }
-.figma-profile .stage-count { font-size: 17px; }
-.figma-profile .progress { margin: 0 -3px 24px; gap: 4px; }
-.figma-profile .progress button { justify-content: center; padding: 8px 4px; }
-.figma-profile .progress button b { display: none; }
-.figma-profile .progress button.active { padding: 8px 10px; }
-.figma-profile .progress button.active b { display: block; font-size: 10px; }
-.figma-profile .bottom-nav { min-height: 76px; padding: 11px 16px; }
-.figma-profile .bottom-nav .button { min-height: 48px; }
-.figma-profile .bottom-nav .button.secondary { width: 48px; padding: 0; font-size: 0; }
-.figma-profile .nav-hint { display: none; }
-.figma-profile .about-grid { grid-template-columns: 1fr; }
-.figma-profile .profile-card { position: static; padding: 18px; display: grid; grid-template-columns: auto 1fr; text-align: left; column-gap: 15px; }
-.figma-profile .avatar { grid-row: 1 / 3; width: 90px; height: 90px; font-size: 29px; }
-.figma-profile .avatar-copy h2 { margin-top: 3px; }
-.figma-profile .avatar-copy p { margin-bottom: 8px; }
-.figma-profile .colors { grid-column: 2; margin: 8px 0 0; padding: 0; border: 0; justify-content: flex-start; }
-.figma-profile .form-card { padding: 18px; gap: 18px; }
-.figma-profile .pill-grid { grid-template-columns: repeat(2, 1fr); }
-.figma-profile .category-scroller { display: flex; overflow-x: auto; padding: 0 1px 8px; scroll-snap-type: x mandatory; }
-.figma-profile .category-scroller button { flex: 0 0 118px; scroll-snap-align: start; }
-.figma-profile .skill-list { grid-template-columns: 1fr; }
-.figma-profile .section-heading h2 { font-size: 18px; }
-.figma-profile .role-grid { grid-template-columns: repeat(4, 1fr); }
-.figma-profile .role-grid > button { min-height: 82px; }
-.figma-profile .commitment-grid { grid-template-columns: 1fr 1fr; }
-.figma-profile .preference-card { margin-inline: -4px; padding: 18px; }
-.figma-profile .choice-grid > button { flex-direction: column; gap: 5px; }
-.figma-profile .campus-layout { grid-template-columns: 1fr; }
-.figma-profile .campus-card:last-child { grid-column: auto; }}
-@media  (max-width: 390px) {.figma-profile .finish-later { font-size: 11px; }
-.figma-profile .onboarding { padding-inline: 14px; }
-.figma-profile .intro h1 { font-size: 28px; }
-.figma-profile .profile-card { grid-template-columns: 78px 1fr; column-gap: 12px; }
-.figma-profile .avatar { width: 76px; height: 76px; }
-.figma-profile .colors { gap: 6px; }
-.figma-profile .colors button { width: 22px; height: 22px; }
-.figma-profile .role-grid { grid-template-columns: repeat(3, 1fr); }
-.figma-profile .custom-add { flex-direction: column; }
-.figma-profile .complete-actions { flex-direction: column-reverse; }}
-@media  (prefers-reduced-motion: reduce) {.figma-profile *, .figma-profile *::before, .figma-profile *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }}
-/* Match the Figma mockup within the existing TeamUp overlay. */
-.figma-profile.setup-overlay {position:fixed;inset:0;z-index:10000;overflow-y:auto;overscroll-behavior:contain;background:#f7f9fc;color:#17243b;font-family:Inter,system-ui,sans-serif;--navy:#1d376d;--navy-deep:#142957;--gold:#f4b942;--gold-soft:#fff6df;--bg:#f7f9fc;--text:#17243b;--muted:#697586;--line:#e3e9f2;--soft:#f1f4f9;--green:#198f6b;--white:#fff}
-.figma-profile,.figma-profile * {box-sizing:border-box}
-.figma-profile button {cursor:pointer;font-family:inherit}
-.figma-profile button:disabled {cursor:not-allowed}
-.figma-profile .app-shell {min-height:100%;padding-bottom:0}
-.figma-profile .campus-layout {display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.figma-profile .campus-card {min-width:0;background:white;border:1px solid var(--line);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px}
-.figma-profile .campus-card:last-child {grid-column:1/-1}
-.figma-profile .campus-suggestions {display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:250px;overflow-y:auto}
-.figma-profile .campus-suggestions button {display:flex;align-items:center;gap:8px;text-align:left;border:0;background:white;padding:11px 12px;color:var(--navy);font-size:12px;border-bottom:1px solid var(--line)}
-.figma-profile .campus-suggestions button:hover {background:var(--bg)}
-.figma-profile .campus-suggestions small {flex:1;color:var(--muted)}
-.figma-profile .campus-chips {display:flex;flex-wrap:wrap;gap:7px}
-.figma-profile .campus-chips button {border:1px solid #d7e2f6;border-radius:9px;background:#edf2fb;color:var(--navy);padding:7px 10px;font-size:12px;font-weight:600}
-.figma-profile .campus-class {display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}
-.figma-profile .campus-class b{flex:1}
-.figma-profile .campus-class>span{color:var(--muted)}
-.figma-profile .campus-remove{border:none;background:transparent;color:var(--muted)}
-.figma-profile .campus-hint {font-size:12px;color:var(--muted)}
-.figma-profile .campus-card .search-input {width:100%}
-.figma-profile .campus-card .search-input input {min-width:0;width:100%}
-@media(max-width:700px){.figma-profile .campus-layout{grid-template-columns:1fr}.figma-profile .campus-card:last-child{grid-column:auto}}
+.figma-profile .confetti i:nth-child(1) { left: 8%; animation-delay: 0.1s; }
+.figma-profile .confetti i:nth-child(2) { left: 15%; animation-delay: 0.5s; }
+.figma-profile .confetti i:nth-child(3) { left: 23%; animation-delay: 0.2s; }
+.figma-profile .confetti i:nth-child(4) { left: 31%; animation-delay: 0.8s; }
+.figma-profile .confetti i:nth-child(5) { left: 39%; animation-delay: 0.4s; }
+.figma-profile .confetti i:nth-child(6) { left: 47%; animation-delay: 0.05s; }
+.figma-profile .confetti i:nth-child(7) { left: 55%; animation-delay: 0.7s; }
+.figma-profile .confetti i:nth-child(8) { left: 63%; animation-delay: 0.25s; }
+.figma-profile .confetti i:nth-child(9) { left: 71%; animation-delay: 0.6s; }
+.figma-profile .confetti i:nth-child(10) { left: 79%; animation-delay: 0.15s; }
+.figma-profile .confetti i:nth-child(11) { left: 87%; animation-delay: 0.9s; }
+.figma-profile .confetti i:nth-child(12) { left: 93%; animation-delay: 0.35s; }
+.figma-profile .confetti i:nth-child(13) { left: 4%; animation-delay: 0.65s; }
+.figma-profile .confetti i:nth-child(14) { left: 97%; animation-delay: 0.45s; }
+
+@keyframes fp-fall {
+  0% { transform: translateY(0) rotate(0); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translateY(420px) rotate(500deg); opacity: 0; }
+}
+
+/* ---------- small screens ---------- */
+
+@media (max-width: 520px) {
+  /* Back becomes a round arrow so Continue keeps the width */
+  .figma-profile .bottom-nav .button.secondary {
+    width: 52px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+    border-radius: 50%;
+  }
+
+  .figma-profile .intro h1,
+  .figma-profile .complete-copy h1 {
+    font-size: 31px;
+  }
+
+  .figma-profile .complete-actions {
+    flex-direction: column-reverse;
+  }
+
+  .figma-profile .complete-actions .button {
+    width: 100%;
+    flex: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .figma-profile .colors {
+    gap: 8px;
+  }
+
+  .figma-profile .commitment-grid b {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .figma-profile *,
+  .figma-profile *::before,
+  .figma-profile *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
