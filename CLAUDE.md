@@ -65,6 +65,13 @@ MAPPING bug: `year` is stored `'3rd year'` and displayed `'Third year'`,
 `commitment` is `3` and displayed `'Serious'`, and a style axis of `0.8` has
 to light the second answer, not the first.
 
+`completedClasses` has since lost its screen: setup no longer asks for it
+(nobody lists every course they've taken; current classes are what a team forms
+around). The column, the read and the write are all still there, and setup
+deliberately leaves the key OUT of its patch — `PATCH /api/profile` only
+rewrites that table when the key is present, so existing rows survive a save.
+`check:setup` still seeds two and still expects two afterwards.
+
 The per-device twin of this is `profilePromptDismissed`, which is deliberately
 NOT on the user: it is localStorage (`teamup.profilePrompt.dismissed`), because
 dismissing a nudge on a laptop shouldn't dismiss it on a phone. It used to be
