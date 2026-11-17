@@ -146,7 +146,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
           className={`filter-chip ${view === 'saved' ? 'on' : ''}`}
           aria-pressed={view === 'saved'}
           onClick={() => setView('saved')}
-          title="People you saved with the heart. Private — nobody is told."
+          title="People you saved with the heart. Private. Nobody is told."
         >
           ♥ Saved ({state.saved.length})
         </button>
@@ -213,7 +213,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
 
       {view === 'aside' && deprioritized.length > 0 && (
         <p className="notice">
-          Set aside isn&apos;t a block — these profiles stay here and keep ranking normally once
+          Set aside isn&apos;t a block. These profiles stay here and keep ranking normally once
           you bring them back.{' '}
           <button
             className="gate-link"
@@ -230,7 +230,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
         <div className="empty">
           <p>Nothing saved yet</p>
           <p className="empty-sub">
-            Tap the heart on anyone&apos;s card to keep them here. It&apos;s private — saving
+            Tap the heart on anyone&apos;s card to keep them here. It&apos;s private. Saving
             someone tells them nothing and doesn&apos;t invite them anywhere.
           </p>
           <button className="btn primary" onClick={() => setView('all')}>
@@ -244,7 +244,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
         <div className="empty">
           <p>Nobody else is here yet</p>
           <p className="empty-sub">
-            TeamUp is new. You&apos;ll see classmates as they join — finish your profile so
+            TeamUp is new. You&apos;ll see classmates as they join. Finish your profile so
             you&apos;re the one they find first, and send it to the people you&apos;d actually
             want on a team.
           </p>
@@ -336,7 +336,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
                   className="set-aside-undo"
                   onClick={() => setInterest(r.user.id, null)}
                 >
-                  Set aside — move back up
+                  Set aside · Move back up
                 </button>
               )}
             </li>

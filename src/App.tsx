@@ -211,8 +211,8 @@ function Gate({
             </div>
 
             <p className="gate-note">
-              The code works once and expires in 10 minutes. It proves you own the address —
-              it does not prove you&apos;re an enrolled UCI student, which only UCI can confirm.
+              The code works once and expires in 10 minutes. It proves you own the address.
+              It does not prove you&apos;re an enrolled UCI student, which only UCI can confirm.
             </p>
           </form>
         </div>
@@ -373,7 +373,7 @@ function Shell() {
           <h1 className="logo big">TeamUp</h1>
           <p className="gate-sub" role="status">
             Can&apos;t reach TeamUp right now. Your account, teams and messages are safe on
-            the server — this device just can&apos;t get to them.
+            the server. This device just can&apos;t get to them.
           </p>
           <button className="btn primary" onClick={() => window.location.reload()}>
             Try again

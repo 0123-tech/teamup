@@ -137,7 +137,7 @@ export function ProfileSheet({
             onClick={() => toggleSaved(user.id)}
             aria-pressed={savedNow}
             aria-label={savedNow ? `Remove ${user.name} from your saved list` : `Save ${user.name} for later`}
-            title={savedNow ? 'Saved — only you can see this' : 'Save privately'}
+            title={savedNow ? 'Saved. Only you can see this.' : 'Save privately'}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -324,7 +324,7 @@ export function ProfileSheet({
                     setInterest(user.id, 'later')
                     onClose()
                   }}
-                  title="Moves them to the bottom of your list. Not a block — you can undo it."
+                  title="Moves them to the bottom of your list. Not a block. You can undo it."
                 >
                   Skip
                 </button>

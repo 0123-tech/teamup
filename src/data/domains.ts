@@ -473,10 +473,10 @@ export const TEAM_ROLES = [
 ] as const
 
 export const ROLE_INFO: Record<string, string> = {
-  Builder: 'Makes the thing itself — code, hardware, a set, a prototype',
+  Builder: 'Makes the thing itself: code, hardware, a set, a prototype',
   Designer: 'How it looks and feels',
   Researcher: 'Finds out what\u2019s true before the team commits',
-  Writer: 'Words — the report, the script, the pitch copy',
+  Writer: 'Words: the report, the script, the pitch copy',
   Presenter: 'Speaks for the team when it counts',
   Organiser: 'Keeps the schedule, the logistics, and everyone moving',
   Analyst: 'Numbers, models, and what the data actually says',

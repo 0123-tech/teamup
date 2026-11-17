@@ -53,7 +53,7 @@ export function MatchCelebration({
         </div>
         <p className="celebrate-names">
           You + {other.name.split(' ')[0]}
-          <span className="strength-tag">Chat is open — take it from there</span>
+          <span className="strength-tag">Chat is open. Take it from there.</span>
         </p>
         <div className="sheet-buttons center">
           <button ref={chatRef} className="btn primary" onClick={onChat}>
