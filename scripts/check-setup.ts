@@ -97,6 +97,13 @@ const sw = page.locator('.preference-row [role="switch"]').first()
 chk('matchOnYear=false reads back as OFF',
   (await sw.getAttribute('aria-checked')) === 'false', `aria-checked=${await sw.getAttribute('aria-checked')}`)
 
+// ---- the colour tile is the persisted `gen:<hue>` photoUrl, not local state
+const swatches = page.locator('.colors button')
+chk('the colour tiles are the hues Avatar actually draws', (await swatches.count()) === 7, `${await swatches.count()} tiles`)
+await swatches.nth(3).click()        // AVATAR_HUES[3] === 262
+await page.waitForTimeout(400)
+chk('picking a colour marks it chosen', (await swatches.nth(3).getAttribute('aria-pressed')) === 'true')
+
 // ---- stage 1
 await next()
 const skillNames = await all('.skill-row > div > b')
@@ -134,6 +141,19 @@ chk('saving preserves the whole profile — nothing dropped',
   (u.desiredRoles??[]).length===2 && (u.completedClasses??[]).length===2 &&
   (u.classes??[]).length===1 && (u.clubs??[]).length===1,
   JSON.stringify({name:u.name,year:u.year,major:u.major,matchOnYear:u.matchOnYear,commitment:u.commitment,skills:u.skills?.length,roles:(u.desiredRoles??[]).length,done:(u.completedClasses??[]).length,classes:(u.classes??[]).length,clubs:(u.clubs??[]).length,style:u.style}))
+chk('the chosen colour PERSISTS as gen:<hue>, so it shows everywhere',
+  u.photoUrl === 'gen:262', JSON.stringify(u.photoUrl))
+
+// reopen and confirm the screen agrees with the stored value
+await page.locator('.settings-profile').first().click()
+await page.waitForTimeout(1500)
+for (let i = 0; i < 4; i++) {
+  const back = page.locator('.bottom-nav button', { hasText: 'Back' }).first()
+  if (await back.isEnabled().catch(() => false)) { await back.click(); await page.waitForTimeout(500) } else break
+}
+chk('the chosen colour reads back after a save and reopen',
+  (await page.locator('.colors button').nth(3).getAttribute('aria-pressed')) === 'true')
+
 chk('the style axes survive a save', JSON.stringify(u.style)===JSON.stringify([0.8,0.2,0.8,0.2,0.8]), JSON.stringify(u.style))
 chk('no uncaught page errors', errs.length===0, errs.join(' | '))
 

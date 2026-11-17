@@ -55,4 +55,4 @@ export function Avatar({
   )
 }
 
-export { hueFor as avatarHueFor }
+export { hueFor as avatarHueFor, HUES as AVATAR_HUES }
