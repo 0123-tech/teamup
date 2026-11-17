@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
 
+/**
+ * The feed's description arrives cut at a fixed length, usually mid-word
+ * ("…for distinguished service to stud"). End on a whole word and say so.
+ */
+const tidy = (blurb: string) =>
+  blurb.length < 138 ? blurb : `${blurb.slice(0, blurb.lastIndexOf(' ')).replace(/[\s,;:.]+$/, '')}…`
+
 interface NewsItem {
   title: string
   blurb: string
@@ -52,7 +59,7 @@ export function NewsBlock() {
             <a className="news-item" href={n.url} target="_blank" rel="noreferrer">
               <span className="news-item-text">
                 <strong>{n.title}</strong>
-                <span>{n.blurb}</span>
+                <span>{tidy(n.blurb)}</span>
               </span>
               <span className="news-date">{n.date}</span>
             </a>

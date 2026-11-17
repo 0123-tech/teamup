@@ -122,8 +122,12 @@ chk('style quiz answer reads back (0.8 -> second option)',
 
 // ---- stage 3
 await next()
-const chips = await all('.campus-chips button')
-chk('completed coursework reads back', chips.some(c=>c.startsWith('ICS 31')) && chips.some(c=>c.startsWith('WRITING 39B')), chips.join(','))
+// Completed coursework is no longer asked for: nobody wants to list every
+// course they have taken, and current classes are what a team forms around.
+// The rows are NOT deleted, though — the save below still expects both of
+// them, which is what proves setup leaves the field alone rather than
+// wiping it by sending an empty list.
+chk('completed coursework is not asked for', !(await page.locator('.campus-layout').innerText()).includes('Completed'))
 const cls = await all('.campus-class b')
 chk('current classes read back', cls.includes('ICS 162'), cls.join(','))
 const pageText = await page.locator('.campus-layout').innerText()
