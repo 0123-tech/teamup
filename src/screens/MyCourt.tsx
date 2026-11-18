@@ -8,8 +8,8 @@ import { useStore } from '../state/store'
 /**
  * Court notices you've closed, as `<teamId>:<kind>`. Per device, like the
  * profile nudge (`teamup.profilePrompt.dismissed`): it is a hint, not a
- * setting, so it isn't worth a column. Keyed by kind as well as team so
- * closing "not listed" doesn't also swallow "invite only" later.
+ * setting, so it isn't worth a column. Keyed by kind as well as team so a
+ * second kind of notice can be added without inheriting this one's dismissal.
  */
 const NOTICE_KEY = 'teamup.courtNotice.dismissed'
 const readDismissed = (): string[] => {
@@ -125,12 +125,6 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
   const assignedEvent = activeTeam.eventId
     ? state.events.find((e) => e.id === activeTeam.eventId)
     : undefined
-  /**
-   * A team with no event and no class only ever appears on its owner's
-   * MyCourt — browse lists teams BY event or class. Say so rather than
-   * leaving it quietly invisible.
-   */
-  const unassigned = !activeTeam.eventId && !activeTeam.classCode
   const confirmed = roster.filter((m) => m.status === 'confirmed')
   const requests = incomingRequests(activeTeam.id)
   const isOwner = activeTeam.ownerId === 'me'
@@ -179,30 +173,15 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
         </div>
       </header>
 
-      {isOwner && unassigned && !dismissed.includes(`${activeTeam.id}:unlisted`) && (
-        <div className="notice closable">
-          <p>
-            Not listed yet. Add a class or event so people can find this team.{' '}
-            <button className="gate-link" onClick={() => setEditing(true)}>
-              Add one
-            </button>
-          </p>
-          <button
-            className="notice-close"
-            onClick={() => dismiss(`${activeTeam.id}:unlisted`)}
-            aria-label="Dismiss"
-          >
-            <XIcon size={12} />
-          </button>
-        </div>
-      )}
+      {/* Only a private court needs a note. A public one used to get "not
+          listed" whenever it had no event or class, because browse was per
+          event; Find's Courts tab lists every public court with a seat. */}
       {isOwner &&
-        !unassigned &&
         activeTeam.visibility === 'invite' &&
         !dismissed.includes(`${activeTeam.id}:invite`) && (
           <div className="notice closable">
             <p>
-              Invite only. This team stays off the browse list.{' '}
+              Private court. Only people you invite can join.{' '}
               <button className="gate-link" onClick={() => setEditing(true)}>
                 Change
               </button>
@@ -251,7 +230,7 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
               <div key={req.id} className="join-request">
                 <Avatar name={u.name} photoUrl={u.photoUrl} size={38} />
                 <span className="join-request-text">
-                  <strong>{u.name}</strong> asked to join as {req.roleLabel}
+                  <strong>{u.name}</strong> wants to join
                 </span>
                 <button
                   className="btn primary small"

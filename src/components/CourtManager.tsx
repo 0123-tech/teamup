@@ -5,6 +5,7 @@ import type { User } from '../types'
 import { Avatar } from './Avatar'
 import { domainFor } from '../data/domains'
 import { CourtRing, type SpotView } from './CourtRing'
+import { ProfileSheet } from './ProfileSheet'
 import { XIcon, ZapIcon } from './Icons'
 
 interface DragState {
@@ -47,6 +48,8 @@ export function CourtManager() {
   const activeTeam = store.activeTeam!
   const spotViews = store.activeSpots
   const [drag, setDrag] = useState<DragState | null>(null)
+  /** an invitee's profile, opened from the tray — where an invite is withdrawn */
+  const [profileOf, setProfileOf] = useState<User | null>(null)
   const [hot, setHot] = useState<number | null>(null)
   const [openNodeId, setOpenNodeId] = useState<string | null>(null)
   const [pressed, setPressed] = useState(false)
@@ -74,10 +77,15 @@ export function CourtManager() {
     .map((sp) => (sp.member ? userById(sp.member.userId) : undefined))
     .filter((u): u is User => !!u)
 
-  /** invited and still deciding; shown so the owner knows what's outstanding */
-  const awaiting = spotViews
-    .filter((sp) => sp.member?.status === 'pending')
-    .map((sp) => ({ user: userById(sp.member!.userId), roleLabel: sp.roleLabel }))
+  /**
+   * Invited and still deciding. An invite is a JoinRequest until it is
+   * accepted — there is no roster row to find. This used to filter the ROSTER
+   * for `status === 'pending'`, which nothing ever sets, so the tray said
+   * "Nothing outstanding" no matter how many invites were out.
+   */
+  const awaiting = state.requests
+    .filter((r) => r.teamId === activeTeam.id && r.direction === 'invite' && r.status === 'pending')
+    .map((r) => ({ user: userById(r.userId), roleLabel: r.roleLabel }))
     .filter((x): x is { user: User; roleLabel: string } => !!x.user)
 
   const connectionsOf = (u: User): User[] => {
@@ -222,31 +230,42 @@ export function CourtManager() {
       </div>
 
       {/* Replaces the bench tray. Not a shortlist — just what's outstanding. */}
-      <div className="bench-tray attached">
-        <p className="bench-tray-title">
-          Invited
-          <span className="bench-tray-sub">
-            {drag
-              ? 'drop on a position to swap roles'
-              : 'People who haven’t answered yet. Drag anyone on the court to change their role.'}
-          </span>
-        </p>
-        {awaiting.length === 0 ? (
-          <p className="bench-tray-empty">
-            Nothing outstanding. Invite people from a match, or accept a request.
+      {/* Only when there is something to show. Empty, it was a permanent
+          dark panel under the court explaining an absence. */}
+      {(awaiting.length > 0 || drag) && (
+        <div className="bench-tray attached">
+          <p className="bench-tray-title">
+            {awaiting.length > 0 ? 'Invited' : 'Move'}
+            <span className="bench-tray-sub">
+              {drag ? 'Drop on a position to swap roles' : 'Waiting on an answer'}
+            </span>
           </p>
-        ) : (
-          <div className="tray-row">
-            {awaiting.map(({ user, roleLabel }) => (
-              <div key={user.id} className="tray-chip" aria-label={`${user.name}, invited as ${roleLabel}`}>
-                <Avatar name={user.name} photoUrl={user.photoUrl} size={44} />
-                <span className="tray-chip-name">{user.name.split(' ')[0]}</span>
-                <span className="tray-chip-tag">WAITING</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+          {awaiting.length > 0 && (
+            <div className="tray-row">
+              {awaiting.map(({ user, roleLabel }) => (
+                <button
+                  key={user.id}
+                  className="tray-chip"
+                  onClick={() => setProfileOf(user)}
+                  aria-label={`${user.name}, invited as ${roleLabel}. Open profile`}
+                >
+                  <Avatar name={user.name} photoUrl={user.photoUrl} size={44} />
+                  <span className="tray-chip-name">{user.name.split(' ')[0]}</span>
+                  <span className="tray-chip-role">{roleLabel}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {profileOf && (
+        <ProfileSheet
+          scored={scoreFor(profileOf)}
+          onInterested={() => {}}
+          onClose={() => setProfileOf(null)}
+        />
+      )}
 
       {drag && dragUser && (
         <div className="drag-chip" style={{ left: drag.x, top: drag.y }} aria-hidden="true">

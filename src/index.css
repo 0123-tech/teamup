@@ -9260,3 +9260,414 @@ button.bento-card.toggle-cell {
   position: absolute;
   inset: -8px;
 }
+
+/* ---------- Find: People | Courts ---------- */
+.find-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  margin: 14px 0 4px;
+  border-radius: 14px;
+  background: var(--fill-strong);
+}
+
+.find-mode button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 15px;
+  font-weight: 600;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.find-mode button.on {
+  background: #fff;
+  color: var(--navy-deep);
+  box-shadow: 0 1px 2px rgba(23, 36, 59, 0.1), 0 2px 8px rgba(23, 53, 107, 0.1);
+}
+
+.find-mode button span {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.court-browse {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+@media (min-width: 760px) {
+  .find-mode {
+    max-width: 320px;
+  }
+
+  .court-browse {
+    grid-template-columns: repeat(2, 1fr);
+    align-items: start;
+  }
+}
+
+
+
+/* ---------- public / private picker (edit sheet + creation flow) ---------- */
+.visibility-pick,
+.flow-visibility {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.visibility-pick button,
+.flow-visibility button {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--label);
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.visibility-pick strong,
+.flow-visibility strong {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.visibility-pick span,
+.flow-visibility span {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--secondary);
+}
+
+.visibility-pick button.on {
+  background: var(--tint-soft);
+  border-color: var(--navy);
+}
+
+/* the creation flow sits on the navy arena, so the same control inverts */
+.flow-visibility {
+  margin: 14px 0 10px;
+}
+
+.flow-visibility button {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.flow-visibility span {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.flow-visibility button.on {
+  background: rgba(244, 185, 66, 0.16);
+  border-color: var(--gold);
+}
+
+/* the creation flow's event picker: same treatment as the other selects */
+select.flow-field {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317356b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 18px;
+}
+
+/* ==================================================================
+   COURT CARD — a public team, drawn as a small version of its court
+   ================================================================== */
+
+.court-card {
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-card);
+}
+
+.mini-court {
+  position: relative;
+  aspect-ratio: 16 / 8;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 90% at 50% 0%, rgba(86, 138, 224, 0.35), transparent 70%),
+    linear-gradient(165deg, #1f4487, var(--navy-deep));
+}
+
+/* the three-point arc, in maple, rising from the baseline at the bottom of
+   the card, the way MyCourt draws it: the point is on the navy above it */
+.mini-floor {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 52%;
+  height: 150%;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 14px, transparent 14px 28px),
+    linear-gradient(180deg, #d9a66a, #c48a4c);
+  box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.55);
+}
+
+.mini-key {
+  position: absolute;
+  left: 40%;
+  right: 40%;
+  bottom: 0;
+  height: 32%;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-bottom: 0;
+  background: rgba(23, 53, 107, 0.9);
+}
+
+.mini-key::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -17px;
+  width: 32px;
+  height: 32px;
+  transform: translateX(-50%);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+}
+
+.mini-seat {
+  position: absolute;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+.mini-seat .avatar img,
+.mini-seat .avatar-fallback {
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 4px 10px rgba(10, 18, 36, 0.35);
+}
+
+.mini-seat.owner {
+  width: 44px;
+  height: 44px;
+}
+
+.mini-seat.owner .avatar img,
+.mini-seat.owner .avatar-fallback {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.3), 0 6px 14px rgba(10, 18, 36, 0.4);
+}
+
+.mini-seat.open {
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+  background: rgba(16, 39, 79, 0.55);
+}
+
+.mini-tag,
+.mini-need {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mini-tag {
+  left: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.mini-need {
+  right: 10px;
+  background: var(--gold);
+  color: var(--navy-deep);
+}
+
+.court-card-body {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px 16px;
+}
+
+.court-card-body h3 {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--navy-deep);
+}
+
+.court-card-owner {
+  font-size: 13.5px;
+  color: var(--secondary);
+}
+
+.court-card-pitch {
+  margin-top: 4px;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.court-card-roles {
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--label);
+}
+
+.court-card-roles span {
+  margin-right: 4px;
+  font-weight: 500;
+  color: var(--tertiary);
+}
+
+.court-card-reason {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.court-card .court-card-ask,
+.court-card .team-ask-state,
+.court-card .team-full-note {
+  margin-top: 10px;
+}
+
+.court-card .court-card-ask {
+  padding: 13px;
+  font-size: 16px;
+}
+
+.court-card .team-ask-state {
+  padding: 12px 14px;
+  border-radius: 14px;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* the event and profile sheets put the card inside a scrolling column */
+.event-teams .court-card,
+.profile-sheet .court-card {
+  box-shadow: inset 0 0 0 0.5px var(--separator), var(--shadow-card);
+}
+
+.court-scope {
+  margin-top: 12px;
+}
+
+/* ---------- the court's Invited tray: name, then role, both legible ---------- */
+.bench-tray .tray-chip {
+  min-width: 84px;
+  padding: 10px 12px 9px;
+  cursor: default;
+}
+
+.bench-tray .tray-chip-name {
+  margin-top: 4px;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.tray-chip-role {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+/* the invited tray's chips are buttons now (they open the profile) */
+.bench-tray button.tray-chip {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bench-tray button.tray-chip:active {
+  transform: scale(0.96);
+}
+
+/* a sent invite stays tappable: tapping withdraws it */
+.ps-invite.sent {
+  background: var(--fill);
+}
+
+.ps-invite.sent .ps-invite-plus {
+  background: var(--fill-strong);
+  font-size: 15px;
+}
+
+/* ---------- Around-campus avatars ----------
+   `.person-mini span` styles the card's major line (overflow hidden, 10.5px,
+   muted colour), and Avatar renders spans too — so the avatar was clipped to
+   a square and its initials came out tiny and grey. */
+.person-mini .avatar {
+  overflow: visible;
+  max-width: none;
+}
+
+.person-mini .avatar-fallback {
+  overflow: visible;
+  max-width: none;
+  font-size: inherit;
+  color: #fff;
+}
+
+.my-ask .avatar img,
+.my-ask .avatar-fallback {
+  border-radius: 999px;
+}
+
+/* ---------- switches take the whole tap ----------
+   The checkbox inside .switch is what toggles, and it had shrunk to 12x12 in
+   the corner, under the track's ::after knob. Only switches wrapped in a
+   <label> (Home's "Open to join") worked; every switch in Settings ignored
+   taps. Make the hidden checkbox cover the whole switch, above the knob. */
+.switch input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}

@@ -1,0 +1,740 @@
+/* ==================================================================
+   DARK MODE — MyCourt's arena look, applied app-wide
+   ------------------------------------------------------------------
+   The court is the most distinctive thing in the app, so this borrows
+   its vocabulary for everything else:
+     - the arena's near-black navy under a blue overhead light
+     - the LED ticker, running under the top bar
+     - Oswald capitals for titles and labels, like the plates and ticker
+     - 2K-style plates (gold rating block + dark name) for fit badges
+     - maple planks as a strip along the top of each section card
+     - gold, glowing, for anything you tap — the colour of YOUR pad
+
+   Chosen in Settings or on the last step of profile setup; until then
+   it follows the device (src/theme.ts).
+
+   Every rule is prefixed with html[data-theme='dark'] so it applies
+   only in dark mode AND outranks the per-screen layers in index.css
+   (`.app .x`, `.surface-home .x`) without !important.
+   ================================================================== */
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #080d1c;
+  --bg-elevated: #111b36;
+  --label: #f2f5fc;
+  --secondary: rgba(226, 234, 250, 0.68);
+  --tertiary: rgba(226, 234, 250, 0.44);
+  --separator: rgba(255, 255, 255, 0.1);
+  --fill: rgba(255, 255, 255, 0.07);
+  --fill-strong: rgba(255, 255, 255, 0.14);
+  --tint: #f4b942;
+  --tint-soft: rgba(244, 185, 66, 0.14);
+  /* navy as a SURFACE stays; navy as INK is unreadable on this floor, so the
+     ink token turns light. index.css only uses --navy-deep as a background
+     inside the gradients overridden below. */
+  --navy: #2d5bb8;
+  --navy-deep: #f4f7ff;
+  --gold-ink: #f6c665;
+  --gold-soft: rgba(244, 185, 66, 0.16);
+  --wash-sky: #0f1a36;
+  --wash-gold: #121b38;
+  --stick-gold: rgba(244, 185, 66, 0.22);
+  --stick-sky: rgba(120, 160, 240, 0.22);
+  --stick-mint: rgba(90, 200, 150, 0.22);
+  --stick-coral: rgba(240, 130, 100, 0.22);
+  --stick-lilac: rgba(170, 150, 240, 0.22);
+  --band-hairline: rgba(255, 255, 255, 0.1);
+  --glass: rgba(8, 14, 30, 0.88);
+  --font-head: var(--font-display);
+
+  --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-navy: 0 14px 32px rgba(0, 0, 0, 0.5);
+  --navy-grad: linear-gradient(160deg, #1f4487, #0c1a3c);
+  --navy-glow: radial-gradient(90% 80% at 50% 0%, rgba(86, 138, 224, 0.3), transparent 62%),
+    linear-gradient(180deg, #14275a, #0a1530);
+
+  /* the court's own pieces, reused */
+  --ct-gold: linear-gradient(var(--gold-bright), var(--gold));
+  --ct-glow: 0 0 18px rgba(255, 209, 94, 0.45);
+  --ct-panel: linear-gradient(180deg, #121d3c, #0c142b);
+  --ct-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --ct-maple: repeating-linear-gradient(
+    90deg,
+    #d29254 0 7px,
+    #c8874a 7px 13px,
+    #d69a5e 13px 22px,
+    #cd8f50 22px 29px,
+    #d59559 29px 36px
+  );
+  --ct-plate-dark: linear-gradient(rgba(14, 20, 40, 0.96), rgba(6, 10, 22, 0.96));
+}
+
+/* ---------- the floor ---------- */
+
+html[data-theme='dark'] body,
+html[data-theme='dark'] .gate {
+  background:
+    radial-gradient(110% 55% at 50% -8%, rgba(70, 110, 200, 0.3), transparent 60%),
+    linear-gradient(#05070f, #0b1226 40%, #0a1020);
+  background-attachment: fixed;
+}
+
+/* ---------- top bar + the LED ticker ---------- */
+
+html[data-theme='dark'] .app > .topbar {
+  padding-bottom: 32px;
+  overflow: hidden;
+  background: linear-gradient(#05070f, rgba(8, 13, 28, 0.94));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* the same tape as the court's ticker, scrolling under the wordmark */
+html[data-theme='dark'] .app > .topbar::after {
+  content: 'TEAMUP ✦ DRAFT NIGHT ✦ UC IRVINE ✦ ZOT ZOT ZOT ✦ TEAMUP ✦ DRAFT NIGHT ✦ UC IRVINE ✦ ZOT ZOT ZOT ✦ TEAMUP ✦ DRAFT NIGHT ✦ UC IRVINE ✦ ZOT ZOT ZOT ✦ TEAMUP ✦ DRAFT NIGHT ✦ UC IRVINE ✦ ZOT ZOT ZOT ✦ ';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2.5px;
+  color: var(--gold-bright);
+  text-shadow: 0 0 7px rgba(255, 209, 94, 0.9);
+  background: linear-gradient(#0a0f1d, #05080f);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  animation: led-scroll 30s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='dark'] .app > .topbar::after {
+    animation: none;
+  }
+}
+
+html[data-theme='dark'] .app > .topbar .logo {
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+html[data-theme='dark'] .app .topnav {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme='dark'] .app .nav-btn {
+  font-family: var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+html[data-theme='dark'] .app .nav-btn.on {
+  background: var(--ct-gold);
+  color: #221803;
+  box-shadow: var(--ct-glow);
+}
+
+/* the sticky thread header and the sheets sit under the taller bar */
+@media (max-width: 760px) {
+  html[data-theme='dark'] .app .tabbar {
+    background: rgba(6, 10, 22, 0.92);
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 0 1px rgba(244, 185, 66, 0.14), 0 14px 34px rgba(0, 0, 0, 0.6);
+  }
+
+  html[data-theme='dark'] .app .tab-btn {
+    font-family: var(--font-display);
+    font-size: 10px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+  }
+
+  html[data-theme='dark'] .app .tab-btn.on {
+    background: rgba(244, 185, 66, 0.14);
+    color: var(--gold-bright);
+  }
+
+  html[data-theme='dark'] .app .tab-btn.on .tab-icon {
+    filter: drop-shadow(0 0 6px rgba(255, 209, 94, 0.7));
+  }
+
+  html[data-theme='dark'] .app .screen.chat.thread-open {
+    height: calc(100dvh - 72px - env(safe-area-inset-top));
+  }
+}
+
+/* ---------- type: broadcast capitals ---------- */
+
+html[data-theme='dark'] h1,
+html[data-theme='dark'] h2,
+html[data-theme='dark'] .section-h,
+html[data-theme='dark'] .app .screen-head:not(.hero) h1 {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #fff;
+}
+
+html[data-theme='dark'] .app .screen-head:not(.hero) h1 {
+  font-size: 36px;
+  font-weight: 700;
+  font-style: italic;
+  text-shadow: 0 0 24px rgba(86, 138, 224, 0.45);
+}
+
+html[data-theme='dark'] .screen-head.hero h1 {
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 30px rgba(86, 138, 224, 0.5);
+}
+
+html[data-theme='dark'] .section-h,
+html[data-theme='dark'] .opps-head h2,
+html[data-theme='dark'] .news-head h2 {
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.5px;
+}
+
+/* overlines read like the court's position tags */
+html[data-theme='dark'] .overline,
+html[data-theme='dark'] .sheet-h,
+html[data-theme='dark'] .bench-tray-title,
+html[data-theme='dark'] .figma-profile .section-kicker,
+html[data-theme='dark'] .figma-profile .eyebrow {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  text-shadow: 0 0 8px rgba(255, 209, 94, 0.55);
+}
+
+/* ---------- actions: gold, like your own pad ---------- */
+
+html[data-theme='dark'] .btn.primary,
+html[data-theme='dark'] .ps-primary,
+html[data-theme='dark'] .figma-profile .button.primary,
+html[data-theme='dark'] .court-card .court-card-ask,
+html[data-theme='dark'] .opp-cta.link,
+html[data-theme='dark'] .build-cta .btn.primary {
+  background: var(--ct-gold);
+  color: #221803;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  box-shadow: var(--ct-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+html[data-theme='dark'] .btn {
+  color: var(--label);
+}
+
+html[data-theme='dark'] .btn.primary {
+  color: #221803;
+}
+
+html[data-theme='dark'] .ps-primary.done {
+  background: var(--fill);
+  color: var(--label);
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .send-btn:not(:disabled) {
+  background: var(--ct-gold);
+  color: #221803;
+  box-shadow: var(--ct-glow);
+}
+
+html[data-theme='dark'] .switch.on,
+html[data-theme='dark'] .figma-profile .toggle.on {
+  background: var(--gold);
+}
+
+/* chips: the court's dark role tags; chosen ones light up gold */
+html[data-theme='dark'] .filter-chip,
+html[data-theme='dark'] .skill-chip,
+html[data-theme='dark'] .app .skill-chip.small {
+  background: rgba(6, 10, 26, 0.6);
+  color: rgba(255, 255, 255, 0.88);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme='dark'] .filter-chip.on,
+html[data-theme='dark'] .find-mode button.on {
+  background: var(--ct-gold);
+  color: #221803;
+  box-shadow: var(--ct-glow);
+}
+
+html[data-theme='dark'] .find-mode,
+html[data-theme='dark'] .filter-bar {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: var(--ct-edge);
+}
+
+html[data-theme='dark'] .find-mode button {
+  font-family: var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+html[data-theme='dark'] .class-chip,
+html[data-theme='dark'] .class-chip.clickable,
+html[data-theme='dark'] .tag-pill {
+  background: rgba(244, 185, 66, 0.12);
+  color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(244, 185, 66, 0.3);
+  font-family: var(--font-display);
+  letter-spacing: 1px;
+}
+
+/* ---------- surfaces ---------- */
+
+html[data-theme='dark'] .class-strip,
+html[data-theme='dark'] .opp-card,
+html[data-theme='dark'] .empty:not(.on-court),
+html[data-theme='dark'] .thread-list,
+html[data-theme='dark'] .court-card,
+html[data-theme='dark'] .card,
+html[data-theme='dark'] .gate-card,
+html[data-theme='dark'] .sheet,
+html[data-theme='dark'] .notice,
+html[data-theme='dark'] .join-request,
+html[data-theme='dark'] .match-item,
+html[data-theme='dark'] .surface-home .settings-stack .bento-card,
+html[data-theme='dark'] .bento-card {
+  background: var(--ct-panel);
+  box-shadow: var(--ct-edge), var(--shadow-card);
+  border-color: transparent;
+  color: var(--label);
+}
+
+/* section cards get a strip of maple across the top, like the edge of the floor */
+html[data-theme='dark'] .events-zone,
+html[data-theme='dark'] .opps-zone,
+html[data-theme='dark'] .discover-zone,
+html[data-theme='dark'] .news-zone,
+html[data-theme='dark'] .stat-row,
+html[data-theme='dark'] .scoreboard,
+html[data-theme='dark'] .build-cta {
+  background:
+    var(--ct-maple) top / 100% 6px no-repeat,
+    radial-gradient(90% 70% at 50% 0%, rgba(86, 138, 224, 0.22), transparent 65%),
+    linear-gradient(180deg, #111f42, #0a1430);
+  box-shadow: var(--ct-edge), 0 16px 36px rgba(0, 0, 0, 0.5);
+  color: var(--label);
+}
+
+html[data-theme='dark'] .stat-block strong,
+html[data-theme='dark'] .scoreboard-num.gold {
+  font-family: var(--font-display);
+  color: var(--gold-bright);
+  text-shadow: 0 0 16px rgba(255, 209, 94, 0.55);
+}
+
+html[data-theme='dark'] .stat-block,
+html[data-theme='dark'] .scoreboard-label {
+  font-family: var(--font-display);
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+
+/* ---------- avatars: the court's glowing pads ---------- */
+
+html[data-theme='dark'] .thread-item .avatar-fallback,
+html[data-theme='dark'] .thread-item .avatar img,
+html[data-theme='dark'] .match-item .avatar-fallback,
+html[data-theme='dark'] .join-request .avatar-fallback,
+html[data-theme='dark'] .settings-profile .avatar-fallback,
+html[data-theme='dark'] .me-button .avatar-fallback {
+  box-shadow: 0 0 0 2.5px var(--gold-bright), 0 0 16px rgba(255, 209, 94, 0.45);
+}
+
+/* ---------- Find: fit badges become 2K plates ---------- */
+
+html[data-theme='dark'] .fit-badge {
+  border-radius: 3px;
+  transform: skewX(-6deg);
+  background: var(--ct-gold);
+  color: #221803;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='dark'] .card-photo {
+  box-shadow: 0 0 0 2px rgba(244, 185, 66, 0.35), 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='dark'] .card-body h3 {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+html[data-theme='dark'] .ps-fit-pct {
+  border-radius: 3px;
+  transform: skewX(-6deg);
+  background: var(--ct-gold);
+  color: #221803;
+  font-family: var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+/* ---------- text that hard-codes paper-era ink ---------- */
+
+html[data-theme='dark'] .subtitle,
+html[data-theme='dark'] .opps-sub,
+html[data-theme='dark'] .opp-org,
+html[data-theme='dark'] .opp-desc,
+html[data-theme='dark'] .card-meta,
+html[data-theme='dark'] .why-line,
+html[data-theme='dark'] .bento-meta,
+html[data-theme='dark'] .surface-home .settings-stack .bento-meta {
+  color: var(--secondary);
+}
+
+html[data-theme='dark'] .subtitle strong,
+html[data-theme='dark'] .class-strip-label,
+html[data-theme='dark'] .join-request-text strong,
+html[data-theme='dark'] .settings-profile-text strong,
+html[data-theme='dark'] .bento-body strong,
+html[data-theme='dark'] .surface-home .settings-stack h3,
+html[data-theme='dark'] .team-card-name strong,
+html[data-theme='dark'] .court-card-body h3,
+html[data-theme='dark'] .ps-hero h2 {
+  color: #fff;
+}
+
+html[data-theme='dark'] .opp-type,
+html[data-theme='dark'] .opp-sample,
+html[data-theme='dark'] .opp-cta {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--label);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme='dark'] .surface-home .opps-preview-note,
+html[data-theme='dark'] .opps-zone .opps-preview-note {
+  background: rgba(244, 185, 66, 0.1);
+  color: var(--gold-bright);
+  border-color: rgba(244, 185, 66, 0.25);
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .surface-home .mini-events {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme='dark'] .mini-need {
+  color: #221803;
+}
+
+html[data-theme='dark'] .settings-profile {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(244, 185, 66, 0.3);
+}
+
+/* ---------- sheets ---------- */
+
+html[data-theme='dark'] .sheet-backdrop {
+  background: rgba(2, 4, 12, 0.66);
+}
+
+html[data-theme='dark'] .ps-hero {
+  background:
+    var(--ct-maple) top / 100% 6px no-repeat,
+    radial-gradient(120% 100% at 50% 0%, hsl(var(--hue) 60% 40% / 0.5), transparent 72%),
+    linear-gradient(#14234a, #111b36);
+}
+
+html[data-theme='dark'] .ps-avatar {
+  box-shadow: 0 0 0 3px var(--gold-bright), 0 0 30px rgba(255, 209, 94, 0.5);
+}
+
+html[data-theme='dark'] .ps-icon-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+html[data-theme='dark'] .ps-actions {
+  background: rgba(8, 13, 28, 0.94);
+}
+
+html[data-theme='dark'] .ps-invite {
+  background: rgba(244, 185, 66, 0.14);
+  color: var(--label);
+}
+
+html[data-theme='dark'] .profile-sheet .sheet-grabber {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* ---------- chat ---------- */
+
+html[data-theme='dark'] .app .bubble.theirs {
+  background: #18294f;
+  color: #fff;
+}
+
+html[data-theme='dark'] .app .bubble.mine {
+  background: var(--ct-gold);
+  color: #221803;
+}
+
+html[data-theme='dark'] .composer input {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+/* ---------- court card + forms ---------- */
+
+html[data-theme='dark'] .mini-court {
+  background:
+    radial-gradient(70% 90% at 50% 0%, rgba(86, 138, 224, 0.35), transparent 70%),
+    linear-gradient(#05070f, #0b1226 60%, #0a1020);
+}
+
+html[data-theme='dark'] input,
+html[data-theme='dark'] textarea,
+html[data-theme='dark'] select {
+  color: var(--label);
+}
+
+html[data-theme='dark'] .field select,
+html[data-theme='dark'] .project-select,
+html[data-theme='dark'] select.flow-field {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4b942' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+}
+
+html[data-theme='dark'] .field input:focus,
+html[data-theme='dark'] .field select:focus {
+  background-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.35);
+}
+
+/* ---------- profile setup ---------- */
+
+html[data-theme='dark'] .figma-profile {
+  --ink: #f2f5fc;
+  --card: #111b36;
+  --paper: #080d1c;
+  --shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 30px rgba(0, 0, 0, 0.45);
+  background:
+    radial-gradient(110% 55% at 50% -8%, rgba(70, 110, 200, 0.3), transparent 60%),
+    linear-gradient(#05070f, #0b1226 40%, #0a1020);
+}
+
+html[data-theme='dark'] .figma-profile .intro h1,
+html[data-theme='dark'] .figma-profile .section-heading h2,
+html[data-theme='dark'] .figma-profile .panel-title h3,
+html[data-theme='dark'] .figma-profile .complete-copy h1,
+html[data-theme='dark'] .figma-profile .preview-name h2 {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-style: italic;
+  letter-spacing: 0.5px;
+  color: #fff;
+}
+
+html[data-theme='dark'] .figma-profile .finish-later,
+html[data-theme='dark'] .figma-profile .photo-link {
+  color: var(--gold-bright);
+}
+
+html[data-theme='dark'] .figma-profile .progress button span::after {
+  background: var(--ct-gold);
+  box-shadow: 0 0 8px rgba(255, 209, 94, 0.7);
+}
+
+html[data-theme='dark'] .figma-profile .pill-grid button.selected,
+html[data-theme='dark'] .figma-profile .skill-options button.selected,
+html[data-theme='dark'] .figma-profile .area-row em,
+html[data-theme='dark'] .figma-profile .role-grid button.selected i,
+html[data-theme='dark'] .figma-profile .choice-grid button.selected {
+  background: var(--ct-gold);
+  border-color: transparent;
+  color: #221803;
+}
+
+html[data-theme='dark'] .figma-profile .skill-options button.selected svg {
+  color: #221803;
+}
+
+html[data-theme='dark'] .figma-profile .role-grid button.selected {
+  background: rgba(244, 185, 66, 0.1);
+}
+
+html[data-theme='dark'] .figma-profile .skill-panel.featured {
+  background: linear-gradient(160deg, hsl(var(--h) 60% 30% / 0.45), #111b36 62%);
+}
+
+html[data-theme='dark'] .figma-profile .tile {
+  background: hsl(var(--h, 215) 60% 45% / 0.25);
+  color: hsl(var(--h, 215) 90% 78%);
+}
+
+html[data-theme='dark'] .figma-profile .commitment-grid {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme='dark'] .figma-profile .commitment-grid button.selected {
+  background: #1a2d5c;
+}
+
+html[data-theme='dark'] .figma-profile .bars i {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+html[data-theme='dark'] .figma-profile .bars i.on {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+html[data-theme='dark'] .figma-profile .field input:focus,
+html[data-theme='dark'] .figma-profile .field textarea:focus,
+html[data-theme='dark'] .figma-profile .search-input:focus-within {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 4px rgba(244, 185, 66, 0.2);
+}
+
+html[data-theme='dark'] .figma-profile .suggestions,
+html[data-theme='dark'] .figma-profile .suggestions > button,
+html[data-theme='dark'] .figma-profile .campus-suggestions button {
+  background: #18294f;
+  color: var(--label);
+}
+
+html[data-theme='dark'] .figma-profile .preference-card,
+html[data-theme='dark'] .figma-profile .preview-cover {
+  background:
+    var(--ct-maple) top / 100% 6px no-repeat,
+    radial-gradient(90% 70% at 100% 0%, rgba(244, 185, 66, 0.16), transparent 60%),
+    linear-gradient(160deg, #1a3270, #0a1430);
+}
+
+/* Home's Opportunities title is set navy at .surface-home specificity */
+html[data-theme='dark'] .surface-home .opps-head h2,
+html[data-theme='dark'] .opps-zone .opps-head h2 {
+  color: #fff;
+  text-shadow: 0 0 22px rgba(255, 209, 94, 0.35);
+}
+
+/* Find's card chips are white pills under .surface-find; match them to the court tags */
+html[data-theme='dark'] .surface-find .card .skill-chip,
+html[data-theme='dark'] .card .chip-row .skill-chip {
+  background: rgba(6, 10, 26, 0.6);
+  color: rgba(255, 255, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* the setup flow's own progress bar: the current step was still navy */
+html[data-theme='dark'] .figma-profile .progress button[aria-current] span::after {
+  background: var(--ct-gold);
+}
+
+/* "Teams you asked to join": was a gold tint that read grey here, with navy names */
+html[data-theme='dark'] .my-ask {
+  background: var(--ct-panel);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-theme='dark'] .my-ask.accepted {
+  background:
+    linear-gradient(rgba(244, 185, 66, 0.1), rgba(244, 185, 66, 0.1)),
+    var(--ct-panel);
+  border-color: rgba(244, 185, 66, 0.35);
+}
+
+html[data-theme='dark'] .my-ask-text strong {
+  color: #fff;
+}
+
+html[data-theme='dark'] .person-mini .avatar-fallback {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+
+/* the appearance picker's dark tile keeps its own preview colours */
+html[data-theme='dark'] .figma-profile .appearance button.on {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.25);
+}
+
+/* ---------- the "You're all set" page at the end of setup ----------
+   Its preview card had a hard-coded white ground, so with dark text turned
+   light the name vanished and the major and tags washed out. */
+html[data-theme='dark'] .figma-profile .profile-preview {
+  background: var(--ct-panel);
+  box-shadow: var(--ct-edge), 0 26px 60px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='dark'] .figma-profile .avatar,
+html[data-theme='dark'] .figma-profile .avatar.large {
+  box-shadow: 0 0 0 3px var(--gold-bright), 0 0 26px rgba(255, 209, 94, 0.45);
+}
+
+html[data-theme='dark'] .figma-profile .preview-name h2 {
+  color: #fff;
+}
+
+html[data-theme='dark'] .figma-profile .preview-name p,
+html[data-theme='dark'] .figma-profile .preview-tags small {
+  color: var(--secondary);
+}
+
+html[data-theme='dark'] .figma-profile .preview-block {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme='dark'] .figma-profile .preview-tags span {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme='dark'] .figma-profile .preview-tags.gold span {
+  background: rgba(244, 185, 66, 0.14);
+  color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(244, 185, 66, 0.3);
+}
+
+/* secondary buttons (Edit profile, the round Back arrow) were navy on navy */
+html[data-theme='dark'] .figma-profile .button.secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme='dark'] .figma-profile .success-mark {
+  background: var(--ct-gold);
+  color: #221803;
+  box-shadow: 0 0 0 8px rgba(244, 185, 66, 0.12), var(--ct-glow);
+}
+
+html[data-theme='dark'] .figma-profile .logo b {
+  color: #fff;
+}
+
+html[data-theme='dark'] .figma-profile .completion {
+  background: radial-gradient(80% 36% at 50% 0%, rgba(244, 185, 66, 0.16), transparent 70%);
+}

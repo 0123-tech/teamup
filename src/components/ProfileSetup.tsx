@@ -5,6 +5,7 @@ import { MAJORS, SKILL_CLUSTERS, clusterOf } from '../data/domains'
 import { CLUB_LIST } from '../data/seed'
 import type { ClassRef, Skill, SkillLevel } from '../types'
 import { avatarHueFor, AVATAR_HUES } from './Avatar'
+import { useTheme } from '../theme'
 import './ProfileSetupFigma.css'
 
 type IconName =
@@ -148,6 +149,7 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
   const [searching, setSearching] = useState(false)
   const [showCompletion, setShowCompletion] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [theme, setTheme] = useTheme()
   const shellRef = useRef<HTMLDivElement>(null)
   const initials = useMemo(() => name.trim().split(/\s+/).map(n => n[0]).join('').slice(0,2).toUpperCase() || 'U', [name])
   const selectedSkillEntries = Object.entries(skills)
@@ -277,6 +279,13 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
               <div className="search-input"><Icon name="search" size={18}/><input value={clubQuery} onChange={e=>setClubQuery(e.target.value)} placeholder="Find a club…" aria-label="Search clubs"/></div>
               {clubQuery.trim() && <div className="campus-suggestions">{CLUB_LIST.filter(c=>c.toLowerCase().includes(clubQuery.toLowerCase())&&!clubs.includes(c)).slice(0,5).map(c=><button key={c} onClick={()=>{if(clubs.length<8)setClubs(prev=>[...prev,c]);setClubQuery('')}}>{c}<Icon name="plus" size={17}/></button>)}<button onClick={()=>{const club=clubQuery.trim().slice(0,40);if(club && clubs.length<8 && !clubs.includes(club))setClubs(prev=>[...prev,club]);setClubQuery('')}}>Add "{clubQuery.trim().slice(0,40)}"</button></div>}
               <div className="campus-chips">{clubs.map(c=><button key={c} onClick={()=>setClubs(prev=>prev.filter(x=>x!==c))}>{c} ×</button>)}</div>
+            </div>
+            {/* Asked here so everyone sees it once on the way in, not only the
+                people who go looking in Settings. It applies as you tap, so the
+                choice is made looking at the real thing. */}
+            <div className="campus-card"><div className="section-heading"><div><span className="section-kicker">Appearance</span><h2>Light or dark?</h2></div></div>
+              <div className="appearance" role="radiogroup" aria-label="Appearance">{(['light','dark'] as const).map(t=><button key={t} role="radio" aria-checked={theme===t} className={`${t} ${theme===t?'on':''}`} onClick={()=>setTheme(t)}><span className="appearance-preview" aria-hidden="true"><i/><i/><i/></span><b>{t==='light'?'Light':'Dark'}</b><small>{t==='light'?'Campus blue':'The court at night'}</small></button>)}</div>
+              <p className="campus-hint">You can switch any time in Settings.</p>
             </div>
           </section>}
         </div>

@@ -51,10 +51,16 @@ conflated the two.
 
 - A person may be in **several teams** and **own several teams**.
 - A team has exactly **one owner**.
-- **Public** (`visibility: 'open'`) — listed in its event/class browse, accepts
-  join requests from anyone. **A match is not a prerequisite**: you can request
+- **Public** (`visibility: 'open'`) — listed in Find's **Courts** tab (every
+  public team with a seat free, scoped to a class or event when Find is) and
+  in its event's sheet. Accepts join requests from anyone. An event or class
+  is context, not a requirement: a side project with neither is still listed.
+  It used to be listed *only* per event, which meant no events on the
+  calendar made every public team unfindable. **A match is not a prerequisite**: you can request
   cold, or match first and talk it through. Both paths are first-class.
-- **Private** (`visibility: 'invite'`) — not listed, no requests. The owner can
+- **Private** (`visibility: 'invite'`) — not listed, no requests. Chosen in the
+  creation flow or the edit sheet; the wording for both lives in
+  `VISIBILITY_OPTIONS` (`src/logic/teams.ts`). The owner can
   invite **anyone**, matched or not.
 - **Listed ≠ open.** A team appears in browse only when it is public *and* has
   an open spot. Keep these independent — conflating them makes a full team
