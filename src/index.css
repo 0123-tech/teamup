@@ -9671,3 +9671,14 @@ select.flow-field {
   height: 100%;
   z-index: 1;
 }
+
+/* ---------- close button on white sheets ----------
+   .sheet-close was drawn for the profile photo header: a white X on a white
+   wash. Settings, security and the group sheets put it on a white sheet, so
+   in light mode it vanished. */
+.sheet-close.static {
+  background: var(--fill);
+  color: var(--secondary);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
