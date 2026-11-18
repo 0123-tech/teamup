@@ -4,15 +4,13 @@ import { useSyncExternalStore } from 'react'
  * Light or dark. Dark is MyCourt's arena look applied to the whole app
  * (src/theme-court.css, everything scoped under html[data-theme='dark']).
  *
- * Until someone chooses, it follows the device's own setting, the way iOS
- * apps do. Once they choose — in Settings, or on the last step of profile
- * setup — that choice wins on this device. Per device on purpose, like the
- * profile nudge: a phone in dark mode and a laptop in light mode is normal.
+ * Light is the default for everyone, whatever the device is set to. Dark is
+ * opt-in — in Settings, or on the last step of profile setup — and the
+ * choice is kept per device, like the profile nudge.
  */
 export type Theme = 'light' | 'dark'
 
 const KEY = 'teamup.theme'
-const media = () => window.matchMedia?.('(prefers-color-scheme: dark)')
 const listeners = new Set<() => void>()
 
 function stored(): Theme | null {
@@ -25,7 +23,7 @@ function stored(): Theme | null {
 }
 
 export function currentTheme(): Theme {
-  return stored() ?? (media()?.matches ? 'dark' : 'light')
+  return stored() ?? 'light'
 }
 
 function paint() {
@@ -49,10 +47,6 @@ export function setTheme(theme: Theme) {
 /** call once before the first render so the page never flashes the other look */
 export function initTheme() {
   paint()
-  // while nobody has chosen, keep following the device
-  media()?.addEventListener?.('change', () => {
-    if (!stored()) paint()
-  })
 }
 
 /**

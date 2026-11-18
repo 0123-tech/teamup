@@ -362,10 +362,10 @@ without that would silently split the body on its semicolons.
 
 `src/theme-court.css` is MyCourt's arena look applied to the whole app, and
 every rule in it is under `html[data-theme='dark']`. Light mode is index.css
-untouched. `src/theme.ts` sets the attribute before the first render: it
-follows the device until the user chooses (Settings, or the last step of
-profile setup), then `teamup.theme` in localStorage wins — per device, like
-the profile nudge.
+untouched. `src/theme.ts` sets the attribute before the first render.
+**Light is the default** regardless of the device's setting; dark is opt-in
+from Settings or the last step of profile setup, stored as `teamup.theme` in
+localStorage — per device, like the profile nudge.
 
 Anything that hard-codes a light colour (`#fff` grounds, navy text) needs a
 dark override there, or it shows up as white-on-white. Dark mode also sets
