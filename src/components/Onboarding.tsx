@@ -146,19 +146,19 @@ const STEPS = [
   {
     label: 'Step one',
     title: 'Scout the campus.',
-    body: 'Every student on TeamUp is ranked for your project by real signals: skills, classes, working style. Browse the Find grid and open anyone.',
+    body: 'Find puts the people who fit you first: skills you don’t have, habits like yours. Browse by class or event and open anyone.',
     cta: 'Show me the court',
   },
   {
     label: 'Step two',
-    title: 'Draft your court.',
-    body: 'Your team is a court. Drag people onto open positions, keep backups on the bench, and rearrange any time.',
+    title: 'Build your court.',
+    body: 'Your team is a court with open spots. Invite people, or make it public so they can ask to join. Nobody’s on it until both sides say yes.',
     cta: 'How do matches work?',
   },
   {
     label: 'Step three',
     title: 'Match when it’s mutual.',
-    body: 'Nobody knows you drafted them until they draft you back. When both courts agree, it’s a match.',
+    body: 'Send a match request to anyone you’d team up with. They’ll see you’re interested, and if they send one back, it’s a match.',
     cta: 'One more thing',
   },
   {
