@@ -10,8 +10,8 @@
      - maple planks as a strip along the top of each section card
      - gold, glowing, for anything you tap — the colour of YOUR pad
 
-   Chosen in Settings or on the last step of profile setup; until then
-   it follows the device (src/theme.ts).
+   Opt-in: light is the default, and dark is chosen in Settings or on
+   the last step of profile setup (src/theme.ts).
 
    Every rule is prefixed with html[data-theme='dark'] so it applies
    only in dark mode AND outranks the per-screen layers in index.css
