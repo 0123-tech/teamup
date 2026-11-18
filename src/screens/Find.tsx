@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { StarIcon } from '../components/Icons'
 import { ProfileSheet } from '../components/ProfileSheet'
-import { TEAM_ROLES } from '../data/domains'
+import { TeamCard } from '../components/TeamCard'
+import { clusterOf, TEAM_ROLES } from '../data/domains'
 import { rankCandidates, type Scored } from '../logic/matching'
 
 /** commitment labels mirror ProfileSetup so the filter reads the same */
@@ -24,7 +25,24 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
     setInterest,
     toggleSaved,
     activeSpots,
+    availableTeams,
+    openCourtFlow,
   } = useStore()
+  /**
+   * People or courts. Public courts with a seat free were only ever listed
+   * inside an event's sheet, so with no events on the calendar there was no
+   * way to find one at all — and a court for a class or a side project never
+   * appeared anywhere but its owner's MyCourt.
+   */
+  const [mode, setMode] = useState<'people' | 'courts'>('people')
+  /**
+   * Which courts. Its own scope rather than Find's people scope: the chips
+   * are YOUR classes and the events for your major, so "show me teams in
+   * MAE 151" is one tap and doesn't silently re-scope the people grid too.
+   */
+  const [courtScope, setCourtScope] = useState<{ kind: 'all' | 'class' | 'event'; id?: string }>(
+    { kind: 'all' },
+  )
   const [roleFilter, setRoleFilter] = useState<string | null>(null)
   const [commitFilter, setCommitFilter] = useState<number | null>(null)
   const [skillFilter, setSkillFilter] = useState<string | null>(null)
@@ -94,6 +112,37 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
   // It no longer influences the ORDER; ranking dropped role fit entirely.
   const needed = new Set((activeTeam?.roles ?? []).map((r) => r.toLowerCase()))
 
+  const myClasses = state.me.classes.map((c) => c.code)
+  const homeCluster = clusterOf(state.me)
+  // no major means no notion of "relevant", so every event counts — the same
+  // field-neutral rule Home uses
+  const myEvents = state.events.filter(
+    (e) => !homeCluster || e.domains?.includes(homeCluster.id),
+  )
+  /**
+   * Why this court is worth a look, strongest first. It only ORDERS the list
+   * and labels the card; nothing is hidden for scoring low. Same contract as
+   * the people ranking.
+   */
+  const courtReason = (t: { classCode?: string; eventId?: string; roles: string[] }) => {
+    if (t.classCode && myClasses.includes(t.classCode)) return { score: 3, text: 'In your class' }
+    if (homeCluster && t.eventId && myEvents.some((e) => e.id === t.eventId))
+      return { score: 2, text: 'For your major' }
+    const liked = (state.me.desiredRoles ?? []).find((r) => t.roles.includes(r))
+    if (liked) return { score: 1, text: `Needs a ${liked}, a role you like` }
+    return { score: 0, text: undefined }
+  }
+  const courts = availableTeams({
+    eventId: courtScope.kind === 'event' ? courtScope.id : undefined,
+    classCode: courtScope.kind === 'class' ? courtScope.id : undefined,
+  })
+    .map((team) => ({ team, why: courtReason(team) }))
+    .sort((a, b) => b.why.score - a.why.score)
+  const courtChips = [
+    ...myClasses.map((code) => ({ kind: 'class' as const, id: code, label: code })),
+    ...myEvents.map((e) => ({ kind: 'event' as const, id: e.id, label: e.name })),
+  ]
+
   return (
     <div className="screen find">
       <header className="screen-head">
@@ -102,7 +151,19 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
             project. Say what the pool IS — the scope is the thing that makes
             manual browsing work at all. */}
         <p className="subtitle">
-          {scope.kind === 'class' ? (
+          {mode === 'courts' ? (
+            <>
+              <strong>{courts.length}</strong> {courts.length === 1 ? 'court' : 'courts'} looking
+              for people
+              {courtScope.kind !== 'all' && (
+                <>
+                  {' '}
+                  {courtScope.kind === 'class' ? 'in' : 'at'}{' '}
+                  <strong>{courtChips.find((c) => c.id === courtScope.id)?.label}</strong>
+                </>
+              )}
+            </>
+          ) : scope.kind === 'class' ? (
             <>
               Everyone open to teaming up in <strong>{scope.id}</strong>
             </>
@@ -118,6 +179,72 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
         </p>
       </header>
 
+      <div className="find-mode" role="tablist" aria-label="What to browse">
+        {(['people', 'courts'] as const).map((m) => (
+          <button
+            key={m}
+            role="tab"
+            aria-selected={mode === m}
+            className={mode === m ? 'on' : ''}
+            onClick={() => setMode(m)}
+          >
+            {m === 'people' ? 'People' : 'Courts'}
+            {m === 'courts' && courts.length > 0 && <span>{courts.length}</span>}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'courts' ? (
+        <>
+          {courtChips.length > 0 && (
+            <div className="filter-bar court-scope" role="toolbar" aria-label="Which courts">
+              <button
+                className={`filter-chip ${courtScope.kind === 'all' ? 'on' : ''}`}
+                aria-pressed={courtScope.kind === 'all'}
+                onClick={() => setCourtScope({ kind: 'all' })}
+              >
+                For you
+              </button>
+              {courtChips.map((c) => {
+                const on = courtScope.kind === c.kind && courtScope.id === c.id
+                return (
+                  <button
+                    key={`${c.kind}-${c.id}`}
+                    className={`filter-chip ${on ? 'on' : ''}`}
+                    aria-pressed={on}
+                    onClick={() => setCourtScope(on ? { kind: 'all' } : { kind: c.kind, id: c.id })}
+                  >
+                    {c.label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {courts.length === 0 ? (
+            <div className="empty">
+              <p>
+                {courtScope.kind === 'all'
+                  ? 'No open courts yet'
+                  : `No open courts in ${courtChips.find((c) => c.id === courtScope.id)?.label}`}
+              </p>
+              <p className="empty-sub">
+                Public courts with a free seat show up here. Start one and people can ask to
+                join.
+              </p>
+              <button className="btn primary" onClick={() => openCourtFlow()}>
+                Build a court
+              </button>
+            </div>
+          ) : (
+            <div className="court-browse">
+              {courts.map(({ team, why }) => (
+                <TeamCard key={team.id} team={team} reason={why.text} />
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
       {/* Ranking no longer uses the project's needed roles, so the old
           "add needed roles to sharpen matches" advice was pointing at the
           wrong lever. What actually sharpens the order is the viewer's own
@@ -342,6 +469,9 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
             </li>
           ))}
         </ul>
+      )}
+
+        </>
       )}
 
       {open && (

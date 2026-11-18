@@ -1,5 +1,5 @@
 import { domainFor } from '../data/domains'
-import type { Team, TeamMember } from '../types'
+import type { Team, TeamMember, TeamVisibility } from '../types'
 
 /**
  * Rendering-side team helpers. The RULES live in team-rules.ts, which is
@@ -7,6 +7,15 @@ import type { Team, TeamMember } from '../types'
  * parts that need the DOMAINS table and therefore can't be shared.
  */
 export * from './team-rules'
+
+/**
+ * The two kinds of court, in the words the screens use. One definition so the
+ * creation flow and the edit sheet can't describe the same switch differently.
+ */
+export const VISIBILITY_OPTIONS: [TeamVisibility, string, string][] = [
+  ['open', 'Public', 'Shows in Find. Anyone can ask to join.'],
+  ['invite', 'Private', 'Hidden. Only people you invite can join.'],
+]
 
 export interface Spot {
   index: number

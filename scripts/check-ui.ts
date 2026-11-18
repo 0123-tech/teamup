@@ -139,8 +139,10 @@ async function toHome() {
 }
 
 /** the tab bar marks the current tab with `on`, not `active` */
+// textContent, not innerText: innerText applies CSS text-transform, so a
+// theme that sets the labels in capitals would read back as "FIND"
 const activeTab = async () =>
-  (await page.locator('.tabbar .tab-btn.on').first().innerText().catch(() => '?')).trim()
+  ((await page.locator('.tabbar .tab-btn.on').first().textContent().catch(() => '?')) ?? '?').trim()
 
 /** one assertion that can't take the whole run down with it */
 async function step(label: string, fn: () => Promise<void>) {
@@ -182,10 +184,10 @@ await step('stat jump', async () => {
 
 await step('class chip', async () => {
   const chip = page.locator('.class-strip .class-chip').first()
-  const code = (await chip.innerText()).trim()
+  const code = ((await chip.textContent()) ?? '').trim()
   await chip.click()
   await page.waitForTimeout(900)
-  const head = await page.locator('.screen-head').first().innerText()
+  const head = (await page.locator('.screen-head').first().textContent()) ?? ''
   chk(
     'a class chip opens Find scoped to that class',
     (await activeTab()).includes('Find') && head.includes(code),
@@ -217,6 +219,24 @@ await step('settings', async () => {
   await page.locator('.me-button').click()
   await page.waitForTimeout(700)
   chk('the avatar opens Settings', (await page.locator('[role="dialog"]').count()) > 0)
+
+  // Tap the switch where a finger would, not the hidden checkbox: the
+  // checkbox had shrunk into a corner, so every Settings switch ignored taps
+  // while a .check() on the input still passed.
+  const tap = async (label: string) => {
+    const box = await page.locator('.sec-row', { hasText: label }).locator('.switch').boundingBox()
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForTimeout(400)
+  }
+  const theme = () => page.evaluate('document.documentElement.dataset.theme')
+  const before = await theme()
+  await tap('Dark mode')
+  const after = await theme()
+  await tap('Dark mode')
+  chk('tapping the Dark mode switch changes the theme', before !== after && (await theme()) === before,
+    `${before} -> ${after} -> ${await theme()}`)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
 })
 
 await step('profile editor', async () => {

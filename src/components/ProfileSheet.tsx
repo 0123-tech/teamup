@@ -3,6 +3,7 @@ import type { Scored } from '../logic/matching'
 import { useStore } from '../state/store'
 import { Avatar, avatarHueFor } from './Avatar'
 import { StarIcon, XIcon } from './Icons'
+import { TeamCard } from './TeamCard'
 
 /** % that counts up on open; respects reduced motion */
 function CountUp({ value }: { value: number }) {
@@ -58,12 +59,9 @@ export function ProfileSheet({
     activeTeam,
     setInterest,
     toggleSaved,
-    requestJoin,
-    myRequestFor,
-    requestGate,
     inviteToTeam,
+    rescindInvite,
     availableTeams,
-    rosterOf,
     matches,
     deprioritized,
     activeSpots,
@@ -71,13 +69,6 @@ export function ProfileSheet({
 
   // a public team of THEIRS with a seat free — you can ask to join from here
   const ownTeam = availableTeams().find((t) => t.ownerId === user.id)
-  const ownAsk = ownTeam ? myRequestFor(ownTeam.id) : undefined
-  const ownGate = ownTeam ? requestGate(ownTeam.id) : undefined
-  const ownRoster = ownTeam ? rosterOf(ownTeam.id) : []
-  const ownOpenRoles = ownTeam
-    ? ownTeam.roles.filter((r) => !ownRoster.map((m) => m.roleLabel).includes(r))
-    : []
-
   // roles MY team still needs — only a display cue on their skill chips
   const needed = new Set((activeTeam?.roles ?? []).map((r) => r.toLowerCase()))
 
@@ -86,15 +77,16 @@ export function ProfileSheet({
   /** I've already said yes and they haven't answered — the request is out */
   const sent =
     !matched && state.interests.some((i) => i.toId === user.id && i.fromId !== user.id && i.choice === 'yes')
-  const invited =
-    !!activeTeam &&
-    state.requests.some(
+  const invite = !activeTeam
+    ? undefined
+    : state.requests.find(
       (r) =>
         r.teamId === activeTeam.id &&
         r.userId === user.id &&
         r.direction === 'invite' &&
         r.status === 'pending',
     )
+  const invited = !!invite
   const first = user.name.split(' ')[0]
   const hue = user.photoUrl.startsWith('gen:')
     ? Number(user.photoUrl.slice(4)) || avatarHueFor(user.name)
@@ -240,43 +232,7 @@ export function ProfileSheet({
           {ownTeam && (
             <section className="event-teams" aria-label={`${user.name}'s team is recruiting`}>
               <h3 className="event-teams-h">Their team is recruiting</h3>
-              <article className="team-card">
-                <div className="team-card-top">
-                  <span className="team-card-name">
-                    <strong>{ownTeam.name}</strong>
-                    <span>
-                      {state.events.find((e) => e.id === ownTeam.eventId)?.name ?? 'Side project'}
-                    </span>
-                  </span>
-                  <span className="team-card-count">
-                    {ownRoster.length + 1}/{ownTeam.size} on
-                  </span>
-                </div>
-                {ownTeam.blurb && <p className="team-card-pitch">{ownTeam.blurb}</p>}
-                {ownAsk && ownAsk.status !== 'declined' ? (
-                  <div className={`team-ask-state ${ownAsk.status}`}>
-                    {ownAsk.status === 'pending' &&
-                      `Asked to join as ${ownAsk.roleLabel}. Waiting on ${user.name.split(' ')[0]}.`}
-                    {ownAsk.status === 'accepted' && `You're on this team as ${ownAsk.roleLabel}.`}
-                  </div>
-                ) : ownGate && !ownGate.allowed ? (
-                  <div className="team-ask-state declined">{ownGate.reason}</div>
-                ) : ownOpenRoles.length > 0 ? (
-                  <div className="team-roles">
-                    {ownOpenRoles.map((role) => (
-                      <button
-                        key={role}
-                        className="team-role-btn"
-                        onClick={() => requestJoin(ownTeam.id, role)}
-                      >
-                        Ask to join · {role}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="team-full-note">Roster&apos;s full.</p>
-                )}
-              </article>
+              <TeamCard team={ownTeam} />
             </section>
           )}
         </div>
@@ -286,11 +242,12 @@ export function ProfileSheet({
               the formal path onto a roster; there is no gesture for it. */}
           {activeTeam && openSeat && !onMyTeam && (
             <button
-              className="ps-invite"
-              disabled={invited}
+              className={`ps-invite ${invited ? 'sent' : ''}`}
               onClick={() => {
-                inviteToTeam(activeTeam.id, user.id, openSeat.roleLabel)
-                onClose()
+                // tapping a sent invite takes it back; the sheet stays open so
+                // the change is visible and can be undone with one more tap
+                if (invite) rescindInvite(invite.id)
+                else inviteToTeam(activeTeam.id, user.id, openSeat.roleLabel)
               }}
             >
               <span className="ps-invite-plus" aria-hidden="true">
@@ -300,7 +257,7 @@ export function ProfileSheet({
                 <strong>{invited ? `Invited to ${activeTeam.name}` : `Invite to ${activeTeam.name}`}</strong>
                 <small>
                   {invited
-                    ? `Waiting on ${first} to answer`
+                    ? `Waiting on ${first}. Tap to cancel the invite.`
                     : `As ${openSeat.roleLabel} · ${first} chooses whether to accept`}
                 </small>
               </span>

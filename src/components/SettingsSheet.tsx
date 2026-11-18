@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTheme } from '../theme'
 import { profileLine, profileStatus } from '../logic/profile'
 import { useStore } from '../state/store'
 import { Avatar } from './Avatar'
@@ -17,6 +18,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const me = state.me
   const [editingProfile, setEditingProfile] = useState<number | null>(null)
   const [securityOpen, setSecurityOpen] = useState(false)
+  const [theme, setTheme] = useTheme()
   const profile = profileStatus(me)
   const closeRef = useRef<HTMLButtonElement>(null)
 
@@ -87,6 +89,21 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
                 type="checkbox"
                 checked={me.matchOnYear !== false}
                 onChange={() => updateMe({ matchOnYear: me.matchOnYear === false })}
+              />
+            </span>
+          </div>
+
+          <div className="sec-row">
+            <div className="sec-row-text">
+              <strong>Dark mode</strong>
+              <span>The court&apos;s night-game look, everywhere. Saved on this device.</span>
+            </div>
+            <span className={`switch ${theme === 'dark' ? 'on' : ''}`}>
+              <input
+                type="checkbox"
+                aria-label="Dark mode"
+                checked={theme === 'dark'}
+                onChange={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               />
             </span>
           </div>
