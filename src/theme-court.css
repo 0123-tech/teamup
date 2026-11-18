@@ -738,3 +738,13 @@ html[data-theme='dark'] .figma-profile .logo b {
 html[data-theme='dark'] .figma-profile .completion {
   background: radial-gradient(80% 36% at 50% 0%, rgba(244, 185, 66, 0.16), transparent 70%);
 }
+
+/* MyCourt draws its own ticker across the top of the court, so the top
+   bar's would be a second one a few lines above it. Drop the bar's there. */
+html[data-theme='dark'] .app:has(> main.surface-court) > .topbar {
+  padding-bottom: 10px;
+}
+
+html[data-theme='dark'] .app:has(> main.surface-court) > .topbar::after {
+  content: none;
+}
