@@ -185,6 +185,7 @@ type Action =
   | { type: 'leaveTeam'; teamId: string }
   | { type: 'openRequest'; request: JoinRequest }
   | { type: 'answerRequest'; id: string; accept: boolean }
+  | { type: 'rescindInvite'; id: string }
   | { type: 'assignSpot'; teamId: string; userId: string; roleLabel: string }
   | { type: 'removeMember'; teamId: string; userId: string }
   | { type: 'setActiveTeam'; id: string }
@@ -296,6 +297,9 @@ function reducer(state: State, action: Action): State {
 
     case 'openRequest':
       return { ...state, requests: [...state.requests, action.request] }
+
+    case 'rescindInvite':
+      return { ...state, requests: state.requests.filter((r) => r.id !== action.id) }
 
     case 'answerRequest': {
       const request = state.requests.find((r) => r.id === action.id)
@@ -494,6 +498,8 @@ interface StoreApi {
   /** owner invites someone — allowed even if they're out of requests */
   inviteToTeam: (teamId: string, userId: string, roleLabel: string) => void
   answerRequest: (id: string, accept: boolean) => void
+  /** owner takes back an unanswered invite */
+  rescindInvite: (id: string) => void
   /** may this person ask this team right now, and why not */
   requestGate: (teamId: string) => RequestGate
   /** my outstanding ask for a team, if any */
@@ -913,6 +919,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       answerRequest: (id, accept) => {
         dispatch({ type: 'answerRequest', id, accept })
         void persist(() => backend.answerRequest(id, accept), 'answerRequest')
+      },
+      rescindInvite: (id) => {
+        dispatch({ type: 'rescindInvite', id })
+        void persist(() => backend.rescindInvite(id), 'rescindInvite')
       },
       requestGate: (teamId) => canRequest(state.requests, teamId, ME_ID),
       myRequestFor: (teamId) =>

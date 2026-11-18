@@ -293,6 +293,11 @@ Rules live in `src/logic/teams.ts`, verified by `scripts/check-teams.ts`:
 - **One team per event**, owned or joined. Per-event, never global.
 - **Listed ≠ open.** A team shows in browse only when it's public *and* has a
   seat free. Conflating those makes a full team silently read as private.
+  Browse is Find's **Courts** tab plus each event's sheet, both through
+  `availableTeams` and both rendering `TeamCard`.
+- **A pending invite is a `JoinRequest`, not a roster row.** The court's
+  Invited tray read the roster for `status === 'pending'`, which nothing sets,
+  so it was empty however many invites were out. Read `state.requests`.
 - **Requests are throttled** (3, then a week, then one last try). Throttling
   applies to requests **only** — an owner can always invite someone who has run
   out, or three unlucky declines would permanently block a team from recruiting
@@ -352,6 +357,25 @@ referential integrity is the database's job again. Two triggers back it up:
 `db/schema.sql` is applied one statement at a time, and the splitter in
 `db/migrate.ts` now understands `$tag$` bodies. Adding a function or trigger
 without that would silently split the body on its semicolons.
+
+## Dark mode is one scoped layer
+
+`src/theme-court.css` is MyCourt's arena look applied to the whole app, and
+every rule in it is under `html[data-theme='dark']`. Light mode is index.css
+untouched. `src/theme.ts` sets the attribute before the first render: it
+follows the device until the user chooses (Settings, or the last step of
+profile setup), then `teamup.theme` in localStorage wins — per device, like
+the profile nudge.
+
+Anything that hard-codes a light colour (`#fff` grounds, navy text) needs a
+dark override there, or it shows up as white-on-white. Dark mode also sets
+labels in capitals, which is why `check:ui` reads labels with `textContent`
+(`innerText` applies `text-transform`).
+
+**Switches must take the tap on the whole track.** The checkbox inside
+`.switch` had shrunk to a 12×12 corner under the knob, so every switch in
+Settings ignored taps while tests that called `.check()` on the input still
+passed. `check:ui` now taps the Dark mode switch by coordinates.
 
 ## Testing on a phone
 

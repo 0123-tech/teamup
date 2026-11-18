@@ -133,6 +133,16 @@ chk('current classes read back', cls.includes('ICS 162'), cls.join(','))
 const pageText = await page.locator('.campus-layout').innerText()
 chk('clubs read back', pageText.includes('Hack at UCI'))
 
+// ---- appearance: applies on tap, and survives a reload (it's per device)
+await page.locator('.appearance button.dark').click()
+await page.waitForTimeout(300)
+chk('choosing Dark applies it immediately',
+  (await page.evaluate('document.documentElement.dataset.theme')) === 'dark')
+await page.locator('.appearance button.light').click()
+await page.waitForTimeout(300)
+chk('choosing Light puts it back',
+  (await page.evaluate('document.documentElement.dataset.theme')) === 'light')
+
 // ---- change something and save
 await page.locator('.bottom-nav button', {hasText:/Finish|Save/}).last().click()
 await page.waitForTimeout(2500)

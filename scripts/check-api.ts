@@ -505,6 +505,42 @@ chk(
   )) !== 0,
 )
 
+// ----------------------------------------------------------- withdraw invite
+
+const second = await api<State & { id: string }>(alice, '/teams', {
+  method: 'POST',
+  body: JSON.stringify({ name: `Invite check ${tag}`, type: 'sideproject', size: 3, roles: ['A', 'B'], visibility: 'invite' }),
+})
+await api(alice, '/requests', {
+  method: 'POST',
+  body: JSON.stringify({ teamId: second.id, roleLabel: 'A', userId: carol.id }),
+})
+const carolInvite = (await stateOf(carol)).requests.find(
+  (r) => r.teamId === second.id && r.userId === carol.id,
+)
+chk('the invitee sees the invite', !!carolInvite && carolInvite.status === 'pending')
+chk(
+  'only the owner may withdraw an invite',
+  (await statusOf(() => api(dave, `/requests?id=${carolInvite!.id}`, { method: 'DELETE' }))) === 403,
+)
+chk(
+  'the invitee cannot withdraw it either (they decline instead)',
+  (await statusOf(() => api(carol, `/requests?id=${carolInvite!.id}`, { method: 'DELETE' }))) === 403,
+)
+await api(alice, `/requests?id=${carolInvite!.id}`, { method: 'DELETE' })
+chk(
+  'a withdrawn invite is gone for the invitee',
+  !(await stateOf(carol)).requests.some((r) => r.teamId === second.id),
+)
+await api(alice, '/requests', {
+  method: 'POST',
+  body: JSON.stringify({ teamId: second.id, roleLabel: 'A', userId: carol.id }),
+})
+chk(
+  'withdrawing does not stop a later invite',
+  (await stateOf(carol)).requests.some((r) => r.teamId === second.id && r.status === 'pending'),
+)
+
 // -------------------------------------------------------------- group chats
 
 const group = await api<State & { id: string }>(alice, '/activity?kind=group', {

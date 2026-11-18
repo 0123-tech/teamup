@@ -105,4 +105,31 @@ export default route({
     ])
     return loadTeamState(me)
   },
+  /**
+   * The owner takes back an invite that hasn't been answered.
+   *
+   * The row is DELETED, not marked declined: invites carry no attempt count
+   * (the throttle is for requests only), so there is nothing to keep, and a
+   * declined invite would read to the invitee as "you said no". Inviting the
+   * same person again afterwards is an ordinary new invite.
+   *
+   * Requests are not withdrawn here. Those belong to the asker, and an owner
+   * who doesn't want one declines it.
+   */
+  DELETE: async (req) => {
+    const me = await requireUserId(req)
+    const id = req.query.id
+    if (typeof id !== 'string' || !id) throw badRequest('Missing request id.')
+
+    const request = await getRequest(id)
+    if (request.direction !== 'invite') throw badRequest('Only an invite can be withdrawn.')
+    if (request.status !== 'pending') throw badRequest('They already answered that invite.')
+    const team = await getTeam(request.teamId)
+    if (team.ownerId !== me) throw new ApiError(403, 'Only the owner can withdraw an invite.')
+
+    // `status = 'pending'` again in the delete itself: an accept landing
+    // between the read above and this statement must win, not be erased
+    await sql()`delete from join_requests where id = ${id} and status = 'pending'`
+    return loadTeamState(me)
+  },
 })
