@@ -391,6 +391,12 @@ export const answerRequest = async (id: string, accept: boolean): Promise<TeamSt
     }),
   )
 
+/** owner withdraws an unanswered invite; inviting again later is a new invite */
+export const rescindInvite = async (id: string): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>(`/requests?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  )
+
 // ----------------------------------------------------------- discovery
 
 export const setInterest = async (

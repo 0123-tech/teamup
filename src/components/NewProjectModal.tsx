@@ -2,6 +2,7 @@ import { useState, type ComponentType } from 'react'
 import { domainFor } from '../data/domains'
 import { CLASS_CHIPS, PROJECT_TEMPLATES } from '../data/seed'
 import { useStore } from '../state/store'
+import { VISIBILITY_OPTIONS } from '../logic/teams'
 import type { Team, TeamVisibility } from '../types'
 import {
   BookIcon,
@@ -207,19 +208,16 @@ export function NewProjectModal({
 
         <fieldset className="field">
           <legend>Who can join?</legend>
-          <div className="chip-row">
-            {([
-              ['open', 'Anyone can ask', 'Listed on its event and class, and takes join requests.'],
-              ['invite', 'Invite only', 'Unlisted. You invite people; nobody can request.'],
-            ] as [TeamVisibility, string, string][]).map(([value, label, hint]) => (
+          <div className="visibility-pick">
+            {VISIBILITY_OPTIONS.map(([value, label, hint]) => (
               <button
                 key={value}
-                className={`filter-chip ${visibility === value ? 'on' : ''}`}
+                className={visibility === value ? 'on' : ''}
                 aria-pressed={visibility === value}
-                title={hint}
                 onClick={() => setVisibility(value)}
               >
-                {label}
+                <strong>{label}</strong>
+                <span>{hint}</span>
               </button>
             ))}
           </div>

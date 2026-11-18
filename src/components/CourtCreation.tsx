@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { clusterOf, DOMAINS, domainFor } from '../data/domains'
 import { PROJECT_TEMPLATES } from '../data/seed'
+import { VISIBILITY_OPTIONS } from '../logic/teams'
 import { useStore } from '../state/store'
-import type { ProjectType } from '../types'
+import type { ProjectType, TeamVisibility } from '../types'
 import { CourtRing, type SpotView } from './CourtRing'
 import { XIcon } from './Icons'
 
@@ -51,11 +52,18 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
    * What the team is FOR. Prefilled when you arrive from an event page; asked
    * here otherwise, because a team built from MyCourt used to be permanently
    * unassigned — nothing ever asked, and nothing showed that it hadn't.
-   * An event or class is also what makes the team findable by other people.
+   * It is context for the people browsing, not what makes the team findable:
+   * a public court is listed in Find either way.
    */
   const [eventId, setEventId] = useState(state.courtFlow.eventId ?? '')
   const [classCode, setClassCode] = useState('')
   const [blurb, setBlurb] = useState('')
+  /**
+   * Public or private, asked here. Every new team used to be created public
+   * and the only way to make one private was to find "Who can join?" in the
+   * edit sheet afterwards — by which time it had already been listed.
+   */
+  const [visibility, setVisibility] = useState<TeamVisibility>('open')
 
   const roleOptions = useMemo(() => {
     const domain = domainFor(type)
@@ -116,9 +124,7 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
       size: teamSize,
       roles: roles.length > 0 ? roles : domain.suggestedRoles.slice(0, 3),
       ownerRole: ownerRole || undefined,
-      // new teams are public by default: the point is to be findable. Flip it
-      // to invite-only from the team's edit sheet.
-      visibility: 'open',
+      visibility,
       eventId: eventId || undefined,
       classCode: classCode.trim().toUpperCase() || undefined,
       deadline: deadline.trim() || undefined,
@@ -266,10 +272,23 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
               )
             })}
           </div>
+          <div className="flow-visibility" role="radiogroup" aria-label="Who can join?">
+            {VISIBILITY_OPTIONS.map(([value, label, hint]) => (
+              <button
+                key={value}
+                role="radio"
+                aria-checked={visibility === value}
+                className={visibility === value ? 'on' : ''}
+                onClick={() => setVisibility(value)}
+              >
+                <strong>{label}</strong>
+                <span>{hint}</span>
+              </button>
+            ))}
+          </div>
           <div className="flow-extras">
-            {/* Unassigned teams are invisible: browse lists teams by event or
-                class, so one with neither only ever appears on your own
-                MyCourt. */}
+            {/* An event or class is context, not a requirement: a public
+                court shows in Find's Courts tab either way. */}
             <select
               className="flow-field"
               value={eventId}

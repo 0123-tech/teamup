@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../state/store'
 import type { CampusEvent } from '../types'
-import { Avatar } from './Avatar'
 import { XIcon } from './Icons'
+import { TeamCard } from './TeamCard'
 
 /**
  * Full event view. "Register" deep-links to the event's own registration
@@ -20,8 +20,7 @@ export function EventDetail({
   onClose: () => void
 }) {
   const closeRef = useRef<HTMLButtonElement>(null)
-  const { userById, requestJoin, myRequestFor, requestGate, availableTeams, rosterOf, eventConflict } =
-    useStore()
+  const { availableTeams, eventConflict } = useStore()
   /**
    * AVAILABLE teams only: public, and with a seat actually free. A full team
    * stays off this list rather than appearing and rejecting people — "listed"
@@ -126,54 +125,9 @@ export function EventDetail({
                     : ', and naming a new owner if it\u2019s yours.'}
                 </p>
               )}
-              {teams.map((t) => {
-                const owner = userById(t.ownerId)
-                const ask = myRequestFor(t.id)
-                const gate = requestGate(t.id)
-                const roster = rosterOf(t.id)
-                const taken = roster.map((m) => m.roleLabel)
-                const openRoles = t.roles.filter((r) => !taken.includes(r))
-                return (
-                  <article key={t.id} className="team-card">
-                    <div className="team-card-top">
-                      {owner && <Avatar name={owner.name} photoUrl={owner.photoUrl} size={36} />}
-                      <span className="team-card-name">
-                        <strong>{t.name}</strong>
-                        <span>
-                          {owner?.name.split(' ')[0]}&apos;s team · {owner?.major}
-                        </span>
-                      </span>
-                      <span className="team-card-count">
-                        {roster.length + 1}/{t.size} on
-                      </span>
-                    </div>
-                    {t.blurb && <p className="team-card-pitch">{t.blurb}</p>}
-                    {ask && ask.status !== 'declined' ? (
-                      <div className={`team-ask-state ${ask.status}`}>
-                        {ask.status === 'pending' &&
-                          `Asked to join as ${ask.roleLabel}. Waiting on ${owner?.name.split(' ')[0]}.`}
-                        {ask.status === 'accepted' && `You're on this team as ${ask.roleLabel}.`}
-                      </div>
-                    ) : !gate.allowed ? (
-                      <div className="team-ask-state declined">{gate.reason}</div>
-                    ) : openRoles.length > 0 ? (
-                      <div className="team-roles">
-                        {openRoles.map((role) => (
-                          <button
-                            key={role}
-                            className="team-role-btn"
-                            onClick={() => requestJoin(t.id, role)}
-                          >
-                            Ask to join · {role}
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="team-full-note">Roster&apos;s full.</p>
-                    )}
-                  </article>
-                )
-              })}
+              {teams.map((t) => (
+                <TeamCard key={t.id} team={t} />
+              ))}
             </section>
           )}
         </div>
