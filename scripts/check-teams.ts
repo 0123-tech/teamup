@@ -66,6 +66,28 @@ chk(
   'the owner is never a spot occupant',
   spotsOf(t1, [member('t1', 'owner')]).every((s) => s.member?.userId !== 'owner'),
 )
+// A member sits in the seat named for THEIR role. Seating by roster order
+// meant a drag changed the role and then drew them back in the same seat.
+{
+  const seated = spotsOf(t1, [member('t1', 'u1', { roleLabel: 'Analyst' })])
+  chk(
+    'a member sits in the seat for their role, not the first seat',
+    seated[2].member?.userId === 'u1' && !seated[0].member,
+    seated.map((s) => s.member?.userId ?? '-').join(','),
+  )
+  const moved = spotsOf(t1, [member('t1', 'u1', { roleLabel: 'Designer' })])
+  chk('changing the role moves them to that seat', moved[1].member?.userId === 'u1')
+  const stray = spotsOf(t1, [member('t1', 'u1', { roleLabel: 'Not a seat' })])
+  chk('a role with no seat takes the first empty one', stray[0].member?.userId === 'u1')
+  const swapped = spotsOf(t1, [
+    member('t1', 'u1', { roleLabel: 'Designer' }),
+    member('t1', 'u2', { roleLabel: 'Builder' }),
+  ])
+  chk(
+    'two members swapped by role swap seats',
+    swapped[0].member?.userId === 'u2' && swapped[1].member?.userId === 'u1',
+  )
+}
 chk('filledCount counts the owner', filledCount(t1, []) === 1)
 chk('filledCount counts pending members too', filledCount(t1, [member('t1', 'u1', { status: 'pending' })]) === 2)
 

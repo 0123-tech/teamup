@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '../components/Avatar'
+import { PersonAvatar } from '../components/PersonAvatar'
 import { BackIcon, SendIcon, UsersIcon, XIcon } from '../components/Icons'
 import { ME_ID, useStore } from '../state/store'
 import type { GroupChat } from '../types'
@@ -149,7 +150,7 @@ export function Chat({ goFind }: { goFind: () => void }) {
           <button className="back-btn" onClick={() => setOpenId(null)} aria-label="Back to chats">
             <BackIcon />
           </button>
-          <Avatar name={other.name} photoUrl={other.photoUrl} size={36} />
+          <PersonAvatar user={other} size={36} />
           <div>
             <strong>{other.name}</strong>
             {/* v2: a match is a connection, not a roster seat, so there is no
@@ -257,7 +258,7 @@ export function Chat({ goFind }: { goFind: () => void }) {
             return (
               <li key={m.id}>
                 <button className="thread-item" onClick={() => setOpenId(m.id)}>
-                  <Avatar name={u.name} photoUrl={u.photoUrl} size={48} />
+                  <PersonAvatar user={u} size={48} />
                   <div className="thread-text">
                     <strong>{u.name}</strong>
                     <span className="thread-last">{last ? last.text : 'New teammate. Say hi.'}</span>
@@ -382,7 +383,7 @@ function CreateGroup({
             {invitable.map((u) => (
               <li key={u.id}>
                 <label className="invite-row">
-                  <Avatar name={u.name} photoUrl={u.photoUrl} size={36} />
+                  <PersonAvatar user={u} size={36} />
                   <span className="invite-text">
                     <strong>{u.name}</strong>
                     <span>{u.major}</span>
@@ -477,7 +478,7 @@ function GroupMembers({
               return (
                 <li key={id}>
                   <div className="invite-row">
-                    <Avatar name={u.name} photoUrl={u.photoUrl} size={36} />
+                    <PersonAvatar user={u} size={36} />
                     <span className="invite-text">
                       <strong>{u.name}</strong>
                       <span>{u.major}</span>
@@ -497,7 +498,7 @@ function GroupMembers({
                 {nonMembers.map((u) => (
                   <li key={u.id}>
                     <div className="invite-row">
-                      <Avatar name={u.name} photoUrl={u.photoUrl} size={36} />
+                      <PersonAvatar user={u} size={36} />
                       <span className="invite-text">
                         <strong>{u.name}</strong>
                         <span>{u.major}</span>
