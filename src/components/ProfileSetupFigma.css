@@ -1718,3 +1718,8 @@
   background: linear-gradient(#ffd15e, #f4b942);
   box-shadow: 0 0 8px rgba(255, 209, 94, 0.6);
 }
+
+.figma-profile .own-skills .section-kicker {
+  margin-bottom: 12px;
+  color: var(--faint);
+}

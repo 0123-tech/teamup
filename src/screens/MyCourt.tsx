@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Avatar } from '../components/Avatar'
+import { PersonAvatar } from '../components/PersonAvatar'
 import { CourtManager } from '../components/CourtManager'
 import { NewProjectModal } from '../components/NewProjectModal'
 import { XIcon } from '../components/Icons'
@@ -25,9 +25,13 @@ const readDismissed = (): string[] => {
  * Outbound side of the handshake: teams I asked to join and where each ask
  * stands. Lives on MyCourt so the whole team picture is one screen.
  */
-function MyAsks({ goChat }: { goChat: () => void }) {
+function MyAsks() {
   const { state, userById, teamById } = useStore()
-  const mine = state.requests.filter((r) => r.userId === 'me' && r.direction === 'request')
+  // An accepted ask is finished business: you're on the team, and it's in
+  // the team switcher. It used to stay here as "you're on" indefinitely.
+  const mine = state.requests.filter(
+    (r) => r.userId === 'me' && r.direction === 'request' && r.status !== 'accepted',
+  )
   if (mine.length === 0) return null
   return (
     <section aria-label="Teams you asked to join">
@@ -40,12 +44,11 @@ function MyAsks({ goChat }: { goChat: () => void }) {
           const first = owner?.name.split(' ')[0]
           return (
             <div key={r.id} className={`my-ask ${r.status}`}>
-              {owner && <Avatar name={owner.name} photoUrl={owner.photoUrl} size={38} />}
+              {owner && <PersonAvatar user={owner} size={38} />}
               <span className="my-ask-text">
                 <strong>{team.name}</strong>
                 <em>
                   {r.status === 'pending' && `asked as ${r.roleLabel} · waiting on ${first}`}
-                  {r.status === 'accepted' && `you're on as ${r.roleLabel} · ${first} said yes`}
                   {r.status === 'declined' &&
                     (r.exhausted
                       ? 'declined · no more requests for this team'
@@ -54,11 +57,6 @@ function MyAsks({ goChat }: { goChat: () => void }) {
                         } left`)}
                 </em>
               </span>
-              {r.status === 'accepted' && (
-                <button className="btn primary small" onClick={goChat}>
-                  Chat
-                </button>
-              )}
             </div>
           )
         })}
@@ -116,7 +114,7 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
             Build your court
           </button>
         </div>
-        <MyAsks goChat={goChat} />
+        <MyAsks />
       </div>
     )
   }
@@ -128,6 +126,19 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
   const confirmed = roster.filter((m) => m.status === 'confirmed')
   const requests = incomingRequests(activeTeam.id)
   const isOwner = activeTeam.ownerId === 'me'
+  /**
+   * Everyone on the team except you, owner first. The roster rows never
+   * include the owner, so a member used to see themselves here and not the
+   * person who runs the team.
+   */
+  const owner = isOwner ? undefined : userById(activeTeam.ownerId)
+  const teammates = [
+    ...(owner ? [{ user: owner, role: activeTeam.ownerRole ?? 'Team lead' }] : []),
+    ...confirmed
+      .filter((m) => m.userId !== 'me')
+      .map((m) => ({ user: userById(m.userId), role: m.roleLabel }))
+      .filter((x): x is { user: NonNullable<typeof x.user>; role: string } => !!x.user),
+  ]
 
   return (
     <div className="screen mycourt">
@@ -228,7 +239,7 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
             if (!u) return null
             return (
               <div key={req.id} className="join-request">
-                <Avatar name={u.name} photoUrl={u.photoUrl} size={38} />
+                <PersonAvatar user={u} size={38} />
                 <span className="join-request-text">
                   <strong>{u.name}</strong> wants to join
                 </span>
@@ -249,7 +260,7 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
 
       <CourtManager />
 
-      <MyAsks goChat={goChat} />
+      <MyAsks />
 
       {activeSpots.every((s) => !s.member) && (
         <div className="empty on-court">
@@ -263,21 +274,19 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
         </div>
       )}
 
-      {confirmed.length > 0 && (
+      {teammates.length > 0 && (
         <section className="match-list" aria-labelledby="roster-h">
           <h2 id="roster-h" className="section-h">
             On this team
           </h2>
           <ul>
-            {confirmed.map((m) => {
-              const u = userById(m.userId)
-              if (!u) return null
+            {teammates.map(({ user: u, role }) => {
               return (
-                <li key={m.userId} className="match-item">
-                  <Avatar name={u.name} photoUrl={u.photoUrl} size={40} />
+                <li key={u.id} className="match-item">
+                  <PersonAvatar user={u} size={40} />
                   <div>
                     <strong>{u.name}</strong>
-                    <span className="strength">{m.roleLabel}</span>
+                    <span className="strength">{role}</span>
                   </div>
                   <button className="btn primary small" onClick={goChat}>
                     Chat

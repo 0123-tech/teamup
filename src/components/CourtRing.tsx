@@ -12,6 +12,8 @@ export interface SpotView {
    * flavor subtitle while the position CODE stays basketball */
   roleLabel?: string
   rating?: number // fit % shown as a 2K-style overall badge
+  /** the viewer's own seat, on a team someone else owns: plate reads YOU */
+  isMe?: boolean
 }
 
 import { DOMAINS, type Position } from '../data/domains'
@@ -37,6 +39,8 @@ export function CourtRing({
   onGrabPlayer,
   positions = DEFAULT.positions,
   youRole = DEFAULT.you,
+  youLabel = 'YOU',
+  onTapPlayer,
   marquee,
   dim = false,
   setup = false,
@@ -47,6 +51,13 @@ export function CourtRing({
   you: User
   positions?: Position[]
   youRole?: { code: string; role: string }
+  /**
+   * The point's plate. YOU on your own court; the owner's first name when
+   * you're viewing a team someone else owns, where `you` is that owner.
+   */
+  youLabel?: string
+  /** tap a player (or the owner at the point) to see their profile */
+  onTapPlayer?: (userId: string) => void
   /** setup mode: override the LED marquee text (project name during creation) */
   marquee?: string
   /** arena lights down (creation flow opening beat) */
@@ -229,7 +240,10 @@ export function CourtRing({
 
         {/* YOU at the point */}
         <div className="flat-spot" style={{ left: `${YOU_XY.x}%`, top: `${YOU_XY.y}%` }}>
-          <div className="flat-pad you">
+          <div
+            className={`flat-pad you ${onTapPlayer && youLabel !== 'YOU' ? 'tappable' : ''}`}
+            onClick={onTapPlayer && youLabel !== 'YOU' ? () => onTapPlayer(you.id) : undefined}
+          >
             <span className="ping-ring" aria-hidden="true" />
             <span className="ping-ring delay" aria-hidden="true" />
             <Avatar name={you.name} photoUrl={you.photoUrl} size={52} className="flat-photo" />
@@ -237,7 +251,8 @@ export function CourtRing({
           <span className="plate2k you">
             <b className="plate-rating">{youRole.code}</b>
             <span className="plate-name">
-              YOU<em>{youRole.role}</em>
+              {youLabel}
+              <em>{youRole.role}</em>
             </span>
           </span>
         </div>
@@ -272,6 +287,9 @@ export function CourtRing({
             >
               <div
                 className={`flat-pad ${s.matched ? 'matched' : 'pending invited'} ${hotIndex === i ? 'hot' : ''} ${onGrabPlayer ? 'grabbable' : ''} ${activeUserId === s.user.id ? 'node-active' : ''} ${pulseUserIds.includes(s.user.id) ? 'node-related' : ''}`}
+                onClick={
+                  !onGrabPlayer && onTapPlayer && !s.isMe ? () => onTapPlayer(s.user!.id) : undefined
+                }
                 onPointerDown={
                   onGrabPlayer
                     ? (e) => {
@@ -300,7 +318,7 @@ export function CourtRing({
               <span className={`plate2k ${s.matched ? 'matched' : 'pending'}`}>
                 <b className="plate-rating">{s.rating ?? p.code}</b>
                 <span className="plate-name">
-                  {s.user.name.split(' ')[0]}
+                  {s.isMe ? 'YOU' : s.user.name.split(' ')[0]}
                   {/* the role they actually hold. This printed the POSITION's flavour
                       label, so a Designer in the first seat read "Researcher" */}
                   <em>{s.matched ? (s.roleLabel ?? p.role) : 'waiting'}</em>

@@ -3,6 +3,7 @@ import { ChatIcon, CourtIcon, FindIcon, HomeIcon } from './components/Icons'
 import { MatchCelebration } from './components/MatchCelebration'
 import { CourtCreation } from './components/CourtCreation'
 import { Onboarding } from './components/Onboarding'
+import { ProfileHost } from './components/ProfileHost'
 import { ProfileSetup } from './components/ProfileSetup'
 import { Chat } from './screens/Chat'
 import { Find } from './screens/Find'
@@ -13,6 +14,34 @@ import { StoreProvider, useStore } from './state/store'
 import type { Match } from './types'
 
 type Tab = 'home' | 'find' | 'court' | 'chat'
+
+/**
+ * Matches already celebrated, per account per device.
+ *
+ * This was memory only, so every reload and every sign-in celebrated every
+ * match you'd ever had, one after another. `null` means this device has
+ * never recorded any for this account: the first time, today's matches are
+ * marked seen without a celebration, because they happened before this
+ * device was watching. Anything new after that celebrates once.
+ */
+const seenKey = (myId: string) => `teamup.seenMatches.${myId}`
+function readSeen(myId: string): string[] | null {
+  try {
+    const raw = window.localStorage.getItem(seenKey(myId))
+    if (raw === null) return null
+    const v = JSON.parse(raw)
+    return Array.isArray(v) ? v : []
+  } catch {
+    return null
+  }
+}
+function writeSeen(myId: string, ids: string[]) {
+  try {
+    window.localStorage.setItem(seenKey(myId), JSON.stringify(ids.slice(-500)))
+  } catch {
+    /* private mode: it can't remember, so it falls back to celebrating per load */
+  }
+}
 
 const TABS: { id: Tab; label: string; Icon: ComponentType<{ size?: number }> }[] = [
   { id: 'home', label: 'Home', Icon: HomeIcon },
@@ -329,15 +358,22 @@ function Shell() {
     toastTimer.current = window.setTimeout(() => setToast(null), 2600)
   }
 
-  // Celebrate any match the user hasn't seen yet (covers instant + delayed reciprocation)
+  // Celebrate a match once, when it's new (instant or delayed reciprocation)
   useEffect(() => {
-    if (phase !== 'app' || celebrating) return
-    const fresh = matches.find((m) => !state.seenMatchIds.includes(m.id))
+    if (phase !== 'app' || celebrating || !state.myId) return
+    const seen = readSeen(state.myId)
+    if (seen === null) {
+      writeSeen(state.myId, matches.map((m) => m.id))
+      matches.forEach((m) => markMatchSeen(m.id))
+      return
+    }
+    const fresh = matches.find((m) => !seen.includes(m.id) && !state.seenMatchIds.includes(m.id))
     if (fresh) {
+      writeSeen(state.myId, [...seen, fresh.id])
       setCelebrating(fresh)
       markMatchSeen(fresh.id)
     }
-  }, [matches, state.seenMatchIds, phase, celebrating, markMatchSeen])
+  }, [matches, state.seenMatchIds, state.myId, phase, celebrating, markMatchSeen])
 
   if (phase === 'boot') {
     return (
@@ -406,6 +442,13 @@ function Shell() {
   }
 
   return (
+    <ProfileHost
+      onInterested={(name, mutual) =>
+        showToast(
+          mutual ? `It's a match with ${name.split(' ')[0]}` : `${name.split(' ')[0]} will see you're interested`,
+        )
+      }
+    >
     <div className="app">
       <header className="topbar">
         <span className="logo">TeamUp</span>
@@ -490,6 +533,7 @@ function Shell() {
         />
       )}
     </div>
+    </ProfileHost>
   )
 }
 

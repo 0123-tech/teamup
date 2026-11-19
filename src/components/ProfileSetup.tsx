@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useStore } from '../state/store'
 import { fetchCourses } from '../api/client'
 import { MAJORS, SKILL_CLUSTERS, clusterOf } from '../data/domains'
@@ -206,11 +206,24 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
     if (next >= 4) {persist();if (editMode) onDone(); else setShowCompletion(true);return}
     setDirection(next > stage ? 'forward' : 'backward')
     setStage(Math.max(0,next))
-    shellRef.current?.scrollTo({top:0,behavior:'smooth'})
   }
+  /**
+   * Every step opens at the top. This was a smooth scroll started BEFORE the
+   * new step rendered, so when a long step (skills) handed over to a shorter
+   * one, the animation was cut off part-way and step 3 opened at its bottom.
+   * Jumping after the render, before paint, can't be interrupted.
+   */
+  useLayoutEffect(() => {
+    if (shellRef.current) shellRef.current.scrollTop = 0
+  }, [stage])
   function addSkill(skill:string) { setSkills(prev => ({...prev,[skill]:prev[skill] || 1})) }
   function removeSkill(skill:string) { setSkills(prev => {const next = {...prev};delete next[skill];return next}) }
-  function addCustomSkill() {const s=customSkill.trim().slice(0,45);if (s) {addSkill(s);setCustomSkill('')}}
+  // "writing" typed by hand is the Writing chip, not a second skill beside it
+  function addCustomSkill() {
+    const s=customSkill.trim().slice(0,45);if (!s) return
+    const same=(x:string)=>x.toLowerCase()===s.toLowerCase()
+    addSkill(allSkills.find(same) ?? Object.keys(skills).find(same) ?? s);setCustomSkill('')
+  }
   /**
    * Reads the chosen image, then SHRINKS it before it ever reaches the API.
    *
@@ -343,9 +356,14 @@ function SkillsStage(props: any) {
   const q = customSkill.trim().toLowerCase()
   const hits = q ? allSkills.filter(sk => sk.toLowerCase().includes(q)).slice(0, 12) : []
   const exact = allSkills.some(sk => sk.toLowerCase() === q) || Object.keys(skills).some(sk => sk.toLowerCase() === q)
+  const customs = Object.keys(skills).filter(sk => !allSkills.includes(sk))
   const chip = (skill: string) => <button key={skill} className={skills[skill] ? 'selected' : ''} aria-pressed={!!skills[skill]} onClick={() => skills[skill] ? removeSkill(skill) : addSkill(skill)}><Icon name={skills[skill] ? 'check' : 'plus'} size={14}/>{skill}</button>
   return <section className="skills-layout">
     <div className="search-input skill-search"><Icon name="search" size={18}/><input value={customSkill} onChange={(e) => setCustomSkill(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCustomSkill()} placeholder="Search skills, or type your own" aria-label="Search skills"/>{customSkill && <button aria-label="Clear search" onClick={() => setCustomSkill('')}><Icon name="close" size={16}/></button>}</div>
+    {/* Skills you typed yourself belong to no area, so after "Add" they only
+        appeared in the list at the very bottom — off screen, so it looked
+        like nothing happened. They get their own panel, right here. */}
+    {customs.length > 0 && <div className="skill-panel own-skills"><span className="section-kicker">Added by you</span><div className="skill-options">{customs.map(chip)}</div></div>}
     {q ? <div className="skill-panel">
       <div className="skill-options">{hits.map(chip)}{!exact && <button className="add-custom" onClick={addCustomSkill}><Icon name="plus" size={14}/>Add “{customSkill.trim().slice(0, 45)}”</button>}</div>
     </div> : <>
