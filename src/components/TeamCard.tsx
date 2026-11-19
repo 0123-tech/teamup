@@ -2,7 +2,7 @@ import { YOU_XY } from './CourtRing'
 import { spotsOf } from '../logic/teams'
 import { useStore } from '../state/store'
 import type { Team, User } from '../types'
-import { Avatar } from './Avatar'
+import { PersonAvatar } from './PersonAvatar'
 
 /**
  * The open role a request should carry, chosen for the asker.
@@ -48,14 +48,14 @@ export function TeamCard({ team, reason }: { team: Team; reason?: string }) {
 
   return (
     <article className="court-card">
-      <div className="mini-court" aria-hidden="true">
-        <span className="mini-floor" />
-        <span className="mini-key" />
+      <div className="mini-court">
+        <span className="mini-floor" aria-hidden="true" />
+        <span className="mini-key" aria-hidden="true" />
         <span className="mini-tag">{context ?? 'Side project'}</span>
         <span className="mini-need">{seatsLeft === 0 ? 'Full' : `Needs ${seatsLeft} more`}</span>
         {owner && (
           <span className="mini-seat owner" style={{ left: `${YOU_XY.x}%`, top: `${YOU_XY.y}%` }}>
-            <Avatar name={owner.name} photoUrl={owner.photoUrl} size={40} />
+            <PersonAvatar user={owner} size={40} />
           </span>
         )}
         {spots.map((s, i) => {
@@ -63,7 +63,7 @@ export function TeamCard({ team, reason }: { team: Team; reason?: string }) {
           const u = s.member ? userById(s.member.userId) : undefined
           return (
             <span key={i} className={`mini-seat ${u ? '' : 'open'}`} style={{ left: `${xy.x}%`, top: `${xy.y}%` }}>
-              {u && <Avatar name={u.name} photoUrl={u.photoUrl} size={32} />}
+              {u && <PersonAvatar user={u} size={32} />}
             </span>
           )
         })}

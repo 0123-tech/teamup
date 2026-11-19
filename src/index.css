@@ -9682,3 +9682,22 @@ select.flow-field {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+/* ---------- faces you can tap ---------- */
+.person-link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform var(--dur-fast) ease;
+}
+
+.person-link:active {
+  transform: scale(0.94);
+}
+
+.flat-pad.tappable,
+.flat-pad.matched:not(.grabbable),
+.flat-pad.pending:not(.grabbable) {
+  cursor: pointer;
+}
