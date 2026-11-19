@@ -748,3 +748,34 @@ html[data-theme='dark'] .app:has(> main.surface-court) > .topbar {
 html[data-theme='dark'] .app:has(> main.surface-court) > .topbar::after {
   content: none;
 }
+
+/* Home's "finish your profile" card had a hard-coded white ground */
+html[data-theme='dark'] .profile-resume {
+  background:
+    var(--ct-maple) top / 100% 6px no-repeat,
+    radial-gradient(90% 70% at 50% 0%, rgba(86, 138, 224, 0.22), transparent 65%),
+    linear-gradient(180deg, #111f42, #0a1430);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme='dark'] .profile-resume h2 {
+  font-family: var(--font-display);
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #fff;
+}
+
+html[data-theme='dark'] .profile-resume p,
+html[data-theme='dark'] .profile-resume-checks li.done {
+  color: var(--secondary);
+}
+
+html[data-theme='dark'] .profile-resume p strong {
+  color: #fff;
+}
+
+html[data-theme='dark'] .profile-resume-checks li::before {
+  border-color: rgba(255, 255, 255, 0.3);
+}

@@ -21,6 +21,7 @@ import { clusterOf, POPULAR_SKILLS } from '../data/domains'
 import { CLASS_CHIPS } from '../data/seed'
 import { rankCandidates } from '../logic/matching'
 import { profileStatus } from '../logic/profile'
+import { useOpenProfile } from '../state/profile'
 import { useStore } from '../state/store'
 import type { CampusEvent } from '../types'
 
@@ -102,6 +103,7 @@ export function Home({ goFind }: { goFind: () => void }) {
     deprioritized,
     dismissProfilePrompt,
   } = useStore()
+  const openProfile = useOpenProfile()
   /** the step ProfileSetup should open on, or null when it's closed */
   const [editingProfile, setEditingProfile] = useState<number | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -366,8 +368,8 @@ export function Home({ goFind }: { goFind: () => void }) {
               <button
                 key={r.user.id}
                 className="person-mini"
-                onClick={goFind}
-                aria-label={`${r.user.name}, ${r.percent} percent fit, open Find`}
+                onClick={() => openProfile(r.user.id)}
+                aria-label={`${r.user.name}, ${r.percent} percent fit, view profile`}
               >
                 <Avatar name={r.user.name} photoUrl={r.user.photoUrl} size={52} />
                 <strong>{r.user.name.split(' ')[0]}</strong>
