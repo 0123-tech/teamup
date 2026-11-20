@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import { ChatIcon, CourtIcon, FindIcon, HomeIcon } from './components/Icons'
 import { MatchCelebration } from './components/MatchCelebration'
 import { CourtCreation } from './components/CourtCreation'
 import { Onboarding } from './components/Onboarding'
+import { CourtHost } from './components/CourtHost'
 import { ProfileHost } from './components/ProfileHost'
 import { ProfileSetup } from './components/ProfileSetup'
 import { Chat } from './screens/Chat'
@@ -334,6 +335,9 @@ function Shell() {
   const [toast, setToast] = useState<string | null>(null)
   const [celebrating, setCelebrating] = useState<Match | null>(null)
   const toastTimer = useRef<number | undefined>(undefined)
+  /** a conversation for the Chat tab to open on arrival */
+  const [chatThread, setChatThread] = useState<string | null>(null)
+  const clearChatThread = useCallback(() => setChatThread(null), [])
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -449,6 +453,7 @@ function Shell() {
         )
       }
     >
+    <CourtHost>
     <div className="app">
       <header className="topbar">
         <span className="logo">TeamUp</span>
@@ -486,8 +491,18 @@ function Shell() {
             }
           />
         )}
-        {tab === 'court' && <MyCourt goFind={() => setTab('find')} goChat={() => setTab('chat')} />}
-        {tab === 'chat' && <Chat goFind={() => setTab('find')} />}
+        {tab === 'court' && (
+          <MyCourt
+            goFind={() => setTab('find')}
+            goChat={(threadId) => {
+              setChatThread(threadId ?? null)
+              setTab('chat')
+            }}
+          />
+        )}
+        {tab === 'chat' && (
+          <Chat goFind={() => setTab('find')} openThread={chatThread} onOpenedThread={clearChatThread} />
+        )}
       </main>
 
       <nav className="tabbar" aria-label="Primary">
@@ -533,6 +548,7 @@ function Shell() {
         />
       )}
     </div>
+    </CourtHost>
     </ProfileHost>
   )
 }

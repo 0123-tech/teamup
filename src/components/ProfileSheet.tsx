@@ -1,31 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { ME_ID } from '../data/seed'
 import type { Scored } from '../logic/matching'
+import { spotsOf } from '../logic/teams'
 import { useStore } from '../state/store'
 import { Avatar, avatarHueFor } from './Avatar'
 import { StarIcon, XIcon } from './Icons'
 import { TeamCard } from './TeamCard'
-
-/** % that counts up on open; respects reduced motion */
-function CountUp({ value }: { value: number }) {
-  const [shown, setShown] = useState(0)
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setShown(value)
-      return
-    }
-    let raf = 0
-    const t0 = performance.now()
-    const dur = 620
-    const tick = (now: number) => {
-      const p = Math.min((now - t0) / dur, 1)
-      setShown(Math.round(value * (1 - Math.pow(1 - p, 3))))
-      if (p < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [value])
-  return <>{shown}</>
-}
 
 /**
  * Photo-forward profile sheet — the action surface for discovery.
@@ -64,7 +44,7 @@ export function ProfileSheet({
     availableTeams,
     matches,
     deprioritized,
-    activeSpots,
+    myTeams,
   } = useStore()
 
   // a public team of THEIRS with a seat free — you can ask to join from here
@@ -77,16 +57,6 @@ export function ProfileSheet({
   /** I've already said yes and they haven't answered — the request is out */
   const sent =
     !matched && state.interests.some((i) => i.toId === user.id && i.fromId !== user.id && i.choice === 'yes')
-  const invite = !activeTeam
-    ? undefined
-    : state.requests.find(
-      (r) =>
-        r.teamId === activeTeam.id &&
-        r.userId === user.id &&
-        r.direction === 'invite' &&
-        r.status === 'pending',
-    )
-  const invited = !!invite
   const first = user.name.split(' ')[0]
   const hue = user.photoUrl.startsWith('gen:')
     ? Number(user.photoUrl.slice(4)) || avatarHueFor(user.name)
@@ -95,9 +65,29 @@ export function ProfileSheet({
   // lone "·" under the name.
   const meta = [user.year, user.major].filter(Boolean).join(' · ')
   const savedNow = state.saved.includes(user.id)
-  const onMyTeam = activeSpots.some((sp) => sp.member?.userId === user.id)
-  /** an open seat on my team I could invite them into */
-  const openSeat = activeSpots.find((sp) => !sp.member)
+  /**
+   * Every court you OWN, each with its own invite row. This used to offer
+   * only the court currently selected in MyCourt, so inviting someone to your
+   * other one meant leaving, switching courts, and finding them again. It
+   * also offered the invite on courts you'd merely joined, which the server
+   * refuses: only an owner can invite.
+   */
+  const courts = myTeams
+    .filter((t) => t.ownerId === ME_ID)
+    .map((team) => ({
+      team,
+      onIt: state.members.some((m) => m.teamId === team.id && m.userId === user.id),
+      invite: state.requests.find(
+        (r) =>
+          r.teamId === team.id &&
+          r.userId === user.id &&
+          r.direction === 'invite' &&
+          r.status === 'pending',
+      ),
+      seat: spotsOf(team, state.members).find((s) => !s.member),
+    }))
+  const invitable = courts.filter((c) => !c.onIt && (c.invite || c.seat))
+  const onMine = courts.filter((c) => c.onIt).map((c) => c.team.name)
 
   const closeRef = useRef<HTMLButtonElement>(null)
 
@@ -150,7 +140,7 @@ export function ProfileSheet({
           {meta && <p className="ps-meta">{meta}</p>}
           <div className="ps-fit">
             <span className="ps-fit-pct">
-              <CountUp value={percent} />% fit
+              {percent}% fit
             </span>
             {why && <span className="ps-fit-why">{why}</span>}
           </div>
@@ -174,7 +164,7 @@ export function ProfileSheet({
             <>
               <h3 className="sheet-h">Skills</h3>
               <div className="chip-row">
-                {user.skills.map((s) => (
+                {[...user.skills].sort((a, b) => b.level - a.level).map((s) => (
                   <span
                     key={s.name}
                     className={`skill-chip ${needed.has(s.name.toLowerCase()) ? 'needed' : ''}`}
@@ -232,7 +222,7 @@ export function ProfileSheet({
           {ownTeam && (
             <section className="event-teams" aria-label={`${user.name}'s team is recruiting`}>
               <h3 className="event-teams-h">Their team is recruiting</h3>
-              <TeamCard team={ownTeam} />
+              <TeamCard team={ownTeam} linked={false} />
             </section>
           )}
         </div>
@@ -240,30 +230,39 @@ export function ProfileSheet({
         <div className="ps-actions">
           {/* Only the owner of a team with a free seat can invite. This is
               the formal path onto a roster; there is no gesture for it. */}
-          {activeTeam && openSeat && !onMyTeam && (
-            <button
-              className={`ps-invite ${invited ? 'sent' : ''}`}
-              onClick={() => {
-                // tapping a sent invite takes it back; the sheet stays open so
-                // the change is visible and can be undone with one more tap
-                if (invite) rescindInvite(invite.id)
-                else inviteToTeam(activeTeam.id, user.id, openSeat.roleLabel)
-              }}
-            >
-              <span className="ps-invite-plus" aria-hidden="true">
-                {invited ? '✓' : '+'}
-              </span>
-              <span className="ps-invite-text">
-                <strong>{invited ? `Invited to ${activeTeam.name}` : `Invite to ${activeTeam.name}`}</strong>
-                <small>
-                  {invited
-                    ? `Waiting on ${first}. Tap to cancel the invite.`
-                    : `As ${openSeat.roleLabel} · ${first} chooses whether to accept`}
-                </small>
-              </span>
-            </button>
+          {invitable.length > 0 && (
+            <div className="ps-invites">
+              {invitable.map(({ team, invite, seat }) => (
+                <button
+                  key={team.id}
+                  className={`ps-invite ${invite ? 'sent' : ''}`}
+                  onClick={() => {
+                    // tapping a sent invite takes it back; the sheet stays open
+                    // so the change is visible and can be undone with one tap
+                    if (invite) rescindInvite(invite.id)
+                    else if (seat) inviteToTeam(team.id, user.id, seat.roleLabel)
+                  }}
+                >
+                  <span className="ps-invite-plus" aria-hidden="true">
+                    {invite ? '✓' : '+'}
+                  </span>
+                  <span className="ps-invite-text">
+                    <strong>{invite ? `Invited to ${team.name}` : `Invite to ${team.name}`}</strong>
+                    <small>
+                      {invite
+                        ? `Waiting on ${first}. Tap to cancel the invite.`
+                        : `As ${seat?.roleLabel} · sent to your chat with ${first}`}
+                    </small>
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
-          {onMyTeam && <p className="ps-note">{first} is on your team.</p>}
+          {onMine.length > 0 && (
+            <p className="ps-note">
+              {first} is on {onMine.join(' and ')}.
+            </p>
+          )}
 
           <div className="ps-action-row">
             {/* A demote, not a block: they drop to the back of the grid and

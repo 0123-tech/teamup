@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { PersonAvatar } from '../components/PersonAvatar'
+import { useOpenCourt } from '../state/court'
 import { BackIcon, SendIcon, UsersIcon, XIcon } from '../components/Icons'
 import { ME_ID, useStore } from '../state/store'
-import type { GroupChat } from '../types'
+import type { GroupChat, User } from '../types'
 
 const GROUP_HUES = [212, 28, 158, 92]
 
@@ -13,10 +14,21 @@ const GROUP_HUES = [212, 28, 158, 92]
  * invitation only — never auto-generated from club fields, since club
  * membership is self-reported and unverified.
  */
-export function Chat({ goFind }: { goFind: () => void }) {
+export function Chat({
+  goFind,
+  openThread,
+  onOpenedThread,
+}: {
+  goFind: () => void
+  /** a conversation to open on arrival (MyCourt's team chat, a teammate's chat) */
+  openThread?: string | null
+  onOpenedThread?: () => void
+}) {
   const {
     state,
     matches,
+    directs,
+    teamById,
     userById,
     sendMessage,
     sendGroupMessage,
@@ -27,13 +39,18 @@ export function Chat({ goFind }: { goFind: () => void }) {
     unreadByThread,
     markThreadRead,
   } = useStore()
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(openThread ?? null)
+  // consume the hand-off once, so leaving the thread doesn't reopen it
+  useEffect(() => {
+    if (openThread) onOpenedThread?.()
+  }, [openThread, onOpenedThread])
   const [creating, setCreating] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
   const [text, setText] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
 
-  const thread = matches.find((m) => m.id === openId)
+  const thread = directs.find((m) => m.id === openId)
+  const isMatch = !!thread && matches.some((m) => m.id === thread.id)
   // what each of you is already on: the thing you'd actually talk about
   const theirTeams = thread
     ? state.teams.filter(
@@ -161,13 +178,15 @@ export function Chat({ goFind }: { goFind: () => void }) {
                 ? `together on ${sharedTeams.map((t) => t.name).join(', ')}`
                 : theirTeams.length > 0
                   ? `on ${theirTeams.map((t) => t.name).join(', ')}`
-                  : 'matched, not on a team together yet'}
+                  : isMatch
+                    ? 'matched, not on a team together yet'
+                    : 'not matched'}
             </span>
           </div>
         </header>
 
         <div className="messages" role="log" aria-live="polite">
-          {messages.length === 0 && (
+          {messages.length === 0 && isMatch && (
             <div className="icebreakers">
               <p className="dim">Break the ice:</p>
               {icebreakers(other.id).map((ib) => (
@@ -177,11 +196,21 @@ export function Chat({ goFind }: { goFind: () => void }) {
               ))}
             </div>
           )}
-          {messages.map((m) => (
-            <p key={m.id} className={`bubble ${m.fromId === ME_ID ? 'mine' : 'theirs'}`}>
-              {m.text}
-            </p>
-          ))}
+          {messages.map((m) =>
+            m.teamId ? (
+              <InviteBubble
+                key={m.id}
+                teamId={m.teamId}
+                fallback={m.text}
+                mine={m.fromId === ME_ID}
+                other={other}
+              />
+            ) : (
+              <p key={m.id} className={`bubble ${m.fromId === ME_ID ? 'mine' : 'theirs'}`}>
+                {m.text}
+              </p>
+            ),
+          )}
           <div ref={endRef} />
         </div>
 
@@ -219,7 +248,7 @@ export function Chat({ goFind }: { goFind: () => void }) {
         </button>
       </header>
 
-      {state.groups.length === 0 && matches.length === 0 ? (
+      {state.groups.length === 0 && directs.length === 0 ? (
         <div className="empty">
           <p>Nothing here yet</p>
           <p className="empty-sub">
@@ -252,8 +281,9 @@ export function Chat({ goFind }: { goFind: () => void }) {
               </li>
             )
           })}
-          {matches.map((m) => {
-            const u = userById(m.userId)!
+          {directs.map((m) => {
+            const u = userById(m.userId)
+            if (!u) return null
             const last = [...state.messages].reverse().find((msg) => msg.matchId === m.id)
             return (
               <li key={m.id}>
@@ -261,7 +291,9 @@ export function Chat({ goFind }: { goFind: () => void }) {
                   <PersonAvatar user={u} size={48} />
                   <div className="thread-text">
                     <strong>{u.name}</strong>
-                    <span className="thread-last">{last ? last.text : 'New teammate. Say hi.'}</span>
+                    <span className="thread-last">
+                      {last ? (last.teamId ? `Court invite: ${teamById(last.teamId)?.name ?? last.text}` : last.text) : 'New teammate. Say hi.'}
+                    </span>
                   </div>
                   {last ? (
                     unreadByThread[m.id] ? (
@@ -546,6 +578,57 @@ function GroupMembers({
           )}
         </footer>
       </div>
+    </div>
+  )
+}
+
+/**
+ * A court invite inside a 1:1 conversation. The status comes from the live
+ * request, not the message, so the card stays true after it's answered or
+ * withdrawn. "View court" opens the court sheet, where the invitee accepts.
+ */
+function InviteBubble({
+  teamId,
+  fallback,
+  mine,
+  other,
+}: {
+  teamId: string
+  fallback: string
+  mine: boolean
+  other: User
+}) {
+  const { state, teamById } = useStore()
+  const openCourt = useOpenCourt()
+  const team = teamById(teamId)
+  const invitee = mine ? other.id : ME_ID
+  const request = [...state.requests]
+    .reverse()
+    .find((r) => r.teamId === teamId && r.userId === invitee && r.direction === 'invite')
+  const first = other.name.split(' ')[0]
+  const status = !request
+    ? 'Invite withdrawn'
+    : request.status === 'accepted'
+      ? mine
+        ? `${first} joined`
+        : 'You joined'
+      : request.status === 'declined'
+        ? mine
+          ? `${first} declined`
+          : 'You declined'
+        : mine
+          ? `Waiting on ${first}`
+          : 'Tap to see the court and answer'
+  return (
+    <div className={`invite-bubble ${mine ? 'mine' : 'theirs'}`}>
+      <span className="invite-kicker">Court invite</span>
+      <strong>{team?.name ?? fallback}</strong>
+      <span className="invite-status">{status}</span>
+      {team && openCourt && (
+        <button className="btn small invite-open" onClick={() => openCourt(team.id)}>
+          View court
+        </button>
+      )}
     </div>
   )
 }
