@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { avatarHueFor } from '../components/Avatar'
 import { PersonAvatar } from '../components/PersonAvatar'
 import { CourtManager } from '../components/CourtManager'
 import { NewProjectModal } from '../components/NewProjectModal'
@@ -70,19 +71,29 @@ function MyAsks() {
  * created deliberately, joined only by an accepted request or invite. You
  * can't drag a stranger onto it; recruiting happens through the handshake.
  */
-export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => void }) {
+export function MyCourt({
+  goFind,
+  goChat,
+}: {
+  goFind: () => void
+  /** open the Chat tab, optionally straight into one conversation */
+  goChat: (threadId?: string) => void
+}) {
   const store = useStore()
   const {
     state,
     userById,
     setActiveTeam,
     openCourtFlow,
-    incomingRequests,
-    answerRequest,
     rosterOf,
     myTeams,
     activeSpots,
+    matches,
+    createGroup,
+    addToGroup,
   } = store
+  const [openingChat, setOpeningChat] = useState(false)
+  const matchThread = (userId: string) => matches.find((m) => m.userId === userId)?.id
   const [editing, setEditing] = useState(false)
   const [dismissed, setDismissed] = useState(readDismissed)
   const dismiss = (key: string) => {
@@ -124,7 +135,6 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
     ? state.events.find((e) => e.id === activeTeam.eventId)
     : undefined
   const confirmed = roster.filter((m) => m.status === 'confirmed')
-  const requests = incomingRequests(activeTeam.id)
   const isOwner = activeTeam.ownerId === 'me'
   /**
    * Everyone on the team except you, owner first. The roster rows never
@@ -132,6 +142,29 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
    * person who runs the team.
    */
   const owner = isOwner ? undefined : userById(activeTeam.ownerId)
+  /**
+   * The team's group chat. Teams have no thread of their own, so this is an
+   * ordinary group chat named after the team: found if one exists (same
+   * name, nobody in it who isn't on the team), topped up with anyone who has
+   * joined since, and created the first time. Any member can do all three —
+   * teammates are connections, which is the API's rule for groups.
+   */
+  const openTeamChat = async () => {
+    const people = teammates.map((t) => t.user.id)
+    const existing = state.groups.find(
+      (g) => g.name === activeTeam.name && g.memberIds.every((id) => people.includes(id)),
+    )
+    if (existing) {
+      const missing = people.filter((id) => !existing.memberIds.includes(id))
+      if (missing.length) addToGroup(existing.id, missing)
+      goChat(existing.id)
+      return
+    }
+    setOpeningChat(true)
+    const id = await createGroup(activeTeam.name, people, avatarHueFor(activeTeam.name))
+    setOpeningChat(false)
+    if (id) goChat(id)
+  }
   const teammates = [
     ...(owner ? [{ user: owner, role: activeTeam.ownerRole ?? 'Team lead' }] : []),
     ...confirmed
@@ -230,34 +263,6 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
         )}
       </div>
 
-      {/* Inbound asks. Only the owner can answer them, and accepting is what
-          puts someone on the roster — nothing else does. */}
-      {isOwner && requests.length > 0 && (
-        <section className="join-requests" aria-label="Requests to join">
-          {requests.map((req) => {
-            const u = userById(req.userId)
-            if (!u) return null
-            return (
-              <div key={req.id} className="join-request">
-                <PersonAvatar user={u} size={38} />
-                <span className="join-request-text">
-                  <strong>{u.name}</strong> wants to join
-                </span>
-                <button
-                  className="btn primary small"
-                  onClick={() => answerRequest(req.id, true)}
-                >
-                  Accept
-                </button>
-                <button className="btn ghost small" onClick={() => answerRequest(req.id, false)}>
-                  Decline
-                </button>
-              </div>
-            )
-          })}
-        </section>
-      )}
-
       <CourtManager />
 
       <MyAsks />
@@ -276,9 +281,14 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
 
       {teammates.length > 0 && (
         <section className="match-list" aria-labelledby="roster-h">
-          <h2 id="roster-h" className="section-h">
-            On this team
-          </h2>
+          <div className="roster-head">
+            <h2 id="roster-h" className="section-h">
+              On this team
+            </h2>
+            <button className="btn primary small" onClick={openTeamChat} disabled={openingChat}>
+              {openingChat ? 'Opening…' : 'Team chat'}
+            </button>
+          </div>
           <ul>
             {teammates.map(({ user: u, role }) => {
               return (
@@ -288,9 +298,13 @@ export function MyCourt({ goFind, goChat }: { goFind: () => void; goChat: () => 
                     <strong>{u.name}</strong>
                     <span className="strength">{role}</span>
                   </div>
-                  <button className="btn primary small" onClick={goChat}>
-                    Chat
-                  </button>
+                  {/* their 1:1 thread if you've matched; teammates who never
+                      matched only share the team chat */}
+                  {matchThread(u.id) && (
+                    <button className="btn ghost small" onClick={() => goChat(matchThread(u.id))}>
+                      Message
+                    </button>
+                  )}
                 </li>
               )
             })}

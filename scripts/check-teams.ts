@@ -194,8 +194,8 @@ chk(
   deriveMatchesFrom([{ fromId: 'u1', toId: 'me', choice: 'later' }, yes('me', 'u1')], 'me').length === 0,
 )
 chk(
-  'interestedIn lists people waiting on you',
-  interestedIn([yes('u1', 'me'), yes('u2', 'me'), yes('me', 'u3')], 'me').sort().join(',') === 'u1,u2',
+  'interestedIn lists people waiting on you, not people you already matched',
+  interestedIn([yes('u1', 'me'), yes('u2', 'me'), yes('me', 'u3'), yes('me', 'u2')], 'me').join(',') === 'u1',
 )
 
 // Direction matters. A delayed reciprocation has to write THEM -> ME; writing

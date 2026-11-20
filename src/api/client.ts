@@ -205,6 +205,25 @@ export async function signOut(): Promise<void> {
 }
 
 /** partial update; only the keys you pass are touched */
+/** upload a profile photo; returns the `photo:` reference now on your profile */
+export const uploadPhoto = (photoData: string): Promise<{ photoUrl: string }> =>
+  call<{ photoUrl: string }>('/profile?step=photo', {
+    method: 'POST',
+    body: JSON.stringify({ photoData }),
+  })
+
+/**
+ * What to put in an <img src> for a stored photoUrl. `photo:<id>:<v>` is an
+ * uploaded image served by the API; anything else (a data URL from before
+ * uploads, an external URL) is used as is. Needs BASE for the iOS build,
+ * where a relative /api path would resolve against the app bundle.
+ */
+export function photoSrc(photoUrl: string): string {
+  if (!photoUrl.startsWith('photo:')) return photoUrl
+  const [, id, v] = photoUrl.split(':')
+  return `${BASE}/api/users?photo=${encodeURIComponent(id)}&v=${encodeURIComponent(v ?? '')}`
+}
+
 export async function saveProfile(patch: Partial<User>): Promise<User> {
   const { user } = await call<{ user: User }>('/profile', {
     method: 'PATCH',

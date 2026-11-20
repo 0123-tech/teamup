@@ -146,6 +146,11 @@ for (const [table, column] of [
   ['events', 'starts_on'],
   ['events', 'ends_on'],
   ['events', 'registration_closes_on'],
+  // Court invites are posted into chat with this set; without it, every
+  // invite 500s and every team-state read (it selects the column) fails.
+  ['messages', 'team_id'],
+  // Profile photos are stored here; PATCH /api/profile writes it on every save.
+  ['users', 'photo_data'],
 ] as [string, string][]) {
   chk(`${table}.${column} exists`, columnTypes.has(`${table}.${column}`))
 }

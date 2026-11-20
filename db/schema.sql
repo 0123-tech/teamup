@@ -566,3 +566,24 @@ alter table events add column if not exists registration_closes_on date;
 
 -- Home and Find ask for upcoming events on every load, ordered by date.
 create index if not exists events_upcoming_idx on events (starts_on);
+
+-- A chat message can carry a court invite.
+--
+-- Inviting someone used to create a join_request and nothing else: the
+-- invitee had no screen that showed it and no button that accepted it, so
+-- every invite was a dead end. Now an invite is also posted into the 1:1
+-- conversation between owner and invitee (created if they never matched),
+-- and a message with team_id renders as a card that opens the court.
+--
+-- `set null`, not cascade: if the team is deleted the message stays as the
+-- plain text it was sent with, rather than vanishing from the history.
+alter table messages add column if not exists team_id text references teams (id) on delete set null;
+
+-- Profile photos at a size you can actually look at.
+--
+-- A photo used to live inside photo_url as a data URL, and photo_url goes out
+-- with EVERY profile in the people list, so it had to be tiny: 96x96. Find
+-- then showed it as a card hundreds of pixels wide. The image now lives here
+-- (base64 JPEG, ~512px), served by GET /api/users?photo=<id> with long-lived
+-- caching, and photo_url holds only a `photo:<id>:<version>` reference.
+alter table users add column if not exists photo_data text;

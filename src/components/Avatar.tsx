@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { photoSrc } from '../api/client'
 
 const HUES = [212, 28, 158, 262, 92, 340, 190]
 const hueFor = (name: string) =>
@@ -21,6 +22,7 @@ const initialsOf = (name: string) =>
  * photoUrl forms:
  *   ''            → auto initials tile (hue from name)
  *   'gen:<hue>'   → initials tile with a user-chosen hue
+ *   'photo:<id>:<v>' → an uploaded photo, served by the API (see photoSrc)
  *   anything else → image URL (falls back to the tile if it fails to load)
  */
 export function Avatar({
@@ -49,7 +51,7 @@ export function Avatar({
           {initialsOf(name)}
         </span>
       ) : (
-        <img src={photoUrl} alt="" onError={() => setFailed(true)} loading="lazy" />
+        <img src={photoSrc(photoUrl)} alt="" onError={() => setFailed(true)} loading="lazy" />
       )}
     </span>
   )

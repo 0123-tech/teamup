@@ -331,6 +331,16 @@ Two traps:
 
 - A **thread is a row** (`threads` + `thread_members`), for matches and groups
   alike. `messages.thread_id` references it.
+- **`kind = 'match'` means 1:1, not "matched".** Inviting someone to a court
+  posts the invite into the 1:1 thread with them, creating it with
+  `ensureMatchThread` if you never matched. So the client lists `directs`
+  (matches + those threads), not `matches`; `matches` stays the mutual-yes
+  list that drives the celebration and group-chat eligibility. Connections
+  (`connectionsOf`) come from interests and rosters, never from threads, so
+  an invite chat doesn't let a stranger be added to a group.
+- **A message with `team_id` is a court invite card.** Its status is read
+  from the live join request, not stored, so it stays right after an
+  accept, decline or withdrawal.
 - A match thread's id is derived so both sides can name it without a lookup,
   but **from both ids in sorted order** — `matchThreadId()` in
   `team-rules.ts`, imported by the API so there is exactly one definition.

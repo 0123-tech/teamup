@@ -122,7 +122,7 @@ interface State {
   interests: { fromId: string; toId: string; choice: string }[]
   saved: string[]
   threads: { id: string; kind: string; name?: string; memberIds: string[] }[]
-  messages: { id: string; matchId: string; fromId: string; text: string }[]
+  messages: { id: string; matchId: string; fromId: string; text: string; teamId?: string }[]
 }
 
 const stateOf = (p: Person) => api<State>(p, '/state')
@@ -284,6 +284,47 @@ chk(
 )
 
 chk('a new account starts with a blank profile — no major is ever guessed', true)
+
+// ------------------------------------------------------------------- photos
+{
+  // A real JPEG, small: 1x1 white pixel. The size limit isn't what's tested.
+  const jpeg =
+    'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z'
+  const up = await api<{ photoUrl: string }>(dave, '/profile?step=photo', {
+    method: 'POST',
+    body: JSON.stringify({ photoData: jpeg }),
+  })
+  chk('a photo upload returns a short reference, not the image', /^photo:[0-9a-f-]{36}:/.test(up.photoUrl), up.photoUrl)
+  const [, id, v] = up.photoUrl.split(':')
+  const img = await fetch(`${BASE}/api/users?photo=${id}&v=${v}`)
+  chk(
+    'the image is served as a JPEG, without a session, and cached',
+    img.ok && img.headers.get('content-type') === 'image/jpeg' && (img.headers.get('cache-control') ?? '').includes('immutable'),
+    `${img.status} ${img.headers.get('content-type')}`,
+  )
+  const seen = await api<{ users: { id: string; photoUrl: string }[] }>(alice, '/users')
+  chk(
+    'the people list carries the reference, not the image',
+    seen.users.find((u) => u.id === dave.id)?.photoUrl === up.photoUrl,
+  )
+  chk(
+    "you can't point your profile at someone else's photo",
+    (await statusOf(() =>
+      api(alice, '/profile', { method: 'PATCH', body: JSON.stringify({ photoUrl: up.photoUrl }) }),
+    )) === 400,
+  )
+  chk(
+    'a non-JPEG upload is refused',
+    (await statusOf(() =>
+      api(dave, '/profile?step=photo', { method: 'POST', body: JSON.stringify({ photoData: 'data:image/png;base64,AAAA' }) }),
+    )) === 400,
+  )
+  await api(dave, '/profile', { method: 'PATCH', body: JSON.stringify({ photoUrl: 'gen:212' }) })
+  chk(
+    'choosing a colour tile drops the stored photo',
+    (await fetch(`${BASE}/api/users?photo=${id}&v=${v}`)).status === 404,
+  )
+}
 const fresh = await api<{ user: { major: string; year: string; skills: unknown[] } }>(
   alice,
   '/auth',
@@ -519,6 +560,40 @@ const carolInvite = (await stateOf(carol)).requests.find(
   (r) => r.teamId === second.id && r.userId === carol.id,
 )
 chk('the invitee sees the invite', !!carolInvite && carolInvite.status === 'pending')
+{
+  // Inviting used to create the request and nothing else: no screen showed it
+  // to the invitee. It now lands in their 1:1 chat as a card for the court.
+  const cs = await stateOf(carol)
+  const direct = cs.threads.find(
+    (t) => t.kind === 'match' && t.memberIds.includes(alice.id) && t.memberIds.includes(carol.id),
+  )
+  chk('an invite opens a 1:1 conversation even without a match', !!direct)
+  chk(
+    'the invite is posted there as a card for the court',
+    cs.messages.some((m) => m.matchId === direct?.id && m.teamId === second.id && m.fromId === alice.id),
+  )
+  chk(
+    'the invitee can see a PRIVATE court they were invited to',
+    cs.teams.some((t) => t.id === second.id),
+  )
+  chk(
+    'a second invite to the same person is refused (no duplicate card)',
+    (await statusOf(() =>
+      api(alice, '/requests', {
+        method: 'POST',
+        body: JSON.stringify({ teamId: second.id, roleLabel: 'A', userId: carol.id }),
+      }),
+    )) === 400,
+  )
+  // "Open to join" off hides you from discovery, not from people you know
+  await api(alice, '/profile', { method: 'PATCH', body: JSON.stringify({ openToJoin: false }) })
+  const pool = await api<{ users: { id: string; openToJoin?: boolean }[] }>(carol, '/users')
+  chk(
+    'someone who switched off "Open to join" still loads for people they share a chat with',
+    pool.users.some((u) => u.id === alice.id && u.openToJoin === false),
+  )
+  await api(alice, '/profile', { method: 'PATCH', body: JSON.stringify({ openToJoin: true }) })
+}
 chk(
   'only the owner may withdraw an invite',
   (await statusOf(() => api(dave, `/requests?id=${carolInvite!.id}`, { method: 'DELETE' }))) === 403,

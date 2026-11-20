@@ -53,7 +53,7 @@ export function NewProjectModal({
   const [classCode, setClassCode] = useState<string>(editProject?.classCode ?? '')
   const [deadline, setDeadline] = useState(editProject?.deadline ?? '')
   // Private teams are unlisted and take no requests — the owner invites.
-  const [visibility, setVisibility] = useState<TeamVisibility>(editProject?.visibility ?? 'open')
+  const [visibility, setVisibility] = useState<TeamVisibility>(editProject?.visibility ?? 'invite')
   const [blurb, setBlurb] = useState(editProject?.blurb ?? '')
 
   // Any kind of project can be tied to an event — a case comp, a research

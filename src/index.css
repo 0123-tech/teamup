@@ -9701,3 +9701,341 @@ select.flow-field {
 .flat-pad.pending:not(.grabbable) {
   cursor: pointer;
 }
+
+/* ---------- Find grid: cards in a row line up ----------
+   Each card was as tall as its own content, so a person with three skills
+   and a two-line major sat taller than the one beside them. The card now
+   fills its grid cell, every skill chip is one line (so three chips is at
+   most three rows), and the "why" line is pinned to the bottom. */
+.find .grid > li {
+  display: flex;
+  flex-direction: column;
+}
+
+.find .grid > li > .card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.find .grid .card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-content: start;
+}
+
+.find .grid .card-meta {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.find .card-skills {
+  margin: 4px 0 2px;
+}
+
+.find .card-skills .skill-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.find .grid .why-line {
+  margin-top: auto;
+  padding-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+
+/* ---------- court card: the facts row and who's on it ---------- */
+.court-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.court-card-facts li {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--label);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.court-card-team {
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--label);
+}
+
+.court-card-team span {
+  margin-right: 4px;
+  font-weight: 500;
+  color: var(--tertiary);
+}
+
+/* cards in a two-column row are the same height, ask button at the bottom */
+.court-browse {
+  align-items: stretch;
+}
+
+.court-browse .court-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.court-browse .court-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.court-browse .court-card-body > :nth-last-child(2) {
+  margin-bottom: 10px;
+}
+
+.court-browse .court-card-body > :last-child {
+  margin-top: auto;
+}
+
+/* MyCourt: "On this team" with the Team chat button beside it */
+.roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.roster-head .section-h {
+  margin-bottom: 0;
+}
+
+/* ---------- court tray: requests with answer buttons ---------- */
+.bench-tray .bench-tray-title + .tray-row {
+  margin-bottom: 12px;
+}
+
+.bench-tray .tray-row + .bench-tray-title {
+  margin-top: 4px;
+}
+
+.tray-chip.asking {
+  padding: 0;
+  overflow: visible;
+}
+
+.tray-chip-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 12px 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tray-answer {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px 9px;
+}
+
+.tray-answer button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tray-answer .yes {
+  background: linear-gradient(var(--gold-bright), var(--gold));
+  color: #221803;
+}
+
+.tray-answer .no {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+/* ---------- several invite rows in the profile popup ---------- */
+.ps-invites {
+  display: grid;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+/* ---------- court card: invite answer, open link, full roster ---------- */
+.court-card-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.court-card-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.court-card-invite {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--gold-soft);
+}
+
+.court-card-invite p {
+  font-size: 14.5px;
+  color: var(--label);
+}
+
+.court-card-invite div {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.court-card-invite .btn.primary {
+  flex: 1;
+}
+
+.court-roster {
+  display: grid;
+  margin: 8px 0 4px;
+  padding: 0;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--fill);
+}
+
+.court-roster li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.court-roster li + li {
+  border-top: 0.5px solid var(--separator);
+}
+
+.court-roster li > span:last-child {
+  display: grid;
+}
+
+.court-roster strong {
+  font-size: 15px;
+  color: var(--label);
+}
+
+.court-roster em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.court-roster li.open strong {
+  color: var(--tertiary);
+}
+
+.court-roster-open {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 999px;
+  border: 2px dashed var(--fill-strong);
+}
+
+.court-roster .avatar img,
+.court-roster .avatar-fallback {
+  border-radius: 999px;
+}
+
+.court-sheet {
+  overflow-y: auto;
+}
+
+.court-sheet .court-card {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.court-sheet-close {
+  z-index: 3;
+}
+
+.court-invites {
+  margin-bottom: 18px;
+}
+
+/* ---------- court invite inside a chat ---------- */
+.invite-bubble {
+  display: grid;
+  gap: 2px;
+  max-width: 78%;
+  margin: 4px 0;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1.5px var(--gold), 0 4px 14px rgba(23, 53, 107, 0.1);
+}
+
+.invite-bubble.mine {
+  align-self: flex-end;
+}
+
+.invite-bubble.theirs {
+  align-self: flex-start;
+}
+
+.invite-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-ink);
+}
+
+.invite-bubble strong {
+  font-size: 17px;
+  color: var(--label);
+}
+
+.invite-status {
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.invite-open {
+  justify-self: start;
+  margin-top: 8px;
+}
+
+/* the sheet's close button sits where the card's "Needs N more" tag goes */
+.court-sheet .mini-need {
+  right: 56px;
+}
