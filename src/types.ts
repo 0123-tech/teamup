@@ -271,6 +271,8 @@ export interface Message {
   fromId: string
   text: string
   ts: number
+  /** set on a court invite: renders as a card that opens that court */
+  teamId?: string
 }
 
 /** user-created group chat — explicit invitation only, never auto-generated

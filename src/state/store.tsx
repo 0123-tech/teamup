@@ -460,10 +460,18 @@ interface StoreApi {
   state: State
   /** mutual-interest connections. People, not roster seats. */
   matches: Match[]
+  /**
+   * Every 1:1 conversation: your matches, plus the chats an invite starts with
+   * someone you never matched. Matches stay their own list because they mean
+   * something more (the celebration, group-chat eligibility).
+   */
+  directs: Match[]
   /** people who said yes to you first — these float to the top of Find */
   interestedInYou: string[]
   /** people you sent to the back of the grid */
   deprioritized: string[]
+  /** everyone you share a team with, owners included, across ALL your teams */
+  teammateIds: string[]
   userById: (id: string) => User | undefined
   updateMe: (patch: Partial<User>) => void
 
@@ -777,6 +785,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => deriveMatchesFrom(state.interests, ME_ID, state.myId),
     [state.interests, state.myId],
   )
+  const directs = useMemo(() => {
+    const list = [...matches]
+    for (const t of state.threads) {
+      if (t.kind !== 'match' || list.some((m) => m.id === t.id)) continue
+      const other = t.memberIds.find((id) => id !== ME_ID)
+      if (other) list.push({ id: t.id, userId: other })
+    }
+    return list
+  }, [matches, state.threads])
   const interestedInYou = useMemo(() => interestedIn(state.interests, ME_ID), [state.interests])
   const deprioritized = useMemo(
     () =>
@@ -789,6 +806,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => myTeamsOf(state.teams, state.members, ME_ID),
     [state.teams, state.members],
   )
+  /**
+   * People already on a team with you, so Find and Home stop suggesting them.
+   * This used to be the ACTIVE team's roster only: the owner of a team you'd
+   * joined, or anyone on your other teams, kept showing up as a candidate.
+   */
+  const teammateIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const t of mine) {
+      ids.add(t.ownerId)
+      for (const m of state.members) if (m.teamId === t.id) ids.add(m.userId)
+    }
+    ids.delete(ME_ID)
+    return [...ids]
+  }, [mine, state.members])
   /**
    * People you may put in a group chat: matches and teammates.
    *
@@ -817,13 +848,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 
   const api = useMemo<StoreApi>(() => {
-    const unreadByThread = deriveUnread(state, matches)
+    const unreadByThread = deriveUnread(state, directs)
 
     return {
       state,
       matches,
+      directs,
       interestedInYou,
       deprioritized,
+      teammateIds,
       userById,
       updateMe: (patch) => {
         dispatch({ type: 'updateMe', patch })
@@ -1004,8 +1037,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     signOut,
     persist,
     matches,
+    directs,
     interestedInYou,
     deprioritized,
+    teammateIds,
     mine,
     activeTeam,
     activeSpots,

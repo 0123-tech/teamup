@@ -46,13 +46,6 @@ const COMPLEMENT_TARGET = 5
  */
 const CONFIDENCE_FLOOR = 0.62
 
-const COMMITMENT_LABEL: Record<number, string> = {
-  1: 'casual',
-  2: 'steady',
-  3: 'serious',
-  4: 'all-in',
-}
-
 export interface ScoreContext {
   viewer: User
   /** ids of people who have already expressed interest in the viewer */
@@ -191,21 +184,25 @@ function explain(
     })
   }
 
-  if (parts.commitment !== undefined && parts.commitment >= 0.66) {
-    const mine = COMMITMENT_LABEL[viewer.commitment]
-    const theirs = COMMITMENT_LABEL[candidate.commitment]
-    clauses.push({
-      weight: WEIGHTS.commitment * parts.commitment,
-      text: mine === theirs ? `Both ${mine}` : `${theirs} to your ${mine}`,
-    })
-  }
+  // Commitment still SCORES, but it isn't said. "Serious to your all-in" and
+  // "Both steady" read as a verdict on someone's effort, and the profile shows
+  // their pace anyway. The line is for what they bring.
 
   if (parts.style !== undefined && parts.style >= 0.66) {
     clauses.push({ weight: WEIGHTS.style * parts.style, text: 'Compatible working styles' })
   }
 
+  // A class in common is worth saying even though it isn't scored (Find is
+  // already scoped by class, so it can't reorder anyone)
+  const shared = candidate.classes.find(
+    (c) => c.visible && viewer.classes.some((v) => v.code === c.code),
+  )
+  if (shared) clauses.push({ weight: 0.01, text: `Also in ${shared.code}` })
+
   clauses.sort((a, b) => b.weight - a.weight)
-  return clauses.slice(0, 2).map((c) => c.text).join(' · ') || 'New here, say hi'
+  // Nothing worth saying is said as nothing. It used to fall back to "New
+  // here, say hi" for people who'd been here for months.
+  return clauses.slice(0, 2).map((c) => c.text).join(' · ')
 }
 
 export interface RankOptions extends ScoreContext {

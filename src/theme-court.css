@@ -779,3 +779,21 @@ html[data-theme='dark'] .profile-resume p strong {
 html[data-theme='dark'] .profile-resume-checks li::before {
   border-color: rgba(255, 255, 255, 0.3);
 }
+
+/* court invites and the court sheet, on the dark floor */
+html[data-theme='dark'] .invite-bubble {
+  background: #18294f;
+  box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 16px rgba(255, 209, 94, 0.2);
+}
+
+html[data-theme='dark'] .invite-bubble strong {
+  color: #fff;
+}
+
+html[data-theme='dark'] .court-card-invite {
+  background: rgba(244, 185, 66, 0.12);
+}
+
+html[data-theme='dark'] .court-sheet .court-card {
+  background: var(--ct-panel);
+}

@@ -1,5 +1,8 @@
 import { YOU_XY } from './CourtRing'
+import { domainFor } from '../data/domains'
 import { spotsOf } from '../logic/teams'
+import { ME_ID } from '../data/seed'
+import { useOpenCourt } from '../state/court'
 import { useStore } from '../state/store'
 import type { Team, User } from '../types'
 import { PersonAvatar } from './PersonAvatar'
@@ -33,8 +36,30 @@ function roleFor(me: User, openRoles: string[]): string | undefined {
  * Asking is all it does. You are on the team when the owner accepts, never
  * before (docs/team-model.md).
  */
-export function TeamCard({ team, reason }: { team: Team; reason?: string }) {
-  const { state, userById, requestJoin, myRequestFor, requestGate } = useStore()
+export function TeamCard({
+  team,
+  reason,
+  detailed = false,
+  linked = true,
+}: {
+  team: Team
+  reason?: string
+  /** in the court sheet: the full roster with each person's role */
+  detailed?: boolean
+  /**
+   * Off inside the profile sheet: a court sheet opened from there would land
+   * underneath it.
+   */
+  linked?: boolean
+}) {
+  const { state, userById, requestJoin, myRequestFor, requestGate, answerRequest } = useStore()
+  const openCourt = useOpenCourt()
+  /** an invite to this court waiting on YOU — Accept / Decline replace Ask */
+  const invite = state.requests.find(
+    (r) => r.teamId === team.id && r.userId === ME_ID && r.direction === 'invite' && r.status === 'pending',
+  )
+  const isOwner = team.ownerId === ME_ID
+  const onIt = state.members.some((m) => m.teamId === team.id && m.userId === ME_ID)
   const owner = userById(team.ownerId)
   const first = owner?.name.split(' ')[0]
   const ask = myRequestFor(team.id)
@@ -42,16 +67,35 @@ export function TeamCard({ team, reason }: { team: Team; reason?: string }) {
   const spots = spotsOf(team, state.members)
   const openRoles = spots.filter((s) => !s.member).map((s) => s.roleLabel)
   const seatsLeft = openRoles.length
-  const context = team.eventId
-    ? state.events.find((e) => e.id === team.eventId)?.name
-    : team.classCode
+  const event = team.eventId ? state.events.find((e) => e.id === team.eventId) : undefined
+  const context = event?.name ?? team.classCode
+  const label = domainFor(team.type).label
+  const kind = label.charAt(0).toUpperCase() + label.slice(1)
+  /** who's already on it, owner first, so you know who you'd be working with */
+  const people = [
+    ...(owner ? [owner] : []),
+    ...spots.map((s) => (s.member ? userById(s.member.userId) : undefined)).filter((u): u is NonNullable<typeof u> => !!u),
+  ]
+  /**
+   * The facts a stranger needs before asking to join. The card used to give
+   * a name, an owner and a list of roles, which said nothing about how much
+   * work it is, when it's due, or who you'd be working with.
+   */
+  const facts = [
+    // the corner tag already names the class or event, so the type goes here
+    context ? kind : undefined,
+    `${people.length} of ${team.size} on`,
+    team.deadline && `Due ${team.deadline}`,
+    !team.deadline && event?.date,
+    owner && owner.commitment ? `${['Casual', 'Steady', 'Serious', 'All-in'][owner.commitment - 1]} pace` : undefined,
+  ].filter(Boolean) as string[]
 
   return (
     <article className="court-card">
       <div className="mini-court">
         <span className="mini-floor" aria-hidden="true" />
         <span className="mini-key" aria-hidden="true" />
-        <span className="mini-tag">{context ?? 'Side project'}</span>
+        <span className="mini-tag">{context ?? kind}</span>
         <span className="mini-need">{seatsLeft === 0 ? 'Full' : `Needs ${seatsLeft} more`}</span>
         {owner && (
           <span className="mini-seat owner" style={{ left: `${YOU_XY.x}%`, top: `${YOU_XY.y}%` }}>
@@ -70,11 +114,53 @@ export function TeamCard({ team, reason }: { team: Team; reason?: string }) {
       </div>
 
       <div className="court-card-body">
-        <h3>{team.name}</h3>
+        {/* outside the sheet, the name opens the court in full */}
+        {!detailed && linked && openCourt ? (
+          <h3>
+            <button className="court-card-open" onClick={() => openCourt(team.id)}>
+              {team.name}
+            </button>
+          </h3>
+        ) : (
+          <h3>{team.name}</h3>
+        )}
         <p className="court-card-owner">
           {[first && `${first}'s team`, owner?.major].filter(Boolean).join(' · ')}
         </p>
+        <ul className="court-card-facts">
+          {facts.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
         {team.blurb && <p className="court-card-pitch">{team.blurb}</p>}
+        {detailed ? (
+          <ul className="court-roster">
+            <li>
+              {owner && <PersonAvatar user={owner} size={36} />}
+              <span>
+                <strong>{owner && owner.id !== ME_ID ? owner.name : 'You'}</strong>
+                <em>{team.ownerRole ?? 'Team lead'}</em>
+              </span>
+            </li>
+            {spots.map((s) => {
+              const u = s.member ? userById(s.member.userId) : undefined
+              return (
+                <li key={s.index} className={u ? '' : 'open'}>
+                  {u ? <PersonAvatar user={u} size={36} /> : <span className="court-roster-open" aria-hidden="true" />}
+                  <span>
+                    <strong>{u ? (u.id === ME_ID ? 'You' : u.name) : 'Open'}</strong>
+                    <em>{s.roleLabel}</em>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p className="court-card-team">
+            <span>On it</span>{' '}
+            {people.map((u) => (u.id === ME_ID ? 'You' : u.name.split(' ')[0])).join(', ')}
+          </p>
+        )}
         {openRoles.length > 0 && (
           <p className="court-card-roles">
             <span>Looking for</span> {openRoles.join(' · ')}
@@ -82,7 +168,25 @@ export function TeamCard({ team, reason }: { team: Team; reason?: string }) {
         )}
         {reason && <p className="court-card-reason">{reason}</p>}
 
-        {ask && ask.status !== 'declined' ? (
+        {isOwner ? (
+          <div className="team-ask-state accepted">This is your court.</div>
+        ) : onIt ? (
+          <div className="team-ask-state accepted">You&apos;re on this team.</div>
+        ) : invite ? (
+          <div className="court-card-invite">
+            <p>
+              <strong>{first ?? 'The owner'} invited you</strong> as {invite.roleLabel}
+            </p>
+            <div>
+              <button className="btn primary" onClick={() => answerRequest(invite.id, true)}>
+                Accept invitation
+              </button>
+              <button className="btn ghost" onClick={() => answerRequest(invite.id, false)}>
+                Decline
+              </button>
+            </div>
+          </div>
+        ) : ask && ask.status !== 'declined' ? (
           <div className={`team-ask-state ${ask.status}`}>
             {ask.status === 'pending' && `Asked to join. Waiting on ${first}.`}
             {ask.status === 'accepted' && "You're on this team."}

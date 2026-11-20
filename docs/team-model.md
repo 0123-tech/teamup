@@ -61,7 +61,13 @@ conflated the two.
 - **Private** (`visibility: 'invite'`) — not listed, no requests. Chosen in the
   creation flow or the edit sheet; the wording for both lives in
   `VISIBILITY_OPTIONS` (`src/logic/teams.ts`). The owner can
-  invite **anyone**, matched or not.
+  invite **anyone**, matched or not. New courts default to private.
+- **An invite is delivered in chat.** It lands in the 1:1 conversation with
+  the invitee (started if needed) as a card that opens the court, and the
+  invitee can see that court even when it's private. Accept / Decline live on
+  the court card. Before this nothing showed an invitee their invite.
+- **Find is for meeting people.** Anyone you've matched with or share any
+  team with is left out of Find and Home's suggestions.
 - **Listed ≠ open.** A team appears in browse only when it is public *and* has
   an open spot. Keep these independent — conflating them makes a full team
   silently go private.

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useStore } from '../state/store'
-import { fetchCourses } from '../api/client'
+import { fetchCourses, photoSrc, uploadPhoto } from '../api/client'
 import { MAJORS, SKILL_CLUSTERS, clusterOf } from '../data/domains'
 import { CLUB_LIST } from '../data/seed'
 import type { ClassRef, Skill, SkillLevel } from '../types'
@@ -93,8 +93,13 @@ const clusterHues = [212, 28, 320, 262, 158, 350, 190, 92, 232, 12, 44]
 const categories = SKILL_CLUSTERS.map((cluster, index) => ({id:cluster.id, name:cluster.label, icon:clusterIcons[index], hue:clusterHues[index], skills:cluster.skills}))
 const generalSkills = ['Public Speaking', 'Writing', 'Project Management', 'Social Media', 'Event Planning']
 const allSkills = [...new Set([...categories.flatMap(c => c.skills), ...generalSkills])]
-/** must match PHOTO_MAX in api/profile.ts — the API rejects anything longer */
-const PHOTO_MAX = 8000
+/** must stay under PHOTO_DATA_MAX in api/profile.ts */
+const PHOTO_MAX = 600_000
+/**
+ * Px per side. Find shows a photo as a card up to ~260px wide, at 2x on a
+ * phone; 512 covers that. It was 96, then stretched across the card.
+ */
+const PHOTO_SIDE = 512
 
 const roles = [
   ['Builder', 'hammer', 'Makes the thing actually work', 212],
@@ -133,6 +138,8 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
   const [bio, setBio] = useState(me.bio)
   const [matchYear, setMatchYear] = useState(me.matchOnYear !== false)
   const [photo, setPhoto] = useState(me.photoUrl || '')
+  /** the chosen image, shown while it uploads */
+  const [preview, setPreview] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string,string>>({})
   const [skills, setSkills] = useState<Record<string, number>>(Object.fromEntries(me.skills.map(s => [s.name,s.level])))
   const [customSkill, setCustomSkill] = useState('')
@@ -225,42 +232,48 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
     addSkill(allSkills.find(same) ?? Object.keys(skills).find(same) ?? s);setCustomSkill('')
   }
   /**
-   * Reads the chosen image, then SHRINKS it before it ever reaches the API.
+   * Reads the chosen image, crops it square, resizes it to PHOTO_SIDE and
+   * uploads it straight away; the profile then points at the stored copy.
    *
-   * The first version stored the file as a raw data URL, which for a 4 MB
-   * photo is about 5.5 million characters. `PATCH /api/profile` caps
-   * photo_url, and `str()` truncates rather than rejects — so the request
-   * came back 200 with a data URL cut off mid-base64. The image was
-   * unreadable, `Avatar` quietly fell back to initials, and the upload looked
-   * like it had worked until the next reload. Every photo did this; none were
-   * ever stored intact.
-   *
-   * 96x96 is twice the largest place an avatar is drawn, and the quality
-   * ladder stops at the first size that fits PHOTO_MAX so a photo of any
-   * dimensions ends up storable instead of silently discarded.
+   * History: the first version stored the raw file as a data URL inside
+   * photo_url, which the API truncated mid-base64, so every photo silently
+   * broke. The fix shrank it to 96x96 to fit — which made every photo blurry
+   * once Find drew it at card size. Uploading separately removes the squeeze.
    */
   function upload(e:ChangeEvent<HTMLInputElement>) {
     const file=e.target.files?.[0];if (!file) return
-    if (!file.type.startsWith('image/') || file.size > 8*1024*1024) {setErrors(x=>({...x,photo:'Choose an image under 8 MB.'}));return}
+    e.target.value='' // choosing the same file again should still fire
+    if (!file.type.startsWith('image/') || file.size > 20*1024*1024) {setErrors(x=>({...x,photo:'Choose an image under 20 MB.'}));return}
     const reader=new FileReader()
     reader.onerror=()=>setErrors(x=>({...x,photo:'That image could not be read.'}))
     reader.onload=()=>{
       const img=new Image()
       img.onerror=()=>setErrors(x=>({...x,photo:'That file is not an image we can read.'}))
-      img.onload=()=>{
-        const side=96
+      img.onload=async ()=>{
+        const crop=Math.min(img.width,img.height)
+        const side=Math.min(PHOTO_SIDE,crop)
         const canvas=document.createElement('canvas')
         canvas.width=side;canvas.height=side
         const ctx=canvas.getContext('2d')
         if (!ctx) {setErrors(x=>({...x,photo:'That image could not be processed.'}));return}
+        ctx.imageSmoothingQuality='high'
         // cover-crop to a square so faces are not squashed by an odd aspect
-        const crop=Math.min(img.width,img.height)
         ctx.drawImage(img,(img.width-crop)/2,(img.height-crop)/2,crop,crop,0,0,side,side)
-        for (const quality of [0.8,0.7,0.6,0.5,0.4,0.3]) {
-          const url=canvas.toDataURL('image/jpeg',quality)
-          if (url.length<=PHOTO_MAX) {setPhoto(url);setErrors(x=>({...x,photo:''}));return}
+        let url=''
+        for (const quality of [0.88,0.8,0.7,0.6]) {
+          url=canvas.toDataURL('image/jpeg',quality)
+          if (url.length<=PHOTO_MAX) break
         }
-        setErrors(x=>({...x,photo:'That image could not be shrunk enough. Try another.'}))
+        if (url.length>PHOTO_MAX) {setErrors(x=>({...x,photo:'That image could not be shrunk enough. Try another.'}));return}
+        setPreview(url);setErrors(x=>({...x,photo:''}))
+        try {
+          const {photoUrl}=await uploadPhoto(url)
+          setPhoto(photoUrl)
+          updateMe({photoUrl})
+        } catch {
+          setErrors(x=>({...x,photo:'That photo didn’t upload. Check your connection and try again.'}))
+          setPreview(null)
+        }
       }
       img.src=String(reader.result)
     }
@@ -278,7 +291,7 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
       <main className="onboarding">
         <div className="intro"><span className="section-kicker">Step {stage+1} of 4</span><h1>{stages[stage][0]}</h1><p>{stages[stage][1]}</p></div>
         <div key={stage} className={`stage stage-${direction}`}>
-          {stage === 0 && <><AboutStage {...{name,setName,year,setYear,major,setMajor,bio,setBio,matchYear,setMatchYear,initials,hue,cssHue,photo,setPhoto,upload,fileRef,errors}}/>{errors.photo && <p className="error">{errors.photo}</p>}</>}
+          {stage === 0 && <><AboutStage {...{name,setName,year,setYear,major,setMajor,bio,setBio,matchYear,setMatchYear,initials,hue,cssHue,photo,setPhoto,preview,setPreview,upload,fileRef,errors}}/>{errors.photo && <p className="error">{errors.photo}</p>}</>}
           {stage === 1 && <SkillsStage {...{major,skills,addSkill,removeSkill,setSkills,selectedSkillEntries,customSkill,setCustomSkill,addCustomSkill}}/>}
           {stage === 2 && <TeamStage {...{selectedRoles,setSelectedRoles,commitment,setCommitment,prefIndex,setPrefIndex,answers,setAnswers,lookingFor,setLookingFor}}/>}
           {stage === 3 && <section className="campus-layout">
@@ -313,14 +326,14 @@ function Logo() {
 }
 
 function AboutStage(props: any) {
-  const { name, setName, year, setYear, major, setMajor, bio, setBio, matchYear, setMatchYear, initials, hue, cssHue, photo, setPhoto, upload, fileRef } = props
-  const hasPhoto = !!photo && !photo.startsWith('gen:')
+  const { name, setName, year, setYear, major, setMajor, bio, setBio, matchYear, setMatchYear, initials, hue, cssHue, photo, setPhoto, preview, setPreview, upload, fileRef } = props
+  const hasPhoto = !!preview || (!!photo && !photo.startsWith('gen:'))
   const years = ['First year', 'Second year', 'Third year', 'Fourth year', 'Graduate', 'Prefer not to say']
   return <section className="about-grid">
     <div className="profile-card">
-      <div className="avatar" style={{ backgroundColor: cssHue(hue) }}>{hasPhoto ? <img src={photo} alt="Profile preview"/> : <span>{initials}</span>}<button aria-label="Upload photo" onClick={() => fileRef.current?.click()}><Icon name="camera" size={17}/></button></div>
+      <div className="avatar" style={{ backgroundColor: cssHue(hue) }}>{hasPhoto ? <img src={preview ?? photoSrc(photo)} alt="Profile preview"/> : <span>{initials}</span>}<button aria-label="Upload photo" onClick={() => fileRef.current?.click()}><Icon name="camera" size={17}/></button></div>
       <div className="avatar-copy"><button className="photo-link" onClick={() => fileRef.current?.click()}>{hasPhoto ? 'Change photo' : 'Add a photo'}</button><span>or pick a colour</span><input ref={fileRef} hidden type="file" accept="image/*" onChange={upload}/></div>
-      <div className="colors" aria-label="Avatar background color">{AVATAR_HUES.map((h: number) => <button key={h} aria-label={`Use the ${h} degree colour tile`} aria-pressed={!hasPhoto && hue === h} className={!hasPhoto && hue === h ? 'selected' : ''} style={{ backgroundColor: cssHue(h) }} onClick={() => setPhoto(`gen:${h}`)}/>)}</div>
+      <div className="colors" aria-label="Avatar background color">{AVATAR_HUES.map((h: number) => <button key={h} aria-label={`Use the ${h} degree colour tile`} aria-pressed={!hasPhoto && hue === h} className={!hasPhoto && hue === h ? 'selected' : ''} style={{ backgroundColor: cssHue(h) }} onClick={() => { setPreview(null); setPhoto(`gen:${h}`) }}/>)}</div>
     </div>
     <div className="form-card">
       <Field label="Full name" optional><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name"/></Field>
@@ -428,7 +441,7 @@ function Completion({ name, major, year, initials, photo, hue, cssHue, skills, r
     <div className="profile-preview">
       <div className="preview-cover"><span>TEAMUP <b>✦</b></span></div>
       <div className="preview-main">
-        <div className="avatar large" style={{ backgroundColor: cssHue(hue) }}>{hasPhoto ? <img src={photo} alt="Profile"/> : initials}</div>
+        <div className="avatar large" style={{ backgroundColor: cssHue(hue) }}>{hasPhoto ? <img src={photoSrc(photo)} alt="Profile"/> : initials}</div>
         <div className="preview-name"><h2>{name || 'New Anteater'}</h2><p><Icon name="graduation" size={16}/>{major || 'UCI Student'} · {year || 'Academic year'}</p></div>
         <div className="preview-block"><span className="section-kicker">Top skills</span><div className="preview-tags">{skills.length ? skills.slice(0, 4).map((s: string) => <span key={s}>{s}</span>) : <small>Add skills anytime from your profile.</small>}</div></div>
         <div className="preview-block"><span className="section-kicker">Team roles</span><div className="preview-tags gold">{roles.length ? roles.slice(0, 4).map((r: string) => <span key={r}>{r}</span>) : <small>Ready to discover your role.</small>}</div></div>

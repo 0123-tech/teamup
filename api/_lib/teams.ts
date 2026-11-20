@@ -26,7 +26,7 @@ export interface TeamState {
   saved: string[]
   /** chat threads this user belongs to, with their rosters */
   threads: Thread[]
-  messages: { id: string; matchId: string; fromId: string; text: string; ts: number }[]
+  messages: { id: string; matchId: string; fromId: string; text: string; ts: number; teamId?: string }[]
 }
 
 /**
@@ -50,6 +50,13 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
         where t.owner_id = ${userId}
            or t.visibility = 'open'
            or exists (select 1 from team_members m where m.team_id = t.id and m.user_id = ${userId})
+           -- a private court you've been invited to: you can't answer an
+           -- invite to a team you aren't allowed to see
+           or exists (
+             select 1 from join_requests r
+              where r.team_id = t.id and r.user_id = ${userId}
+                and r.direction = 'invite' and r.status = 'pending'
+           )
       `,
       db`select team_id, idx, role_label from team_roles order by team_id, idx`,
       db`select team_id, user_id, role_label, status from team_members`,
@@ -61,7 +68,7 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
       db`select from_id, to_id, choice from interests where from_id = ${userId} or to_id = ${userId}`,
       db`select saved_user_id from saved_people where user_id = ${userId}`,
       db`
-        select id, thread_id, from_id, body, created_at from messages
+        select id, thread_id, from_id, body, created_at, team_id from messages
          where thread_id in (select thread_id from thread_members where user_id = ${userId})
          order by created_at
       `,
@@ -130,12 +137,14 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
       from_id: string
       body: string
       created_at: string
+      team_id: string | null
     }[]).map((m) => ({
       id: m.id,
       matchId: m.thread_id,
       fromId: m.from_id,
       text: m.body,
       ts: new Date(m.created_at).getTime(),
+      ...(m.team_id ? { teamId: m.team_id } : {}),
     })),
   }
 }

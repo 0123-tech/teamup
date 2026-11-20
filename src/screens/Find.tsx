@@ -24,9 +24,10 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
     deprioritized,
     setInterest,
     toggleSaved,
-    activeSpots,
     availableTeams,
     openCourtFlow,
+    teammateIds,
+    matches,
   } = useStore()
   /**
    * People or courts. Public courts with a seat free were only ever listed
@@ -64,23 +65,23 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
    * mean the person sitting next to you. Saving someone does NOT remove them:
    * a save is a private bookmark, not a placement.
    */
-  const teammateIds = useMemo(
-    () => activeSpots.map((sp) => sp.member?.userId).filter((id): id is string => !!id),
-    [activeSpots],
-  )
 
   const ranked = useMemo(() => {
-    let pool = state.users
+    // connections are loaded even when they're not open to join; Find is discovery
+    let pool = state.users.filter((u) => u.openToJoin !== false)
     if (scope.kind === 'event' && scope.id)
       pool = pool.filter((u) => u.interestedEventIds.includes(scope.id!))
     return rankCandidates(pool, {
       viewer: state.me,
-      exclude: teammateIds,
+      // Find is for meeting people. Anyone you've matched with or share a
+      // team with is already in Chat and MyCourt; they used to come back here
+      // the moment you switched to a court they weren't on.
+      exclude: [...teammateIds, ...matches.map((m) => m.userId)],
       interestedInYou,
       deprioritized,
       classCode: scope.kind === 'class' ? scope.id : undefined,
     })
-  }, [state, teammateIds, scope, interestedInYou, deprioritized])
+  }, [state, teammateIds, matches, scope, interestedInYou, deprioritized])
 
   const skills = useMemo(
     () => [...new Set(ranked.flatMap((r) => r.user.skills.map((s) => s.name)))].sort(),
@@ -138,6 +139,12 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
   })
     .map((team) => ({ team, why: courtReason(team) }))
     .sort((a, b) => b.why.score - a.why.score)
+  /** courts that invited you, private ones included; answered from the card */
+  const invitedTo = state.requests
+    .filter((r) => r.userId === 'me' && r.direction === 'invite' && r.status === 'pending')
+    .map((r) => state.teams.find((t) => t.id === r.teamId))
+    .filter((t): t is NonNullable<typeof t> => !!t)
+  const listed = courts.filter(({ team }) => !invitedTo.some((t) => t.id === team.id))
   const courtChips = [
     ...myClasses.map((code) => ({ kind: 'class' as const, id: code, label: code })),
     ...myEvents.map((e) => ({ kind: 'event' as const, id: e.id, label: e.name })),
@@ -153,7 +160,8 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
         <p className="subtitle">
           {mode === 'courts' ? (
             <>
-              <strong>{courts.length}</strong> {courts.length === 1 ? 'court' : 'courts'} looking
+              <strong>{listed.length + invitedTo.length}</strong>{' '}
+              {listed.length + invitedTo.length === 1 ? 'court' : 'courts'} looking
               for people
               {courtScope.kind !== 'all' && (
                 <>
@@ -189,7 +197,9 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
             onClick={() => setMode(m)}
           >
             {m === 'people' ? 'People' : 'Courts'}
-            {m === 'courts' && courts.length > 0 && <span>{courts.length}</span>}
+            {m === 'courts' && listed.length + invitedTo.length > 0 && (
+              <span>{listed.length + invitedTo.length}</span>
+            )}
           </button>
         ))}
       </div>
@@ -220,7 +230,17 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
               })}
             </div>
           )}
-          {courts.length === 0 ? (
+          {invitedTo.length > 0 && (
+            <section className="court-invites" aria-label="Courts that invited you">
+              <h2 className="section-h">Invited to</h2>
+              <div className="court-browse">
+                {invitedTo.map((team) => (
+                  <TeamCard key={team.id} team={team} />
+                ))}
+              </div>
+            </section>
+          )}
+          {listed.length === 0 && invitedTo.length > 0 ? null : listed.length === 0 ? (
             <div className="empty">
               <p>
                 {courtScope.kind === 'all'
@@ -237,7 +257,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
             </div>
           ) : (
             <div className="court-browse">
-              {courts.map(({ team, why }) => (
+              {listed.map(({ team, why }) => (
                 <TeamCard key={team.id} team={team} reason={why.text} />
               ))}
             </div>
@@ -442,8 +462,10 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
                       {[r.user.year, r.user.major].filter(Boolean).join(' · ')}
                     </p>
                   )}
-                  <div className="chip-row tight">
-                    {r.user.skills.slice(0, 3).map((s) => (
+                  {/* their three strongest, so every card shows the same amount and
+                      the grid lines up; the full list is in the profile */}
+                  <div className="chip-row tight card-skills">
+                    {[...r.user.skills].sort((a, b) => b.level - a.level).slice(0, 3).map((s) => (
                       <span
                         key={s.name}
                         className={`skill-chip small ${needed.has(s.name.toLowerCase()) ? 'needed' : ''}`}
@@ -452,7 +474,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
                       </span>
                     ))}
                   </div>
-                  <p className="why-line">{r.why}</p>
+                  {r.why && <p className="why-line">{r.why}</p>}
                 </div>
                 <span className="card-cta" aria-hidden="true">
                   View profile →

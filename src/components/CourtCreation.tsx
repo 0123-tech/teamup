@@ -63,7 +63,8 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
    * and the only way to make one private was to find "Who can join?" in the
    * edit sheet afterwards — by which time it had already been listed.
    */
-  const [visibility, setVisibility] = useState<TeamVisibility>('open')
+  // private unless you choose otherwise: a court goes public on purpose
+  const [visibility, setVisibility] = useState<TeamVisibility>('invite')
 
   const roleOptions = useMemo(() => {
     const domain = domainFor(type)

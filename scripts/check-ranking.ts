@@ -158,9 +158,17 @@ chk(
 // Reason lines have to read as English — if a factor can't be said in a short
 // clause, it probably shouldn't be in the score.
 const lines = [score(complement).why, score(lazy).why, score(clone).why]
+chk('every reason line is short', lines.every((l) => l.length < 70), lines.join(' | '))
 chk(
-  'every reason line is short and non-empty',
-  lines.every((l) => l.length > 0 && l.length < 70),
+  'a complementary candidate gets a reason, and it names a skill',
+  /^Does .+, you don't/.test(score(complement).why),
+  score(complement).why,
+)
+// Commitment scores but is never SAID: "serious to your all-in" read as a
+// verdict on someone's effort.
+chk(
+  'no reason line compares commitment',
+  lines.every((l) => !/casual|steady|serious|all-in/i.test(l)),
   lines.join(' | '),
 )
 

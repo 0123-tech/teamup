@@ -98,7 +98,8 @@ export function Home({ goFind }: { goFind: () => void }) {
     state,
     setScope,
     toggleOpenToJoin,
-    activeSpots,
+    teammateIds,
+    matches,
     interestedInYou,
     deprioritized,
     dismissProfilePrompt,
@@ -139,16 +140,13 @@ export function Home({ goFind }: { goFind: () => void }) {
 
   // Zone 3: people worth a look, ranked by the real algorithm
   const discover = useMemo(() => {
-    const onMyTeam = activeSpots
-      .map((sp) => sp.member?.userId)
-      .filter((id): id is string => !!id)
-    return rankCandidates(state.users, {
+    return rankCandidates(state.users.filter((u) => u.openToJoin !== false), {
       viewer: state.me,
-      exclude: onMyTeam,
+      exclude: [...teammateIds, ...matches.map((m) => m.userId)],
       interestedInYou,
       deprioritized,
     }).slice(0, 5)
-  }, [state, activeSpots, interestedInYou, deprioritized])
+  }, [state, teammateIds, matches, interestedInYou, deprioritized])
 
   const suggestedSkills = POPULAR_SKILLS.filter(
     (s) => !state.me.skills.some((k) => k.name === s),
@@ -246,7 +244,7 @@ export function Home({ goFind }: { goFind: () => void }) {
           <p className="subtitle">
             {homeCluster
               ? `Events, people, and perks picked for ${state.me.major}.`
-              : 'Events, people, and perks across UC Irvine.'}
+              : 'Events, people, and perks around UCI and Orange County.'}
           </p>
         </div>
         <button
@@ -300,7 +298,7 @@ export function Home({ goFind }: { goFind: () => void }) {
           <strong>{state.events.reduce((s, e) => s + e.teamsForming, 0)}</strong> teams forming
         </span>
         <span className="stat-block">
-          <strong>{state.users.length}</strong> people scouting
+          <strong>{state.users.filter((u) => u.openToJoin !== false).length}</strong> people scouting
         </span>
         <button className="stat-jump" onClick={goFind}>
           See who&apos;s here <ChevronIcon size={15} />
@@ -311,7 +309,7 @@ export function Home({ goFind }: { goFind: () => void }) {
       <section aria-labelledby="zone1-h" className="events-zone">
         <span className="overline">What&apos;s happening</span>
         <h2 id="zone1-h" className="section-h">
-          {homeCluster ? 'Events for you' : 'Events on campus'}
+          {homeCluster ? 'Events for you' : 'Events around you'}
         </h2>
         {/* An empty catalog is a real state, and it must not read as a
             loading bug — the same reason the discovery zone below says so
@@ -320,7 +318,7 @@ export function Home({ goFind }: { goFind: () => void }) {
             upcoming. Past events are filtered out server-side. */}
         {state.events.length === 0 && (
           <p className="zone-empty">
-            Nothing coming up on campus right now. Events show up here as soon as they&apos;re
+            Nothing coming up around campus right now. Events show up here as soon as they&apos;re
             posted, and drop off once they&apos;ve happened.
           </p>
         )}
