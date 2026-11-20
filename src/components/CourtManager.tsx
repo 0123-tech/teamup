@@ -42,7 +42,7 @@ interface Press {
  */
 export function CourtManager() {
   const store = useStore()
-  const { state, userById, interestedInYou, deprioritized, assignSpot, removeMember } = store
+  const { state, userById, interestedInYou, deprioritized, assignSpot, removeMember, incomingRequests, answerRequest } = store
   // callers mount this only once a team exists (the creation flow owns the
   // no-team state), so assert it here
   const activeTeam = store.activeTeam!
@@ -90,6 +90,11 @@ export function CourtManager() {
     .filter((r) => r.teamId === activeTeam.id && r.direction === 'invite' && r.status === 'pending')
     .map((r) => ({ user: userById(r.userId), roleLabel: r.roleLabel }))
     .filter((x): x is { user: User; roleLabel: string } => !!x.user)
+  /** people asking to join — a public court's other half of the handshake */
+  const asking = incomingRequests(activeTeam.id)
+    .map((r) => ({ id: r.id, user: userById(r.userId), roleLabel: r.roleLabel }))
+    .filter((x): x is { id: string; user: User; roleLabel: string } => !!x.user)
+  const isPublic = activeTeam.visibility === 'open'
 
   /** hit-test the pointer against pad centres in floor space */
   const resolveTargets = (x: number, y: number) => {
@@ -200,32 +205,83 @@ export function CourtManager() {
 
       </div>
 
-      {/* Replaces the bench tray. Not a shortlist — just what's outstanding. */}
-      {/* Only when there is something to show. Empty, it was a permanent
-          dark panel under the court explaining an absence. */}
-      {(awaiting.length > 0 || drag) && (
+      {/* What's outstanding, both directions, for the owner only: people you
+          invited who haven't answered, and — on a public court — people
+          asking to join, answered right here. Requests used to sit in a
+          strip above the court, apart from the invites they mirror. */}
+      {isOwner && (drag || awaiting.length > 0 || asking.length > 0 || isPublic) && (
         <div className="bench-tray attached">
-          <p className="bench-tray-title">
-            {awaiting.length > 0 ? 'Invited' : 'Move'}
-            <span className="bench-tray-sub">
-              {drag ? 'Drop on a position to swap roles' : 'Waiting on an answer'}
-            </span>
-          </p>
-          {awaiting.length > 0 && (
-            <div className="tray-row">
-              {awaiting.map(({ user, roleLabel }) => (
-                <button
-                  key={user.id}
-                  className="tray-chip"
-                  onClick={() => openProfile(user.id)}
-                  aria-label={`${user.name}, invited as ${roleLabel}. Open profile`}
-                >
-                  <Avatar name={user.name} photoUrl={user.photoUrl} size={44} />
-                  <span className="tray-chip-name">{user.name.split(' ')[0]}</span>
-                  <span className="tray-chip-role">{roleLabel}</span>
-                </button>
-              ))}
-            </div>
+          {drag ? (
+            <p className="bench-tray-title">
+              Move<span className="bench-tray-sub">Drop on a position to swap roles</span>
+            </p>
+          ) : (
+            <>
+              {isPublic && (
+                <>
+                  <p className="bench-tray-title">
+                    Requests
+                    <span className="bench-tray-sub">
+                      {asking.length ? 'Waiting on you' : 'Nobody has asked to join yet'}
+                    </span>
+                  </p>
+                  {asking.length > 0 && (
+                    <div className="tray-row">
+                      {asking.map(({ id, user, roleLabel }) => (
+                        <div key={id} className="tray-chip asking">
+                          <button
+                            className="tray-chip-face"
+                            onClick={() => openProfile(user.id)}
+                            aria-label={`${user.name} wants to join. Open profile`}
+                          >
+                            <Avatar name={user.name} photoUrl={user.photoUrl} size={44} />
+                            <span className="tray-chip-name">{user.name.split(' ')[0]}</span>
+                            <span className="tray-chip-role">{roleLabel}</span>
+                          </button>
+                          <span className="tray-answer">
+                            <button
+                              className="yes"
+                              onClick={() => answerRequest(id, true)}
+                              aria-label={`Accept ${user.name}`}
+                            >
+                              ✓
+                            </button>
+                            <button
+                              className="no"
+                              onClick={() => answerRequest(id, false)}
+                              aria-label={`Decline ${user.name}`}
+                            >
+                              ✕
+                            </button>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+              {awaiting.length > 0 && (
+                <>
+                  <p className="bench-tray-title">
+                    Invited<span className="bench-tray-sub">Waiting on them</span>
+                  </p>
+                  <div className="tray-row">
+                    {awaiting.map(({ user, roleLabel }) => (
+                      <button
+                        key={user.id}
+                        className="tray-chip"
+                        onClick={() => openProfile(user.id)}
+                        aria-label={`${user.name}, invited as ${roleLabel}. Open profile`}
+                      >
+                        <Avatar name={user.name} photoUrl={user.photoUrl} size={44} />
+                        <span className="tray-chip-name">{user.name.split(' ')[0]}</span>
+                        <span className="tray-chip-role">{roleLabel}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
           )}
         </div>
       )}

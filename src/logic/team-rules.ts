@@ -213,8 +213,18 @@ export function deriveMatchesFrom(
 }
 
 /** people who said yes to the viewer and are waiting on an answer */
-export const interestedIn = (interests: Interest[], viewerId: string): string[] => [
-  ...new Set(
-    interests.filter((i) => i.toId === viewerId && i.choice === 'yes').map((i) => i.fromId),
-  ),
-]
+// Excludes anyone the viewer already said yes to: that's a match, not a wait.
+// It used to count matches too, so a person you'd matched with long ago kept
+// a "wants to team up with you" star and floated to the top of Find.
+export const interestedIn = (interests: Interest[], viewerId: string): string[] => {
+  const answered = new Set(
+    interests.filter((i) => i.fromId === viewerId && i.choice === 'yes').map((i) => i.toId),
+  )
+  return [
+    ...new Set(
+      interests
+        .filter((i) => i.toId === viewerId && i.choice === 'yes' && !answered.has(i.fromId))
+        .map((i) => i.fromId),
+    ),
+  ]
+}

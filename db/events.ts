@@ -20,8 +20,13 @@ type CatalogEvent = Omit<CampusEvent, 'teamsForming'>
  * on being advertised on Home months after it happened. A new entry needs
  * `startsOn` or it will be treated as undated and shown regardless.
  *
- * Everything below is fall quarter 2026 and has now passed, so Home shows its
- * empty state until this list gains future events.
+ * e1–e9 are fall quarter 2026 on campus and have passed. e10 onward reach
+ * past UCI into Orange County, where most of what a team can do actually is.
+ *
+ * Every entry is a real, published event: name, dates, place and sign-up link
+ * were checked against the organizer's own page on the date in its comment.
+ * Nothing here is invented to fill the list — an empty Home is honest, a
+ * made-up event is not. Leave `imageUrl` out rather than guess at one.
  */
 export const EVENT_CATALOG: CatalogEvent[] = [
   {
@@ -214,5 +219,113 @@ export const EVENT_CATALOG: CatalogEvent[] = [
     organizer: 'Health Professions Alliance',
     contact: 'hpa@uci.edu',
     domains: ['health', 'science'],
+  },
+  // ------------------------------------------------- Orange County, beyond UCI
+  {
+    // verified 2026-11-19 against coastkeeper.org/cleanup-oc
+    id: 'e10',
+    name: 'Coastkeeper Beach Cleanup: San Clemente',
+    type: 'Service project',
+    date: 'Dec 5',
+    startsOn: '2026-12-05',
+    time: 'Sat 9 – 11am',
+    location: 'San Clemente (exact spot sent when you RSVP)',
+    mapUrl: 'https://maps.google.com/?q=San+Clemente+Beach',
+    description:
+      'Orange County Coastkeeper’s monthly beach cleanup. Two hours picking up trash along the shore, with a tally of what came off the sand at the end.',
+    cost: 'Free. Gloves and bags for a suggested $1 donation.',
+    teamRules:
+      'Everyone RSVPs on their own, so a team just signs up together. Groups over 20 email beachcleanups@coastkeeper.org first.',
+    bring: 'Closed-toed shoes, sun protection, a reusable water bottle.',
+    organizer: 'Orange County Coastkeeper',
+    contact: 'beachcleanups@coastkeeper.org',
+    registrationUrl:
+      'https://docs.google.com/forms/d/e/1FAIpQLSciNv15EjPpsQ6PH2mes6vWCbdjkzbJgUB69WDRV4CrK8VNog/viewform',
+    domains: ['science', 'social', 'ops'],
+  },
+  {
+    // verified 2026-11-19 against coastkeeper.org/cleanup-oc
+    id: 'e11',
+    name: 'Coastkeeper Beach Cleanup: Huntington Beach',
+    type: 'Service project',
+    date: 'Dec 12',
+    startsOn: '2026-12-12',
+    time: 'Sat 9 – 11am',
+    location: 'Huntington Beach (exact spot sent when you RSVP)',
+    mapUrl: 'https://maps.google.com/?q=Huntington+Beach+Pier',
+    description:
+      'Orange County Coastkeeper’s monthly Huntington Beach cleanup. Two hours on the sand with a crew, open to every age and ability.',
+    cost: 'Free. Gloves and bags for a suggested $1 donation.',
+    teamRules:
+      'Everyone RSVPs on their own, so a team just signs up together. Groups over 20 email beachcleanups@coastkeeper.org first.',
+    bring: 'Closed-toed shoes, sun protection, a reusable water bottle.',
+    organizer: 'Orange County Coastkeeper',
+    contact: 'beachcleanups@coastkeeper.org',
+    registrationUrl:
+      'https://docs.google.com/forms/d/e/1FAIpQLScI5YVRlsXhBt0yLeMPlxo_CdIaeozDRWJZZcT7sWrOG4mVzw/viewform',
+    domains: ['science', 'social', 'ops'],
+  },
+  {
+    // verified 2026-11-19 against feedoc.org/get-involved. Ongoing, so no
+    // startsOn: undated entries are shown rather than filtered as past.
+    id: 'e12',
+    name: 'Second Harvest Food Bank Group Shift',
+    type: 'Service project',
+    date: 'Mon – Sat, year-round',
+    time: '8:30 – 11:30am or 12:30 – 3pm',
+    location: 'Second Harvest Distribution Center, 8014 Marine Way, Irvine',
+    mapUrl: 'https://maps.google.com/?q=8014+Marine+Way+Irvine+CA',
+    description:
+      'Sort and pack fresh produce for food pantries across Orange County, or load the Park-It Market mobile pantry. A morning or afternoon shift ten minutes from campus.',
+    cost: 'Free',
+    teamRules:
+      'Groups of 10 or more book one group reservation; 2 to 9 sign up individually for the same shift. Spots are first come, first served.',
+    bring: 'Closed-toed shoes.',
+    organizer: 'Second Harvest Food Bank of Orange County',
+    contact: 'volunteer@feedoc.org',
+    registrationUrl: 'https://feedoc.org/get-involved/',
+    domains: ['social', 'health', 'ops'],
+  },
+  {
+    // dates from globalgamejam.org (jam sites page lists Irvine, CA sites);
+    // checked 2026-11-19. Jammer registration opens Dec 1, 2026.
+    id: 'e13',
+    name: 'Global Game Jam 2027',
+    type: 'Hackathon',
+    date: 'Jan 25–31',
+    startsOn: '2027-01-25',
+    endsOn: '2027-01-31',
+    location: 'Jam sites worldwide, including Irvine',
+    description:
+      'The world’s largest game jam: one theme, revealed at the start, and a weekend to build a game around it. Programmers, artists, writers and musicians all have a place on a team.',
+    deadline: 'Jammer registration opens Dec 1',
+    cost: 'Set by each site',
+    teamRules: 'Teams form at your site. Pick an Irvine site from the jam-site list and register there.',
+    organizer: 'Global Game Jam',
+    registrationUrl: 'https://globalgamejam.org/jam-sites/2027',
+    domains: ['code', 'design', 'comms'],
+  },
+  {
+    // verified 2026-11-19 against merage.uci.edu (new-venture-competiton page)
+    id: 'e14',
+    name: 'Stella Zhang New Venture Competition',
+    type: 'Pitch night',
+    date: 'Papers due Feb 21 · Finale May 20',
+    startsOn: '2027-02-21',
+    endsOn: '2027-05-20',
+    registrationClosesOn: '2027-02-21',
+    location: 'UC Irvine Paul Merage School of Business',
+    hot: true,
+    description:
+      'UCI’s startup competition, open to students, staff, faculty and community members. Teams develop a new venture through workshops, a Board Room Pitch on May 7, and a Grand Finale on May 20.',
+    deadline: 'Concept paper due Feb 21, 11:59pm',
+    cost: 'Free',
+    teamRules:
+      'Teams of 2 to 6, at least 2 of them enrolled UCI students. The idea must be under two years old with under $10,000 in outside funding.',
+    prizes: '$25,000 grand prize; over $120,000 across all awards',
+    organizer: 'UCI Paul Merage School of Business',
+    registrationUrl:
+      'https://merage.uci.edu/research-faculty/centers/innovation-entrepreneurship/new-venture-competiton.html',
+    domains: ['venture', 'business', 'code', 'design'],
   },
 ]

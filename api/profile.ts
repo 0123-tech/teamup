@@ -7,6 +7,7 @@ import { loadUser } from './_lib/users.js'
 /**
  * GET   /api/profile — my full profile (email and 2FA state included)
  * PATCH /api/profile — partial update; only the keys present are touched
+ * POST  /api/profile?step=photo — upload a profile photo (JPEG data URL)
  * POST  /api/profile?step=totp-begin|totp-confirm|totp-disable — authenticator
  *
  * Every field here is optional by design. Setup is skippable, so a profile
@@ -34,6 +35,8 @@ const MAX = { name: 60, major: 40, bio: 160, lookingFor: 80, skills: 40, classes
  * ProfileSetup downscales to that before sending.
  */
 const PHOTO_MAX = 8000
+/** a 512px JPEG upload, base64; ~60-120 KB in practice, so this is generous */
+const PHOTO_DATA_MAX = 700_000
 
 export default route({
   GET: async (req) => ({ user: await loadUser(await requireUserId(req)) }),
@@ -111,7 +114,23 @@ export default route({
       return { user: await loadUser(userId) }
     }
 
-    throw badRequest('step must be "totp-begin", "totp-confirm" or "totp-disable".')
+    // A profile photo: a JPEG data URL, already cropped and resized by the
+    // app. Stored apart from photo_url so the people list stays small; see
+    // the photo_data note in db/schema.sql.
+    if (step === 'photo') {
+      const raw = readBody(req).photoData
+      const m = typeof raw === 'string' ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(raw) : null
+      if (!m) throw badRequest('Send the photo as a JPEG.')
+      if (m[1].length > PHOTO_DATA_MAX) throw badRequest('That photo is too large. Choose a smaller image.')
+      const photoUrl = `photo:${userId}:${Date.now().toString(36)}`
+      await db`
+        update users set photo_data = ${m[1]}, photo_url = ${photoUrl}, updated_at = now()
+        where id = ${userId}
+      `
+      return { photoUrl }
+    }
+
+    throw badRequest('step must be "photo", "totp-begin", "totp-confirm" or "totp-disable".')
   },
 
   PATCH: async (req) => {
@@ -133,6 +152,11 @@ export default route({
       })
     }
     const photoUrl = str(body, 'photoUrl', { max: PHOTO_MAX })
+    // `photo:<id>:<v>` points at an uploaded image. Only your own: anything
+    // else would let you wear someone else's photo.
+    if (photoUrl?.startsWith('photo:') && !photoUrl.startsWith(`photo:${userId}:`)) {
+      throw badRequest('That photo isn’t yours.')
+    }
     const year = str(body, 'year', { max: 20 })
     const major = str(body, 'major', { max: MAX.major })
     const majorId = str(body, 'majorId', { max: 60 })
@@ -147,6 +171,10 @@ export default route({
       update users set
         name          = coalesce(${name ?? null}, name),
         photo_url     = coalesce(${photoUrl ?? null}, photo_url),
+        -- choosing a colour tile (or clearing it) drops the stored image
+        photo_data    = case when ${photoUrl ?? null}::text is not null
+                              and ${photoUrl ?? null}::text not like 'photo:%'
+                             then null else photo_data end,
         year          = coalesce(${year ?? null}, year),
         major         = coalesce(${major ?? null}, major),
         major_id      = coalesce(${majorId ?? null}, major_id),

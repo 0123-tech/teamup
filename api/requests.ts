@@ -2,6 +2,7 @@ import { hasOpenSpot } from '../src/logic/team-rules.js'
 import { sql } from './_lib/db.js'
 import { ApiError, badRequest, bool, readBody, route, str } from './_lib/http.js'
 import { requireUserId } from './_lib/session.js'
+import { ensureMatchThread } from './_lib/threads.js'
 import {
   applyDecline,
   assertCanRequest,
@@ -45,10 +46,28 @@ export default route({
       if (roster.some((m) => m.userId === invitee)) {
         throw badRequest('They’re already on this team.')
       }
-      await db`
-        insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
-        values (${id}, ${teamId}, ${invitee}, ${roleLabel}, 'invite', 'pending', 0)
+      // a second invite would post a second card into their chat
+      const already = await db`
+        select 1 from join_requests
+         where team_id = ${teamId} and user_id = ${invitee}
+           and direction = 'invite' and status = 'pending'
       `
+      if ((already as unknown[]).length) throw badRequest('They already have an invite to this team.')
+      // The invite also lands in your 1:1 conversation (started here if you
+      // never matched) as a card that opens the court. Before this, nothing
+      // showed the invitee their invite at all.
+      const threadId = await ensureMatchThread(me, invitee)
+      const msgId = `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+      await db.transaction([
+        db`
+          insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
+          values (${id}, ${teamId}, ${invitee}, ${roleLabel}, 'invite', 'pending', 0)
+        `,
+        db`
+          insert into messages (id, thread_id, from_id, body, team_id)
+          values (${msgId}, ${threadId}, ${me}, ${`Invited you to join ${team.name}`}, ${teamId})
+        `,
+      ])
       return { id, ...(await loadTeamState(me)) }
     }
 

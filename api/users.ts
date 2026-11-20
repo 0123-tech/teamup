@@ -1,5 +1,5 @@
 import { sql } from './_lib/db.js'
-import { route } from './_lib/http.js'
+import { notFound, route } from './_lib/http.js'
 import { requireUserId } from './_lib/session.js'
 import { loadUsers, publicUser } from './_lib/users.js'
 
@@ -20,7 +20,26 @@ import { loadUsers, publicUser } from './_lib/users.js'
  * ?limit=200       cap (default 200, max 500)
  */
 export default route({
-  GET: async (req) => {
+  GET: async (req, res) => {
+    // ?photo=<user id>: the image itself. No session check, because an <img>
+    // can't send the bearer token the iOS build signs in with. It reveals
+    // nothing a signed-in student couldn't see, and the id is an unguessable
+    // uuid only handed out inside the signed-in people list.
+    if (typeof req.query.photo === 'string') {
+      const id = req.query.photo
+      if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound()
+      const rows = (await sql()`select photo_data from users where id = ${id}`) as {
+        photo_data: string | null
+      }[]
+      const data = rows[0]?.photo_data
+      if (!data) throw notFound()
+      res.setHeader('content-type', 'image/jpeg')
+      // the URL carries a version, so a new upload is a new URL
+      res.setHeader('cache-control', 'public, max-age=31536000, immutable')
+      res.status(200).send(Buffer.from(data, 'base64'))
+      return undefined
+    }
+
     const me = await requireUserId(req)
     const db = sql()
 
@@ -47,7 +66,35 @@ export default route({
           limit ${limit}
         `
 
-    const users = await loadUsers((rows as { id: string }[]).map((r) => r.id))
+    /**
+     * People you're already connected to, whether or not they're open to join.
+     *
+     * "Open to join" means "show me to people looking for teammates". This
+     * query used to be the ONLY source of profiles, so switching it off also
+     * erased you from your own teammates' court, your matches' chat list and
+     * your court's card in Find — the app looked people up and found nobody.
+     * Discovery screens filter on `openToJoin` themselves.
+     */
+    const known = (await db`
+      select tm.user_id as id from thread_members tm
+        join thread_members mine on mine.thread_id = tm.thread_id and mine.user_id = ${me}
+      union
+      select t.owner_id from teams t
+       where t.visibility = 'open' or t.owner_id = ${me}
+          or exists (select 1 from team_members m where m.team_id = t.id and m.user_id = ${me})
+          or exists (select 1 from join_requests r where r.team_id = t.id and r.user_id = ${me})
+      union
+      select m.user_id from team_members m join teams t on t.id = m.team_id
+       where t.visibility = 'open' or t.owner_id = ${me}
+          or exists (select 1 from team_members x where x.team_id = t.id and x.user_id = ${me})
+      union
+      select r.user_id from join_requests r join teams t on t.id = r.team_id
+       where t.owner_id = ${me}
+    `) as { id: string }[]
+
+    const ids = new Set((rows as { id: string }[]).map((r) => r.id))
+    for (const k of known) if (k.id !== me) ids.add(k.id)
+    const users = await loadUsers([...ids])
     return { users: users.map(publicUser) }
   },
 })
