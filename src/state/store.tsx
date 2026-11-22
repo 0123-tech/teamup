@@ -933,6 +933,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
 
       inviteToTeam: (teamId, userId, roleLabel) => {
+        // ProfileSheet reads this prefix as "not saved yet" and holds the
+        // cancel until the server's real id replaces it
         const id = `inv_${Date.now()}`
         dispatch({
           type: 'openRequest',

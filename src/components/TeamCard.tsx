@@ -84,8 +84,11 @@ export function TeamCard({
   const facts = [
     // the corner tag already names the class or event, so the type goes here
     context ? kind : undefined,
+    // the tag can only hold one: with an event there, the class goes here
+    event && team.classCode ? team.classCode : undefined,
     `${people.length} of ${team.size} on`,
-    team.deadline && `Due ${team.deadline}`,
+    // owners write "Demos due Dec 5" as often as "Dec 5"; don't print "Due Demos due"
+    team.deadline && (/\b(due|deadline)\b/i.test(team.deadline) ? team.deadline : `Due ${team.deadline}`),
     !team.deadline && event?.date,
     owner && owner.commitment ? `${['Casual', 'Steady', 'Serious', 'All-in'][owner.commitment - 1]} pace` : undefined,
   ].filter(Boolean) as string[]
@@ -132,7 +135,19 @@ export function TeamCard({
             <li key={f}>{f}</li>
           ))}
         </ul>
-        {team.blurb && <p className="court-card-pitch">{team.blurb}</p>}
+        {/* In the full sheet the description gets a heading of its own: run
+            straight into the roster, it read as one more line of facts and
+            the sheet looked like nothing but positions. */}
+        {team.blurb &&
+          (detailed ? (
+            <>
+              <h4 className="sheet-h court-sheet-h">About</h4>
+              <p className="court-card-pitch">{team.blurb}</p>
+            </>
+          ) : (
+            <p className="court-card-pitch">{team.blurb}</p>
+          ))}
+        {detailed && <h4 className="sheet-h court-sheet-h">Roster</h4>}
         {detailed ? (
           <ul className="court-roster">
             <li>
