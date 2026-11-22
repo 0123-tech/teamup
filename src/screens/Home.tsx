@@ -1,17 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Avatar } from '../components/Avatar'
+import { EventArt } from '../components/EventArt'
 import { EventDetail } from '../components/EventDetail'
-import {
-  BookIcon,
-  BriefcaseIcon,
-  ChevronIcon,
-  FlaskIcon,
-  HeartIcon,
-  MicIcon,
-  PenIcon,
-  UsersIcon,
-  ZapIcon,
-} from '../components/Icons'
+import { iconForType } from '../components/eventTypes'
+import { ChevronIcon } from '../components/Icons'
 import { NewsBlock } from '../components/NewsBlock'
 import { Opportunities } from '../components/Opportunities'
 import { ProfileSetup } from '../components/ProfileSetup'
@@ -25,17 +17,6 @@ import { useOpenProfile } from '../state/profile'
 import { useStore } from '../state/store'
 import type { CampusEvent } from '../types'
 
-const TYPE_ICONS: Record<string, ComponentType<{ size?: number }>> = {
-  Hackathon: ZapIcon,
-  'Case competition': BriefcaseIcon,
-  'Art & design show': PenIcon,
-  'Research symposium': FlaskIcon,
-  'Pitch night': MicIcon,
-  'Club fair': UsersIcon,
-  'Service project': HeartIcon,
-  'Engineering expo': BookIcon,
-  'Health & nursing': HeartIcon,
-}
 
 /** category color per event type — from the system palette, no rainbow */
 const TYPE_ACCENTS: Record<string, string> = {
@@ -172,13 +153,13 @@ export function Home({ goFind }: { goFind: () => void }) {
   }
 
   const heroCard = (e: CampusEvent, tagged: boolean) => {
-    const Icon = TYPE_ICONS[e.type] ?? ZapIcon
+    const Icon = iconForType(e.type)
     return (
       <button
-        className={`hero-event enter ${e.imageUrl ? 'photo' : ''}`}
-        style={e.imageUrl ? { backgroundImage: `url(${e.imageUrl})` } : undefined}
+        className="hero-event enter"
         onClick={() => setOpenEventId(e.id)}
       >
+        <EventArt id={e.id} imageUrl={e.imageUrl} type={e.type} className="hero-art" iconSize={150} />
         <span className="hero-event-scrim" aria-hidden="true" />
         <span className="hero-event-top">
           <span className="cat-pill">
@@ -213,11 +194,7 @@ export function Home({ goFind }: { goFind: () => void }) {
         style={{ ['--i' as string]: i + 1 }}
         onClick={() => setOpenEventId(e.id)}
       >
-        <span
-          className="rail-img"
-          style={e.imageUrl ? { backgroundImage: `url(${e.imageUrl})` } : undefined}
-          aria-hidden="true"
-        />
+        <EventArt id={e.id} imageUrl={e.imageUrl} type={e.type} className="rail-img" iconSize={64} />
         <span className="rail-body">
           <h3>{e.name}</h3>
           <span className="rail-meta">
@@ -387,7 +364,7 @@ export function Home({ goFind }: { goFind: () => void }) {
         {elsewhere.length > 0 && (
           <ul className="mini-events">
             {elsewhere.map((e) => {
-              const Icon = TYPE_ICONS[e.type] ?? ZapIcon
+              const Icon = iconForType(e.type)
               return (
                 <li key={e.id}>
                   <button className="mini-event" onClick={() => setOpenEventId(e.id)}>

@@ -371,7 +371,8 @@ without that would silently split the body on its semicolons.
 ## Dark mode is one scoped layer
 
 `src/theme-court.css` is MyCourt's arena look applied to the whole app, and
-every rule in it is under `html[data-theme='dark']`. Light mode is index.css
+every rule in it is under `html[data-theme='dark']`. The scrolling LED ticker is MyCourt's only (it's part of
+CourtRing); dark mode deliberately doesn't repeat it in the top bar. Light mode is index.css
 untouched. `src/theme.ts` sets the attribute before the first render.
 **Light is the default** regardless of the device's setting; dark is opt-in
 from Settings or the last step of profile setup, stored as `teamup.theme` in

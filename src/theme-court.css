@@ -29,14 +29,16 @@ html[data-theme='dark'] {
   --fill: rgba(255, 255, 255, 0.07);
   --fill-strong: rgba(255, 255, 255, 0.14);
   --tint: #f4b942;
-  --tint-soft: rgba(244, 185, 66, 0.14);
+  /* soft fills are lit NAVY. Low-alpha gold over this floor mixes to brown. */
+  --ct-lift: rgba(110, 150, 235, 0.16);
+  --tint-soft: var(--ct-lift);
   /* navy as a SURFACE stays; navy as INK is unreadable on this floor, so the
      ink token turns light. index.css only uses --navy-deep as a background
      inside the gradients overridden below. */
   --navy: #2d5bb8;
   --navy-deep: #f4f7ff;
   --gold-ink: #f6c665;
-  --gold-soft: rgba(244, 185, 66, 0.16);
+  --gold-soft: var(--ct-lift);
   --wash-sky: #0f1a36;
   --wash-gold: #121b38;
   --stick-gold: rgba(244, 185, 66, 0.22);
@@ -80,41 +82,13 @@ html[data-theme='dark'] .gate {
   background-attachment: fixed;
 }
 
-/* ---------- top bar + the LED ticker ---------- */
+/* ---------- top bar ----------
+   No scrolling ticker up here: it ran on every screen and read as noise.
+   The court keeps its own on MyCourt, which is where it belongs. */
 
 html[data-theme='dark'] .app > .topbar {
-  padding-bottom: 32px;
-  overflow: hidden;
   background: linear-gradient(#05070f, rgba(8, 13, 28, 0.94));
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-/* the same tape as the court's ticker, scrolling under the wordmark */
-html[data-theme='dark'] .app > .topbar::after {
-  content: 'TEAMUP ✦ DRAFT NIGHT ✦ UC IRVINE ✦ ZOT ZOT ZOT ✦ TEAMUP ✦ DRAFT NIGHT ✦ UC IRVINE ✦ ZOT ZOT ZOT ✦ TEAMUP ✦ DRAFT NIGHT ✦ UC IRVINE ✦ ZOT ZOT ZOT ✦ TEAMUP ✦ DRAFT NIGHT ✦ UC IRVINE ✦ ZOT ZOT ZOT ✦ ';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  width: max-content;
-  white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 2.5px;
-  color: var(--gold-bright);
-  text-shadow: 0 0 7px rgba(255, 209, 94, 0.9);
-  background: linear-gradient(#0a0f1d, #05080f);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  animation: led-scroll 30s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html[data-theme='dark'] .app > .topbar::after {
-    animation: none;
-  }
 }
 
 html[data-theme='dark'] .app > .topbar .logo {
@@ -157,7 +131,7 @@ html[data-theme='dark'] .app .nav-btn.on {
   }
 
   html[data-theme='dark'] .app .tab-btn.on {
-    background: rgba(244, 185, 66, 0.14);
+    background: var(--ct-lift);
     color: var(--gold-bright);
   }
 
@@ -165,9 +139,6 @@ html[data-theme='dark'] .app .nav-btn.on {
     filter: drop-shadow(0 0 6px rgba(255, 209, 94, 0.7));
   }
 
-  html[data-theme='dark'] .app .screen.chat.thread-open {
-    height: calc(100dvh - 72px - env(safe-area-inset-top));
-  }
 }
 
 /* ---------- type: broadcast capitals ---------- */
@@ -293,7 +264,7 @@ html[data-theme='dark'] .find-mode button {
 html[data-theme='dark'] .class-chip,
 html[data-theme='dark'] .class-chip.clickable,
 html[data-theme='dark'] .tag-pill {
-  background: rgba(244, 185, 66, 0.12);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--gold-bright);
   box-shadow: inset 0 0 0 1px rgba(244, 185, 66, 0.3);
   font-family: var(--font-display);
@@ -434,7 +405,7 @@ html[data-theme='dark'] .opp-cta {
 
 html[data-theme='dark'] .surface-home .opps-preview-note,
 html[data-theme='dark'] .opps-zone .opps-preview-note {
-  background: rgba(244, 185, 66, 0.1);
+  background: var(--ct-lift);
   color: var(--gold-bright);
   border-color: rgba(244, 185, 66, 0.25);
   box-shadow: none;
@@ -480,7 +451,7 @@ html[data-theme='dark'] .ps-actions {
 }
 
 html[data-theme='dark'] .ps-invite {
-  background: rgba(244, 185, 66, 0.14);
+  background: var(--ct-lift);
   color: var(--label);
 }
 
@@ -581,7 +552,7 @@ html[data-theme='dark'] .figma-profile .skill-options button.selected svg {
 }
 
 html[data-theme='dark'] .figma-profile .role-grid button.selected {
-  background: rgba(244, 185, 66, 0.1);
+  background: var(--ct-lift);
 }
 
 html[data-theme='dark'] .figma-profile .skill-panel.featured {
@@ -661,7 +632,7 @@ html[data-theme='dark'] .my-ask {
 
 html[data-theme='dark'] .my-ask.accepted {
   background:
-    linear-gradient(rgba(244, 185, 66, 0.1), rgba(244, 185, 66, 0.1)),
+    linear-gradient(var(--ct-lift), var(--ct-lift)),
     var(--ct-panel);
   border-color: rgba(244, 185, 66, 0.35);
 }
@@ -713,7 +684,7 @@ html[data-theme='dark'] .figma-profile .preview-tags span {
 }
 
 html[data-theme='dark'] .figma-profile .preview-tags.gold span {
-  background: rgba(244, 185, 66, 0.14);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--gold-bright);
   box-shadow: inset 0 0 0 1px rgba(244, 185, 66, 0.3);
 }
@@ -737,16 +708,6 @@ html[data-theme='dark'] .figma-profile .logo b {
 
 html[data-theme='dark'] .figma-profile .completion {
   background: radial-gradient(80% 36% at 50% 0%, rgba(244, 185, 66, 0.16), transparent 70%);
-}
-
-/* MyCourt draws its own ticker across the top of the court, so the top
-   bar's would be a second one a few lines above it. Drop the bar's there. */
-html[data-theme='dark'] .app:has(> main.surface-court) > .topbar {
-  padding-bottom: 10px;
-}
-
-html[data-theme='dark'] .app:has(> main.surface-court) > .topbar::after {
-  content: none;
 }
 
 /* Home's "finish your profile" card had a hard-coded white ground */
@@ -791,9 +752,61 @@ html[data-theme='dark'] .invite-bubble strong {
 }
 
 html[data-theme='dark'] .court-card-invite {
-  background: rgba(244, 185, 66, 0.12);
+  background: var(--ct-lift);
 }
 
 html[data-theme='dark'] .court-sheet .court-card {
   background: var(--ct-panel);
+}
+
+/* ---------- events on the dark floor ----------
+   The small event cards were white with navy titles, and the event sheet's
+   button bar was a white glass strip. */
+html[data-theme='dark'] .surface-home .rail-card {
+  background: var(--ct-panel);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: var(--label);
+}
+
+html[data-theme='dark'] .surface-home .rail-body h3 {
+  font-family: var(--font-display);
+  letter-spacing: 0.4px;
+  color: #fff;
+}
+
+html[data-theme='dark'] .rail-meta {
+  color: var(--secondary);
+}
+
+html[data-theme='dark'] .surface-home .hero-event,
+html[data-theme='dark'] .surface-home .events-zone .hero-event {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme='dark'] .sheet-actions {
+  background: rgba(8, 13, 28, 0.94);
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme='dark'] .sheet-actions .btn:not(.primary) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+html[data-theme='dark'] .event-sheet .sheet-body {
+  background: var(--bg-elevated);
+}
+
+/* the major box in setup (and any selected-value row) */
+html[data-theme='dark'] .figma-profile .selected-value {
+  background: var(--ct-lift);
+}
+
+html[data-theme='dark'] .figma-profile .selected-value svg {
+  color: var(--gold-bright);
+}
+
+html[data-theme='dark'] .figma-profile .selected-value button {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
 }
