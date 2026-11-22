@@ -15,7 +15,8 @@ import { TeamCard } from './TeamCard'
  * or — if you own a team with a seat free — invite them to it. If THEY own a
  * public team with an open role, you can ask to join from here too.
  *
- * The action bar is two rows at most and never scrolls sideways. It was five
+ * The pinned action bar is one row (Skip, match request) and never scrolls
+ * sideways; court invites scroll with the profile, at the end. It was five
  * equal buttons in one flex row, which overflowed any phone the moment a team
  * name made "Invite to …" wrap — and one of the five was a second Close.
  * Save lives on the header now, mirroring the heart on the grid card.
@@ -225,45 +226,61 @@ export function ProfileSheet({
               <TeamCard team={ownTeam} linked={false} />
             </section>
           )}
-        </div>
 
-        <div className="ps-actions">
           {/* Only the owner of a team with a free seat can invite. This is
-              the formal path onto a roster; there is no gesture for it. */}
+              the formal path onto a roster; there is no gesture for it.
+              It scrolls with the profile, last: pinned in the footer, one row
+              per court you own ate the screen and covered the very details
+              you'd read before deciding to invite someone. */}
           {invitable.length > 0 && (
-            <div className="ps-invites">
-              {invitable.map(({ team, invite, seat }) => (
-                <button
-                  key={team.id}
-                  className={`ps-invite ${invite ? 'sent' : ''}`}
-                  onClick={() => {
-                    // tapping a sent invite takes it back; the sheet stays open
-                    // so the change is visible and can be undone with one tap
-                    if (invite) rescindInvite(invite.id)
-                    else if (seat) inviteToTeam(team.id, user.id, seat.roleLabel)
-                  }}
-                >
-                  <span className="ps-invite-plus" aria-hidden="true">
-                    {invite ? '✓' : '+'}
-                  </span>
-                  <span className="ps-invite-text">
-                    <strong>{invite ? `Invited to ${team.name}` : `Invite to ${team.name}`}</strong>
-                    <small>
-                      {invite
-                        ? `Waiting on ${first}. Tap to cancel the invite.`
-                        : `As ${seat?.roleLabel} · sent to your chat with ${first}`}
-                    </small>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <>
+              <h3 className="sheet-h">Invite to your courts</h3>
+              <div className="ps-invites">
+                {invitable.map(({ team, invite, seat }) => {
+                  // A new invite carries the store's local `inv_` id until the
+                  // server answers with the real one. Cancelling inside that
+                  // second sent an id the server never issued: a 404, a resync,
+                  // and the invite snapped back as if the tap did nothing.
+                  const sending = invite?.id.startsWith('inv_') ?? false
+                  return (
+                    <button
+                      key={team.id}
+                      className={`ps-invite ${invite ? 'sent' : ''}`}
+                      disabled={sending}
+                      onClick={() => {
+                        // tapping a sent invite takes it back; the sheet stays open
+                        // so the change is visible and can be undone with one tap
+                        if (invite) rescindInvite(invite.id)
+                        else if (seat) inviteToTeam(team.id, user.id, seat.roleLabel)
+                      }}
+                    >
+                      <span className="ps-invite-plus" aria-hidden="true">
+                        {invite ? '✓' : '+'}
+                      </span>
+                      <span className="ps-invite-text">
+                        <strong>{invite ? `Invited to ${team.name}` : `Invite to ${team.name}`}</strong>
+                        <small>
+                          {sending
+                            ? 'Sending…'
+                            : invite
+                              ? `Waiting on ${first}. Tap to cancel the invite.`
+                              : `As ${seat?.roleLabel} · sent to your chat with ${first}`}
+                        </small>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </>
           )}
           {onMine.length > 0 && (
             <p className="ps-note">
               {first} is on {onMine.join(' and ')}.
             </p>
           )}
+        </div>
 
+        <div className="ps-actions">
           <div className="ps-action-row">
             {/* A demote, not a block: they drop to the back of the grid and
                 stay fully reachable. Someone may simply not have filled in

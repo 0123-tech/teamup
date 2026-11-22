@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../state/store'
 import type { CampusEvent } from '../types'
+import { EventArt } from './EventArt'
 import { XIcon } from './Icons'
 import { TeamCard } from './TeamCard'
 
@@ -57,10 +58,8 @@ export function EventDetail({
         onClick={(e) => e.stopPropagation()}
       >
         <span className="sheet-grabber" aria-hidden="true" />
-        <div
-          className="event-hero"
-          style={event.imageUrl ? { backgroundImage: `url(${event.imageUrl})` } : undefined}
-        >
+        <div className="event-hero">
+          <EventArt id={event.id} imageUrl={event.imageUrl} type={event.type} className="event-hero-art" iconSize={130} />
           <div className="event-hero-scrim">
             <span className="event-type light">{event.type}</span>
             <h2>{event.name}</h2>

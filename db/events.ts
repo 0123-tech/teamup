@@ -26,7 +26,10 @@ type CatalogEvent = Omit<CampusEvent, 'teamsForming'>
  * Every entry is a real, published event: name, dates, place and sign-up link
  * were checked against the organizer's own page on the date in its comment.
  * Nothing here is invented to fill the list — an empty Home is honest, a
- * made-up event is not. Leave `imageUrl` out rather than guess at one.
+ * made-up event is not. Leave `imageUrl` out rather than guess at one: the
+ * app shows a bundled stock photo for the type instead (`stockPhotoFor` in
+ * src/components/eventTypes.ts), the same one it falls back to when a link
+ * dies.
  */
 export const EVENT_CATALOG: CatalogEvent[] = [
   {

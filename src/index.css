@@ -9877,12 +9877,16 @@ select.flow-field {
   color: #fff;
 }
 
-/* ---------- several invite rows in the profile popup ---------- */
+/* ---------- invite rows in the profile popup ----------
+   Part of the scrolling body, not the pinned footer, so no height cap:
+   however many courts you own, the profile above stays readable. */
 .ps-invites {
   display: grid;
   gap: 8px;
-  max-height: 180px;
-  overflow-y: auto;
+}
+
+.profile-sheet .sheet-body .ps-note {
+  margin-top: 14px;
 }
 
 /* ---------- court card: invite answer, open link, full roster ---------- */
@@ -10038,4 +10042,97 @@ select.flow-field {
 /* the sheet's close button sits where the card's "Needs N more" tag goes */
 .court-sheet .mini-need {
   right: 56px;
+}
+
+/* ---------- event pictures, with a drawn fallback ----------
+   EventArt fills its parent. Without a photo (or when one fails to load) it
+   is a navy panel lit in the event type's hue, with that type's icon large
+   and faint in the corner. Navy on purpose: the hero card already sits on
+   navy in light mode, so the fallback looks the same on paper and on the
+   dark floor. */
+.event-art {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 80% at 85% 10%, hsl(var(--h) 75% 62% / 0.38), transparent 60%),
+    radial-gradient(70% 60% at 0% 100%, rgba(244, 185, 66, 0.16), transparent 70%),
+    linear-gradient(155deg, hsl(var(--h) 52% 30%), #0d1b3d 78%);
+}
+
+/* fine diagonal pinstripes, like the court's paint */
+.event-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 14px);
+}
+
+.event-art.has-photo {
+  background: #0d1b3d;
+}
+
+.event-art.has-photo::before {
+  content: none;
+}
+
+.event-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.event-art-icon {
+  position: absolute;
+  right: -6%;
+  bottom: -14%;
+  color: #fff;
+  opacity: 0.16;
+  transform: rotate(-10deg);
+}
+
+.event-art-icon svg {
+  stroke-width: 1.4;
+}
+
+/* the hero and the sheet header draw it full-bleed behind their text */
+.hero-event > .hero-art,
+.event-hero > .event-hero-art {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-event > .hero-event-top,
+.hero-event > .hero-event-body {
+  z-index: 1;
+}
+
+.event-hero > .event-hero-art .event-art-icon {
+  right: 4%;
+  bottom: auto;
+  top: -10%;
+}
+
+/* the rail card's picture is a block at the top of the card */
+.rail-card > .rail-img.event-art {
+  flex: none;
+}
+
+.surface-home .events-zone .rail-img.event-art:not(.has-photo) {
+  background-color: transparent;
+}
+
+/* ---------- court sheet: section headings ---------- */
+.court-sheet .court-sheet-h {
+  margin-top: 12px;
+  font-size: 12px;
+  letter-spacing: 0.6px;
+  color: var(--tertiary);
+}
+
+.court-sheet .court-sheet-h + .court-card-pitch,
+.court-sheet .court-sheet-h + .court-roster {
+  margin-top: 4px;
 }
