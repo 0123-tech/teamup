@@ -1,4 +1,4 @@
-import type { ProjectType } from '../types'
+import type { ProjectType } from '../types.js'
 
 /**
  * Campus-wide skill taxonomy. Clusters keep the picker scannable and let
@@ -375,10 +375,21 @@ export const positionsFor = (type: ProjectType): Position[] => domainFor(type).p
 export const typeLabel = (type: ProjectType): string => domainFor(type).label
 
 /**
- * Canonical major list (real UCI majors; Construction Management kept for
- * nearby/transfer programs — UCI itself doesn't offer it). Users store the
- * stable `id`, never a raw display string, so everything downstream can key
- * off it. 'other' is the escape hatch and maps to the general cluster order.
+ * Canonical major list: every UCI undergraduate major in the 2026-27 catalog
+ * (Anteater API, /v2/rest/programs/majors, checked 2026-11-24), plus
+ * Construction Management for nearby/transfer programs, which UCI itself
+ * doesn't offer. Users store the stable `id`, never a raw display string, so
+ * everything downstream can key off it. 'other' is the escape hatch and maps
+ * to the general cluster order.
+ *
+ * It was a hand-picked ~50 until then, which left out Computer Science and
+ * Engineering among 37 others: a student with no row here can only pick
+ * Other, and gets no field-specific events or ranking.
+ *
+ * NEVER rename an entry. Setup finds a stored major by its display NAME, so a
+ * renamed row orphans everyone who picked it. Two predate the catalog's
+ * current names: 'Earth System Science' (now "Environmental and Earth System
+ * Science") and 'Urban Studies' (now "Urban Studies, Planning, and Policy").
  */
 export interface Major {
   id: string
@@ -390,40 +401,74 @@ const M = (id: string, name: string, cluster: string): Major => ({ id, name, clu
 
 export const MAJORS: Major[] = [
   M('aerospace-eng', 'Aerospace Engineering', 'making'),
+  M('african-american-studies', 'African-American Studies', 'social'),
   M('anthropology', 'Anthropology', 'social'),
+  M('applied-comp-math', 'Applied and Computational Mathematics', 'science'),
+  M('applied-physics', 'Applied Physics', 'science'),
   M('art', 'Art', 'design'),
-  M('bio-sci', 'Biological Sciences', 'science'),
+  M('art-history', 'Art History', 'comms'),
+  M('asian-american-studies', 'Asian American Studies', 'social'),
   M('biochem', 'Biochemistry and Molecular Biology', 'science'),
+  M('bio-sci', 'Biological Sciences', 'science'),
+  M('bio-education', 'Biology/Education', 'science'),
   M('biomed-eng', 'Biomedical Engineering', 'making'),
+  M('biomed-eng-premed', 'Biomedical Engineering: Premedical', 'making'),
   M('bus-admin', 'Business Administration', 'business'),
   M('bus-econ', 'Business Economics', 'business'),
+  M('bim', 'Business Information Management', 'business'),
   M('chem-eng', 'Chemical Engineering', 'making'),
   M('chemistry', 'Chemistry', 'science'),
+  M('chicano-latino-studies', 'Chicano/Latino Studies', 'social'),
+  M('chinese-studies', 'Chinese Studies', 'comms'),
   M('civil-eng', 'Civil Engineering', 'build'),
+  M('classics', 'Classics', 'comms'),
   M('cog-sci', 'Cognitive Sciences', 'social'),
+  M('comp-lit', 'Comparative Literature', 'comms'),
   M('comp-eng', 'Computer Engineering', 'code'),
   M('comp-sci', 'Computer Science', 'code'),
+  M('cse', 'Computer Science and Engineering', 'code'),
   M('construction-mgmt', 'Construction Management', 'build'),
   M('crim', 'Criminology, Law and Society', 'social'),
   M('dance', 'Dance', 'design'),
+  M('dance-choreography', 'Dance Choreography', 'design'),
+  M('dance-performance', 'Dance Performance', 'design'),
   M('data-sci', 'Data Science', 'code'),
+  M('dev-cell-bio', 'Developmental and Cell Biology', 'science'),
   M('drama', 'Drama', 'design'),
   M('earth-sys', 'Earth System Science', 'science'),
+  M('east-asian-cultures', 'East Asian Cultures', 'comms'),
+  M('ecology-evo-bio', 'Ecology and Evolutionary Biology', 'science'),
   M('econ', 'Economics', 'business'),
   M('education', 'Education Sciences', 'health'),
   M('electrical-eng', 'Electrical Engineering', 'making'),
   M('english', 'English', 'comms'),
+  M('env-eng', 'Environmental Engineering', 'build'),
   M('env-sci', 'Environmental Science and Policy', 'science'),
+  M('european-studies', 'European Studies', 'comms'),
+  M('exercise-sci', 'Exercise Sciences', 'health'),
   M('film-media', 'Film and Media Studies', 'design'),
+  M('french', 'French', 'comms'),
   M('gdim', 'Game Design and Interactive Media', 'design'),
+  M('gender-sexuality-studies', 'Gender and Sexuality Studies', 'social'),
+  M('genetics', 'Genetics', 'science'),
+  M('german-studies', 'German Studies', 'comms'),
+  M('global-cultures', 'Global Cultures', 'comms'),
   M('history', 'History', 'comms'),
+  M('human-bio', 'Human Biology', 'science'),
   M('informatics', 'Informatics', 'code'),
+  M('ics', 'Information and Computer Science', 'code'),
   M('intl-studies', 'International Studies', 'social'),
+  M('japanese', 'Japanese Language and Literature', 'comms'),
+  M('korean', 'Korean Literature and Culture', 'comms'),
+  M('language-sci', 'Language Science', 'social'),
   M('lit-journalism', 'Literary Journalism', 'comms'),
   M('materials-eng', 'Materials Science and Engineering', 'making'),
   M('math', 'Mathematics', 'science'),
   M('mech-eng', 'Mechanical Engineering', 'making'),
+  M('micro-immuno', 'Microbiology and Immunology', 'science'),
   M('music', 'Music', 'design'),
+  M('music-performance', 'Music Performance', 'design'),
+  M('music-theatre', 'Music Theatre', 'design'),
   M('neurobio', 'Neurobiology', 'science'),
   M('nursing', 'Nursing Science', 'health'),
   M('pharm-sci', 'Pharmaceutical Sciences', 'health'),
@@ -431,8 +476,12 @@ export const MAJORS: Major[] = [
   M('physics', 'Physics', 'science'),
   M('poli-sci', 'Political Science', 'social'),
   M('psych', 'Psychology', 'social'),
+  M('pub-health-policy', 'Public Health Policy', 'health'),
   M('pub-health', 'Public Health Sciences', 'health'),
+  M('quant-econ', 'Quantitative Economics', 'business'),
+  M('religious-studies', 'Religious Studies', 'comms'),
   M('social-ecology', 'Social Ecology', 'social'),
+  M('social-policy', 'Social Policy & Public Service', 'social'),
   M('sociology', 'Sociology', 'social'),
   M('software-eng', 'Software Engineering', 'code'),
   M('spanish', 'Spanish', 'comms'),

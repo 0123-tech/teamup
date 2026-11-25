@@ -88,6 +88,8 @@ export interface CampusEvent {
   name: string
   /** photo backdrop for the Home card — swap in real event imagery later */
   imageUrl?: string
+  /** ms; when it entered the catalog. The bell's "new event" is measured on this. */
+  addedAt?: number
   type: string
   /**
    * Display string as curated ('Oct 17-18', 'Nov 1'), with no year in it.
@@ -150,20 +152,19 @@ export interface Opportunity {
   type: OpportunityType
   org: string
   description: string
-  /** value tag shown on the card, e.g. "Free" or "$1,000 prize" */
+  /** value tag shown on the card, e.g. "Free" or "Up to $500" */
   value?: string
-  /** expiry or event date, display string */
+  /** prose for the card: 'Apply by Dec 4', 'Rolling' */
   when?: string
+  /** ISO `YYYY-MM-DD` the deadline falls on, where there is a firm one */
+  closesOn?: string
+  /** ms; when it entered the catalog. The bell's "new" is measured on this. */
+  addedAt?: number
   /** skill-cluster ids this is relevant to; [] = all-campus */
   clusters: string[]
-  /** verified-real destination; sample listings have none or link to a
-   * real institutional page for context */
-  url?: string
-  /** true ONLY for genuinely real, publicly available student offers with a
-   * verified link (e.g. GitHub Student Pack). Everything else renders with a
-   * SAMPLE chip and no claim action — we never fake a transaction. */
-  real?: boolean
-  cta: 'Claim' | 'Learn more' | 'RSVP'
+  /** the provider's own page. Every listing has one: nothing here is a sample. */
+  url: string
+  cta: 'Claim' | 'Learn more' | 'Apply' | 'RSVP'
 }
 
 /**
@@ -216,6 +217,8 @@ export interface TeamMember {
   userId: string
   roleLabel: string
   status: MemberStatus
+  /** ms; when they took the seat. Dates "joined your court" on the bell. */
+  joinedAt?: number
 }
 
 /**
@@ -241,6 +244,10 @@ export interface JoinRequest {
   blockedUntil?: number
   /** no further requests ever, for this team */
   exhausted?: boolean
+  /** ms; when it was sent. Dates the bell's "invited you" / "asked to join". */
+  createdAt?: number
+  /** ms; when it was accepted or declined. Absent while pending. */
+  answeredAt?: number
 }
 
 /**
@@ -253,6 +260,8 @@ export interface Interest {
   fromId: string
   toId: string
   choice: 'yes' | 'later'
+  /** ms; when this swipe was last made. Dates matches on the bell. */
+  ts?: number
 }
 
 /**
@@ -273,6 +282,12 @@ export interface Message {
   ts: number
   /** set on a court invite: renders as a card that opens that court */
   teamId?: string
+  /**
+   * Client-only, on your own message before the server has it. Absent means
+   * stored. A failed send used to look exactly like a sent one: the bubble
+   * stayed, the composer cleared, and nothing reached anyone (QA audit H2).
+   */
+  status?: 'sending' | 'failed'
 }
 
 /** user-created group chat — explicit invitation only, never auto-generated
@@ -302,6 +317,36 @@ export interface Thread {
   imageHue?: number
   createdBy?: string
   memberIds: string[]
+}
+
+/**
+ * A notice for something that left no row behind: someone left or was
+ * removed, a team was disbanded or handed over, an invite withdrawn, a group
+ * membership changed. Stored server-side in `notice_log`; the bell merges
+ * these with the notices it reads off live rows.
+ */
+export interface LoggedNotice {
+  id: string
+  kind:
+    | 'left'
+    | 'removed'
+    | 'disbanded'
+    | 'transferred'
+    | 'invite-withdrawn'
+    | 'group-added'
+    | 'group-removed'
+    | 'role-changed'
+  /** the team or group name AT THE TIME: the team itself may be gone */
+  label: string
+  /** extra words for the notice: a role change's new role */
+  detail?: string
+  /** who did it; absent if their account has since been deleted */
+  actorId?: string
+  /** who it was done to: the person who left, was removed, or now owns it */
+  subjectId?: string
+  teamId?: string
+  threadId?: string
+  ts: number
 }
 
 export interface FindScope {

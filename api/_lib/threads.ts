@@ -1,6 +1,7 @@
-import { matchThreadId } from '../../src/logic/team-rules.js'
+import { groupAdmin, matchThreadId } from '../../src/logic/team-rules.js'
 import { sql } from './db.js'
 import { ApiError, badRequest } from './http.js'
+import { logNotice } from './notices.js'
 
 /**
  * Chat threads, and who is allowed in them.
@@ -46,9 +47,11 @@ export async function threadsFor(userId: string): Promise<Thread[]> {
         join thread_members tm on tm.thread_id = t.id and tm.user_id = ${userId}
        order by t.created_at
     `,
+    // join order matters: groupAdmin() falls back to the longest-standing member
     db`
       select thread_id, user_id from thread_members
        where thread_id in (select thread_id from thread_members where user_id = ${userId})
+       order by joined_at, user_id
     `,
   ])
 
@@ -173,6 +176,8 @@ export async function createGroupThread(
         on conflict do nothing
       `,
     ),
+    // a group appearing in your chats unannounced reads like a mistake
+    logNotice(db, { kind: 'group-added', label: name, actorId: creatorId, threadId: id, recipients: invited }),
   ])
   return id
 }
@@ -191,14 +196,63 @@ export async function addToGroupThread(
   }
   if (invited.length === 0) return
   const db = sql()
-  await db.transaction(
-    invited.map(
+  const [threadRows, memberRows] = await Promise.all([
+    db`select name from threads where id = ${threadId}`,
+    db`select user_id::text as id from thread_members where thread_id = ${threadId}`,
+  ])
+  const already = new Set((memberRows as { id: string }[]).map((m) => m.id))
+  const name = (threadRows as { name: string | null }[])[0]?.name ?? 'a group chat'
+  await db.transaction([
+    ...invited.map(
       (member) => db`
         insert into thread_members (thread_id, user_id) values (${threadId}, ${member})
         on conflict do nothing
       `,
     ),
-  )
+    // only the people who weren't in it already
+    logNotice(db, {
+      kind: 'group-added',
+      label: name,
+      actorId: userId,
+      threadId,
+      recipients: invited.filter((id) => !already.has(id)),
+    }),
+  ])
+}
+
+/**
+ * Removing someone from a group: the admin only (groupAdmin), and never
+ * yourself, which is leaving. Below two members the thread is deleted by
+ * threads_prune_trg, the same as when the second-to-last person leaves.
+ */
+export async function removeFromGroupThread(threadId: string, actorId: string, memberId: string): Promise<void> {
+  await assertThreadMember(threadId, actorId)
+  if (memberId === actorId) throw badRequest('To take yourself out, leave the group.')
+  const db = sql()
+  const [threadRows, memberRows] = await Promise.all([
+    db`select kind, created_by, name from threads where id = ${threadId}`,
+    db`select user_id from thread_members where thread_id = ${threadId} order by joined_at, user_id`,
+  ])
+  const thread = (threadRows as { kind: string; created_by: string | null; name: string | null }[])[0]
+  if (thread?.kind !== 'group') throw badRequest('Only group chats have members to remove.')
+  const members = (memberRows as { user_id: string }[]).map((m) => m.user_id)
+  if (groupAdmin(thread.created_by ?? undefined, members) !== actorId) {
+    throw new ApiError(403, 'Only the person who made this group can remove people.')
+  }
+  if (!members.includes(memberId)) throw badRequest('They aren’t in this group.')
+  await db.transaction([
+    // thread lock first, for the same deadlock as leaveGroupThread
+    db`select id from threads where id = ${threadId} for update`,
+    db`delete from thread_members where thread_id = ${threadId} and user_id = ${memberId}`,
+    logNotice(db, {
+      kind: 'group-removed',
+      label: thread.name ?? 'a group chat',
+      actorId,
+      subjectId: memberId,
+      threadId,
+      recipients: [memberId],
+    }),
+  ])
 }
 
 /**
@@ -207,13 +261,25 @@ export async function addToGroupThread(
  * there unreachable forever.
  */
 export async function leaveGroupThread(threadId: string, userId: string): Promise<void> {
-  await assertThreadMember(threadId, userId)
   const db = sql()
   const kind = (await db`select kind from threads where id = ${threadId}`) as { kind: string }[]
+  // Already gone: the other last member left at the same moment and took the
+  // group with them. You're out either way, so that's a success, not an error.
+  if (kind.length === 0) return
+  await assertThreadMember(threadId, userId)
   // a match thread is not leavable: the conversation belongs to the match, and
   // ending one is "clear your interest", not "walk out of the room"
   if (kind[0]?.kind !== 'group') throw badRequest('That conversation can’t be left.')
-  await db`delete from thread_members where thread_id = ${threadId} and user_id = ${userId}`
+  // Lock the thread FIRST. threads_prune_trg deletes a group that drops below
+  // two members, so two people leaving together each saw the other still
+  // there, each tried to delete the thread (and cascade into the other's
+  // locked row), and Postgres killed one as a deadlock: a 500 on about one
+  // simultaneous leave in ten (check:crowd). Taking the thread lock before
+  // the member row makes them queue; the second finds nothing left to do.
+  await db.transaction([
+    db`select id from threads where id = ${threadId} for update`,
+    db`delete from thread_members where thread_id = ${threadId} and user_id = ${userId}`,
+  ])
   const left = (await db`
     select 1 from thread_members where thread_id = ${threadId} limit 1
   `) as unknown[]

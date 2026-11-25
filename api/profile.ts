@@ -177,7 +177,10 @@ export default route({
                              then null else photo_data end,
         year          = coalesce(${year ?? null}, year),
         major         = coalesce(${major ?? null}, major),
-        major_id      = coalesce(${majorId ?? null}, major_id),
+        -- clearing the major (major: '') clears its id too; keeping the id
+        -- brought the old major's field and events straight back (QA audit)
+        major_id      = case when ${major ?? null}::text = '' then null
+                             else coalesce(${majorId ?? null}, major_id) end,
         bio           = coalesce(${bio ?? null}, bio),
         looking_for   = coalesce(${lookingFor ?? null}, looking_for),
         commitment    = coalesce(${commitment ?? null}, commitment),

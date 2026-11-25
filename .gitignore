@@ -32,3 +32,6 @@ dist-ssr
 !.env.example
 .env.vercel
 .env.local.bak
+
+# check:monkey screenshots and step trails
+test-results

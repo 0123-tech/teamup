@@ -1,5 +1,5 @@
 import { sql } from './_lib/db.js'
-import { arr, badRequest, bool, int, readBody, route, str, uuid } from './_lib/http.js'
+import { ApiError, arr, badRequest, bool, int, readBody, route, str, uuid } from './_lib/http.js'
 import { requireUserId } from './_lib/session.js'
 import { loadTeamState } from './_lib/teams.js'
 import {
@@ -8,6 +8,7 @@ import {
   createGroupThread,
   ensureMatchThread,
   leaveGroupThread,
+  removeFromGroupThread,
 } from './_lib/threads.js'
 
 /**
@@ -19,7 +20,10 @@ import {
  *   POST   /api/activity?kind=message   { threadId, text }
  *   POST   /api/activity?kind=group     { name, imageHue, memberIds[] }
  *   PUT    /api/activity?kind=group     { threadId, memberIds[] }
- *   DELETE /api/activity?kind=group     { threadId }
+ *   DELETE /api/activity?kind=group     { threadId }            leave
+ *   DELETE /api/activity?kind=group     { threadId, userId }    remove them (admin)
+ *   PUT    /api/activity?kind=read      { threadId }   marks a chat read
+ *   PUT    /api/activity?kind=notices   {}             marks the bell seen
  *
  * Interest and saved are scoped to the signed-in user BY CONSTRUCTION — the
  * row is always written as from them, so nobody can manufacture someone
@@ -30,14 +34,13 @@ import {
  * constructed: a thread id is a parameter. Posting to a thread you aren't in
  * used to be accepted.
  */
-type Kind = 'interest' | 'saved' | 'message' | 'group'
+const KINDS = ['interest', 'saved', 'message', 'group', 'read', 'notices'] as const
+type Kind = (typeof KINDS)[number]
 
 const kindOf = (req: { query: Record<string, unknown> }): Kind => {
   const kind = req.query.kind
-  if (kind !== 'interest' && kind !== 'saved' && kind !== 'message' && kind !== 'group') {
-    throw badRequest('kind must be "interest", "saved", "message" or "group".')
-  }
-  return kind
+  if (!KINDS.includes(kind as Kind)) throw badRequest(`kind must be one of: ${KINDS.join(', ')}.`)
+  return kind as Kind
 }
 
 const threadArg = (body: Record<string, unknown>) =>
@@ -61,6 +64,29 @@ export default route({
       return loadTeamState(me)
     }
 
+    // Read marks and the bell are written at SERVER time, the same clock as
+    // messages.created_at, and answered with just the stamp: these fire on
+    // every thread open, and a whole state reload each time would be waste.
+    if (kind === 'read') {
+      const threadId = threadArg(body)
+      // a thread you're in, or the derived id of a match that has no thread
+      // row yet (matchThreadId: m_<id>_<id>, sorted) with you as one side
+      const ownMatch = /^m_[0-9a-f-]{36}_[0-9a-f-]{36}$/.test(threadId) && threadId.includes(me)
+      if (!ownMatch) await assertThreadMember(threadId, me)
+      const rows = (await db`
+        insert into thread_reads (user_id, thread_id) values (${me}, ${threadId})
+        on conflict (user_id, thread_id) do update set read_at = now()
+        returning read_at
+      `) as { read_at: string }[]
+      return { threadId, readAt: new Date(rows[0].read_at).getTime() }
+    }
+    if (kind === 'notices') {
+      const rows = (await db`
+        update users set notices_seen_at = now() where id = ${me} returning notices_seen_at
+      `) as { notices_seen_at: string }[]
+      return { noticesSeenAt: new Date(rows[0].notices_seen_at).getTime() }
+    }
+
     const userId = uuid(body, 'userId', { required: true })!
 
     if (kind === 'saved') {
@@ -76,7 +102,7 @@ export default route({
       return loadTeamState(me)
     }
 
-    if (kind !== 'interest') throw badRequest('PUT expects kind=interest, saved or group.')
+    if (kind !== 'interest') throw badRequest('PUT expects kind=interest, saved, group, read or notices.')
     if (userId === me) throw badRequest('You can’t express interest in yourself.')
 
     const choice = body.choice
@@ -127,11 +153,21 @@ export default route({
     const text = str(body, 'text', { max: 2000, required: true })!
     await assertThreadMember(threadId, me)
 
-    const id = `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
-    const rows = (await sql()`
+    // The client names the message, so a retry is idempotent: if the first
+    // attempt was stored but its answer never arrived, sending again finds the
+    // same row instead of posting it twice.
+    const given = str(body, 'id', { max: 40 })
+    if (given && !/^msg_[a-z0-9]+_[a-z0-9]+$/.test(given)) throw badRequest('Bad message id.')
+    const id = given ?? `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+    const db = sql()
+    await db`
       insert into messages (id, thread_id, from_id, body)
       values (${id}, ${threadId}, ${me}, ${text})
-      returning id, thread_id, from_id, body, created_at
+      on conflict (id) do nothing
+    `
+    const rows = (await db`
+      select id, thread_id, from_id, body, created_at from messages
+       where id = ${id} and from_id = ${me} and thread_id = ${threadId}
     `) as {
       id: string
       thread_id: string
@@ -140,6 +176,8 @@ export default route({
       created_at: string
     }[]
     const row = rows[0]
+    // the id belonged to someone else's message: never hand that back
+    if (!row) throw new ApiError(409, 'That message could not be sent. Try again.')
     // the stored row, so the client can swap out its optimistic copy rather
     // than keeping a second one with a locally minted id
     return {
@@ -156,7 +194,12 @@ export default route({
   DELETE: async (req) => {
     const me = await requireUserId(req)
     if (kindOf(req) !== 'group') throw badRequest('DELETE expects kind=group.')
-    await leaveGroupThread(threadArg(readBody(req)), me)
+    const body = readBody(req)
+    // one verb for both ways out of a group: with a userId it's the admin
+    // removing someone, without one it's you leaving
+    const userId = uuid(body, 'userId')
+    if (userId && userId !== me) await removeFromGroupThread(threadArg(body), me, userId)
+    else await leaveGroupThread(threadArg(body), me)
     return loadTeamState(me)
   },
 })

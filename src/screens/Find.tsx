@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { StarIcon } from '../components/Icons'
 import { ProfileSheet } from '../components/ProfileSheet'
@@ -35,15 +35,25 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
    * way to find one at all — and a court for a class or a side project never
    * appeared anywhere but its owner's MyCourt.
    */
-  const [mode, setMode] = useState<'people' | 'courts'>('people')
+  // "Find a team for this" on an event arrives as an event scope. It's about
+  // TEAMS, so it opens that event's courts. It used to open People filtered
+  // by an "interested in this event" field nothing in the app lets anyone
+  // set: always empty, while the event's own sheet showed a recruiting court.
+  const arrivedForEvent = state.findScope.kind === 'event' ? state.findScope.id : undefined
+  const [mode, setMode] = useState<'people' | 'courts'>(arrivedForEvent ? 'courts' : 'people')
   /**
    * Which courts. Its own scope rather than Find's people scope: the chips
    * are YOUR classes and the events for your major, so "show me teams in
    * MAE 151" is one tap and doesn't silently re-scope the people grid too.
    */
   const [courtScope, setCourtScope] = useState<{ kind: 'all' | 'class' | 'event'; id?: string }>(
-    { kind: 'all' },
+    arrivedForEvent ? { kind: 'event', id: arrivedForEvent } : { kind: 'all' },
   )
+  // ...and the people grid goes back to everyone: an event scope can't filter
+  // people on anything real
+  useEffect(() => {
+    if (arrivedForEvent) setScope({ kind: 'all' })
+  }, [arrivedForEvent, setScope])
   const [roleFilter, setRoleFilter] = useState<string | null>(null)
   const [commitFilter, setCommitFilter] = useState<number | null>(null)
   const [skillFilter, setSkillFilter] = useState<string | null>(null)
@@ -68,9 +78,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
 
   const ranked = useMemo(() => {
     // connections are loaded even when they're not open to join; Find is discovery
-    let pool = state.users.filter((u) => u.openToJoin !== false)
-    if (scope.kind === 'event' && scope.id)
-      pool = pool.filter((u) => u.interestedEventIds.includes(scope.id!))
+    const pool = state.users.filter((u) => u.openToJoin !== false)
     return rankCandidates(pool, {
       viewer: state.me,
       // Find is for meeting people. Anyone you've matched with or share a
@@ -92,13 +100,23 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
     () => [...new Set(ranked.flatMap((r) => r.user.clubs ?? []))].sort(),
     [ranked],
   )
-  const visible = ranked.filter(
+  /**
+   * Saved is everyone you bookmarked, full stop. It used to be the discovery
+   * grid filtered to bookmarks, and discovery drops matches and teammates, so
+   * saving someone and then matching left "Saved (1)" over an empty list
+   * that blamed your filters (QA audit).
+   */
+  const savedRanked = useMemo(
+    () =>
+      rankCandidates(
+        state.users.filter((u) => state.saved.includes(u.id)),
+        { viewer: state.me, exclude: [], interestedInYou, deprioritized },
+      ),
+    [state.users, state.saved, state.me, interestedInYou, deprioritized],
+  )
+  const visible = (view === 'saved' ? savedRanked : ranked).filter(
     (r) =>
-      (view === 'all'
-        ? true
-        : view === 'saved'
-          ? state.saved.includes(r.user.id)
-          : r.deprioritized) &&
+      (view === 'aside' ? r.deprioritized : true) &&
       (!wantsYouOnly || r.wantsYou) &&
       // role + commitment are the two filters that actually describe what
       // someone wants, which is what makes a 300-person lecture browsable.
@@ -145,9 +163,15 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
     .map((r) => state.teams.find((t) => t.id === r.teamId))
     .filter((t): t is NonNullable<typeof t> => !!t)
   const listed = courts.filter(({ team }) => !invitedTo.some((t) => t.id === team.id))
+  // the event you arrived for gets a chip even when it isn't in your field,
+  // or the scope would be on with nothing naming it
+  const arrivedEvent =
+    courtScope.kind === 'event' && !myEvents.some((e) => e.id === courtScope.id)
+      ? state.events.find((e) => e.id === courtScope.id)
+      : undefined
   const courtChips = [
     ...myClasses.map((code) => ({ kind: 'class' as const, id: code, label: code })),
-    ...myEvents.map((e) => ({ kind: 'event' as const, id: e.id, label: e.name })),
+    ...(arrivedEvent ? [arrivedEvent] : []).concat(myEvents).map((e) => ({ kind: 'event' as const, id: e.id, label: e.name })),
   ]
 
   return (
@@ -174,10 +198,6 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
           ) : scope.kind === 'class' ? (
             <>
               Everyone open to teaming up in <strong>{scope.id}</strong>
-            </>
-          ) : scope.kind === 'event' ? (
-            <>
-              Everyone interested in <strong>{scopeEvent?.name ?? 'this event'}</strong>
             </>
           ) : (
             <>
@@ -295,7 +315,7 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
           onClick={() => setView('saved')}
           title="People you saved with the heart. Private. Nobody is told."
         >
-          ♥ Saved ({state.saved.length})
+          ♥ Saved ({savedRanked.length})
         </button>
         {deprioritized.length > 0 && (
           <button
@@ -498,7 +518,16 @@ export function Find({ onInterested }: { onInterested: (scored: Scored) => void 
 
       {open && (
         <ProfileSheet
-          scored={open}
+          // `open` is the card as it was when tapped. Read the person's CURRENT
+          // score instead, so a yes that syncs in while the sheet is up turns
+          // "Send match request" into "Match with …" (check:trio caught it
+          // frozen). The snapshot stays as the fallback: matching removes them
+          // from `ranked`, and the sheet must not vanish under the tap.
+          scored={
+            ranked.find((r) => r.user.id === open.user.id) ??
+            savedRanked.find((r) => r.user.id === open.user.id) ??
+            open
+          }
           onClose={() => setOpen(null)}
           onInterested={() => onInterested(open)}
         />
