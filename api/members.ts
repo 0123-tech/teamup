@@ -1,5 +1,6 @@
 import { sql } from './_lib/db.js'
 import { ApiError, badRequest, readBody, route, str } from './_lib/http.js'
+import { logNotice } from './_lib/notices.js'
 import { requireUserId } from './_lib/session.js'
 import { getTeam, loadTeamState, membersOf, requireOwner } from './_lib/teams.js'
 
@@ -30,10 +31,28 @@ export default route({
     await requireOwner(id, me)
     const userId = str(body, 'userId', { max: 80, required: true })!
     const roleLabel = str(body, 'roleLabel', { max: 40, required: true })!
-    await sql()`
-      update team_members set role_label = ${roleLabel}
-      where team_id = ${id} and user_id = ${userId}
-    `
+    // A drag on the court swaps two people's roles as two PATCHes, so each
+    // hears about their own new role. A no-op drop changes nothing and says
+    // nothing.
+    const db = sql()
+    const before = (await membersOf(id)).find((m) => m.userId === userId)
+    if (!before || before.roleLabel === roleLabel) return loadTeamState(me)
+    const team = await getTeam(id)
+    await db.transaction([
+      db`
+        update team_members set role_label = ${roleLabel}
+        where team_id = ${id} and user_id = ${userId}
+      `,
+      logNotice(db, {
+        kind: 'role-changed',
+        label: team.name,
+        detail: roleLabel,
+        actorId: me,
+        subjectId: userId,
+        teamId: id,
+        recipients: [userId],
+      }),
+    ])
     return loadTeamState(me)
   },
 
@@ -53,12 +72,24 @@ export default route({
     }
 
     const db = sql()
-    await db`delete from team_members where team_id = ${id} and user_id = ${userId}`
-    // drop any live handshake too, so a removed person isn't left "pending"
-    await db`
-      delete from join_requests
-      where team_id = ${id} and user_id = ${userId} and status = 'pending'
-    `
+    const wasOn = (await membersOf(id)).some((m) => m.userId === userId)
+    await db.transaction([
+      db`delete from team_members where team_id = ${id} and user_id = ${userId}`,
+      // drop any live handshake too, so a removed person isn't left "pending"
+      db`
+        delete from join_requests
+        where team_id = ${id} and user_id = ${userId} and status = 'pending'
+      `,
+      // Leaving tells the owner; being removed tells you. Either way the
+      // roster row this would have been read from is gone, so it's logged.
+      ...(wasOn
+        ? [
+            userId === me
+              ? logNotice(db, { kind: 'left', label: team.name, actorId: me, subjectId: me, teamId: id, recipients: [team.ownerId] })
+              : logNotice(db, { kind: 'removed', label: team.name, actorId: me, subjectId: userId, teamId: id, recipients: [userId] }),
+          ]
+        : []),
+    ])
     return loadTeamState(me)
   },
 
@@ -77,8 +108,18 @@ export default route({
     // roster stays the same size instead of quietly losing a person. All three
     // in one transaction: stopping after the first leaves a team whose owner
     // is also a roster row, which the roster trigger rejects from then on.
+    const team = await getTeam(id)
     const db = sql()
     await db.transaction([
+      // the new owner, and everyone else on it: their lead just changed
+      logNotice(db, {
+        kind: 'transferred',
+        label: team.name,
+        actorId: me,
+        subjectId: userId,
+        teamId: id,
+        recipients: roster.map((m) => m.userId),
+      }),
       db`update teams set owner_id = ${userId}, updated_at = now() where id = ${id}`,
       db`delete from team_members where team_id = ${id} and user_id = ${userId}`,
       db`

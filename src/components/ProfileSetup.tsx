@@ -128,7 +128,9 @@ const preferences = [
 ] as { q: string; a: string[]; icons: IconName[] }[]
 
 export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { editMode?: boolean; startStep?: number; onDone: () => void }) {
-  const { state, updateMe } = useStore()
+  const { state, updateMe, saveProfile } = useStore()
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const me = state.me
   const [stage, setStage] = useState(Math.min(Math.max(startStep, 0), 3))
   const [direction, setDirection] = useState('forward')
@@ -195,9 +197,11 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
     const retained = new Map(me.skills.map(s => [s.name,s]))
     const skillList: Skill[] = Object.entries(skills).map(([skill,level]) => ({ name:skill,level:level as SkillLevel,evidence:retained.get(skill)?.evidence }))
     const quizComplete = preferences.every((_,i) => answers[i] !== undefined)
-    updateMe({
-      name:name.trim() || me.name, year:mappedYear, major:major || me.major,
-      majorId:majorRecord?.id ?? (me.major === major ? me.majorId : undefined),
+    return saveProfile({
+      // An empty major is a CHOICE (they tapped Remove), so it's sent as ''
+      // and its id goes with it. `major || me.major` put the old one back.
+      name:name.trim() || me.name, year:mappedYear, major,
+      majorId:major ? (majorRecord?.id ?? (me.major === major ? me.majorId : undefined)) : undefined,
       bio:bio.trim(),matchOnYear:matchYear,photoUrl:photo,skills:skillList,
       desiredRoles:selectedRoles,commitment: Math.max(1,commitments.findIndex(c => c[0] === commitment)+1) as 1|2|3|4,
       lookingFor:lookingFor.trim() || undefined,
@@ -208,9 +212,17 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
       classes,clubs,
     })
   }
+  /** save, and only move on once it's stored; a failure keeps the draft open */
+  async function finish(after: () => void) {
+    if (saving) return
+    setSaving(true);setSaveError('')
+    try {await persist();after()}
+    catch {setSaveError('Your profile didn’t save. Check your connection and try again. Nothing you entered is lost.')}
+    finally {setSaving(false)}
+  }
   function go(next:number) {
     // All onboarding fields are optional. Students can proceed with a partial profile.
-    if (next >= 4) {persist();if (editMode) onDone(); else setShowCompletion(true);return}
+    if (next >= 4) {void finish(() => editMode ? onDone() : setShowCompletion(true));return}
     setDirection(next > stage ? 'forward' : 'backward')
     setStage(Math.max(0,next))
   }
@@ -286,7 +298,7 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
         {/* Four segments, not four numbered tabs. The tabs sat in a
             three-column grid, so step 4 wrapped onto a row of its own. */}
         <nav className="progress" aria-label="Setup progress">{stages.map(([title],i) => <button key={title} aria-label={`Step ${i+1}: ${title}`} aria-current={i === stage ? 'step' : undefined} className={i <= stage ? 'done' : ''} disabled={!editMode && i >= stage} onClick={() => go(i)}><span/></button>)}</nav>
-        <button className="finish-later" onClick={() => {persist();onDone()}}>{editMode ? 'Done' : 'Finish later'}</button>
+        <button className="finish-later" disabled={saving} onClick={() => void finish(onDone)}>{saving ? 'Saving…' : editMode ? 'Done' : 'Finish later'}</button>
       </header>
       <main className="onboarding">
         <div className="intro"><span className="section-kicker">Step {stage+1} of 4</span><h1>{stages[stage][0]}</h1><p>{stages[stage][1]}</p></div>
@@ -316,7 +328,8 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
           </section>}
         </div>
       </main>
-      <footer className="bottom-nav"><Button variant="secondary" icon="back" onClick={()=>go(stage-1)} disabled={stage===0}>Back</Button><Button icon={stage===3?'spark':'arrow'} onClick={()=>go(stage+1)}>{stage===3?(editMode?'Save changes':'Finish'):'Continue'}</Button></footer>
+      {saveError && <p className="error save-error" role="alert">{saveError}</p>}
+      <footer className="bottom-nav"><Button variant="secondary" icon="back" onClick={()=>go(stage-1)} disabled={stage===0 || saving}>Back</Button><Button icon={stage===3?'spark':'arrow'} disabled={saving} onClick={()=>go(stage+1)}>{saving?'Saving…':stage===3?(editMode?'Save changes':'Finish'):'Continue'}</Button></footer>
     </div>
   </div>
 }

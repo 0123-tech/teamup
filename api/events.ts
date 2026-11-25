@@ -1,9 +1,10 @@
-import type { CampusEvent } from '../src/types.js'
+import type { CampusEvent, Opportunity } from '../src/types.js'
 import { sql } from './_lib/db.js'
 import { route } from './_lib/http.js'
 
 /**
- * GET /api/events — the campus event catalog.
+ * GET /api/events — the campus event catalog, and the opportunities catalog
+ * alongside it (one function, not two: the Hobby plan allows 12).
  *
  * Public: events are the one thing worth seeing before you have an account,
  * and nothing here is personal. Cached briefly at the edge because the
@@ -56,6 +57,7 @@ interface EventRow {
   contact: string | null
   registration_url: string | null
   domains: string[]
+  created_at: string
 }
 
 const undef = <T>(v: T | null): T | undefined => v ?? undefined
@@ -98,6 +100,7 @@ export default route({
       name: r.name,
       type: r.type,
       imageUrl: undef(r.image_url),
+      addedAt: new Date(r.created_at).getTime(),
       date: r.date,
       startsOn: day(r.starts_on),
       endsOn: day(r.ends_on),
@@ -118,6 +121,40 @@ export default route({
       registrationUrl: undef(r.registration_url),
       domains: r.domains,
     }))
-    return { events }
+    // Past its deadline, a listing is gone. Undated ones (perks, rolling
+    // programs) stay: they have no deadline to miss.
+    const opps = (await sql()`
+      select * from opportunities
+       where closes_on is null or closes_on >= current_date
+       order by closes_on nulls last, created_at desc, id
+    `) as {
+      id: string
+      title: string
+      type: Opportunity['type']
+      org: string
+      description: string
+      value: string | null
+      when_text: string | null
+      closes_on: string | Date | null
+      clusters: string[]
+      url: string
+      cta: Opportunity['cta']
+      created_at: string
+    }[]
+    const opportunities: Opportunity[] = opps.map((o) => ({
+      id: o.id,
+      title: o.title,
+      type: o.type,
+      org: o.org,
+      description: o.description,
+      value: undef(o.value),
+      when: undef(o.when_text),
+      closesOn: day(o.closes_on),
+      addedAt: new Date(o.created_at).getTime(),
+      clusters: o.clusters,
+      url: o.url,
+      cta: o.cta,
+    }))
+    return { events, opportunities }
   },
 })

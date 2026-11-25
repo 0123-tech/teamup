@@ -1,6 +1,9 @@
 import { hasOpenSpot } from '../src/logic/team-rules.js'
+import { spotsOf } from '../src/logic/teams.js'
+import type { Team, TeamMember } from '../src/types.js'
 import { sql } from './_lib/db.js'
 import { ApiError, badRequest, bool, readBody, route, str } from './_lib/http.js'
+import { logNotice } from './_lib/notices.js'
 import { requireUserId } from './_lib/session.js'
 import { ensureMatchThread } from './_lib/threads.js'
 import {
@@ -8,11 +11,20 @@ import {
   assertCanRequest,
   assertJoinable,
   assertNoEventConflict,
+  eventConflict,
   getRequest,
   getTeam,
   loadTeamState,
   membersOf,
 } from './_lib/teams.js'
+
+/**
+ * The seats still free, by role. A request or invite names one of these: the
+ * role used to be any string, so a stale tab or a crafted call could ask to
+ * join as "CEO", and accepting it seated them under a label no seat has.
+ */
+const openRoles = (team: Team, roster: TeamMember[]) =>
+  spotsOf(team, roster).filter((s) => !s.member).map((s) => s.roleLabel)
 
 /**
  * POST  /api/requests        — ask to join a team, or (as owner) invite someone
@@ -43,6 +55,9 @@ export default route({
       if (team.ownerId !== me) throw badRequest('Only the owner can invite to this team.')
       const roster = await membersOf(teamId)
       if (!hasOpenSpot(team, roster)) throw badRequest('Your team is full.')
+      if (!openRoles(team, roster).includes(roleLabel)) {
+        throw badRequest(`${team.name} has no open ${roleLabel} seat.`)
+      }
       if (roster.some((m) => m.userId === invitee)) {
         throw badRequest('They’re already on this team.')
       }
@@ -74,6 +89,9 @@ export default route({
     // ---- REQUEST: I ask to join
     if (team.ownerId === me) throw badRequest('You already own this team.')
     await assertJoinable(team)
+    if (!openRoles(team, await membersOf(teamId)).includes(roleLabel)) {
+      throw badRequest(`${team.name} has no open ${roleLabel} seat.`)
+    }
     await assertNoEventConflict(me, team.eventId)
     const attemptsUsed = await assertCanRequest(teamId, me)
 
@@ -97,7 +115,8 @@ export default route({
       throw new ApiError(403, 'That request isn’t yours to answer.')
     }
 
-    const accept = bool(readBody(req), 'accept') ?? false
+    const body = readBody(req)
+    const accept = bool(body, 'accept') ?? false
     if (!accept) {
       await applyDecline(request)
       return loadTeamState(me)
@@ -105,23 +124,83 @@ export default route({
 
     const roster = await membersOf(request.teamId)
     if (!hasOpenSpot(team, roster)) throw badRequest('The team filled up in the meantime.')
-    // one team per event still applies at the moment of joining, not just
-    // when asking: the joiner may have joined something else since
-    await assertNoEventConflict(request.userId, team.eventId, team.id)
+    // The seat they asked for (or were invited to) may have gone to someone
+    // else since. Seat them in the next free one rather than doubling up a role.
+    const free = openRoles(team, roster)
+    const seatRole = free.includes(request.roleLabel) ? request.roleLabel : free[0]
+    // One team per event still applies at the moment of joining, not just
+    // when asking: the joiner may have joined something else since.
+    //
+    // docs/team-model.md: accepting an invite while you're on another team at
+    // that event warns you, and confirming MOVES you. The API used to stop at
+    // "Leave it first". Now the invitee confirms by naming the team they're
+    // leaving (`leaveTeamId`), and the move is one transaction with the join.
+    // Only a team you're ON, never one you run: that needs a hand-over or a
+    // disband first, which is its own decision. And only for your own invite:
+    // an owner accepting a request can't pull someone off another team.
+    const conflict = await eventConflict(request.userId, team.eventId, team.id)
+    let leaving: string | undefined
+    if (conflict) {
+      const theirs = request.direction === 'invite' && conflict.team.ownerId !== request.userId
+      if (!theirs) await assertNoEventConflict(request.userId, team.eventId, team.id)
+      if (str(body, 'leaveTeamId', { max: 60 }) !== conflict.team.id) {
+        throw badRequest(`You're on "${conflict.team.name}" for this event. Accepting moves you off it.`, {
+          switchFrom: conflict.team.id,
+          switchFromName: conflict.team.name,
+        })
+      }
+      leaving = conflict.team.id
+    }
 
     // One transaction: an accepted request with no roster row (or a seat with
     // no accepted request) is the mutual-accept rule half-applied, and the
     // Neon http driver sends separate statements as separate requests.
     const db = sql()
-    await db.transaction([
-      db`update join_requests set status = 'accepted' where id = ${id}`,
-      db`
-        insert into team_members (team_id, user_id, role_label, status)
-        values (${request.teamId}, ${request.userId}, ${request.roleLabel}, 'confirmed')
-        on conflict (team_id, user_id)
-          do update set status = 'confirmed', role_label = excluded.role_label
-      `,
-    ])
+    try {
+      await db.transaction([
+        ...(leaving && conflict
+          ? [
+              db`delete from team_members where team_id = ${leaving} and user_id = ${request.userId}`,
+              // moving teams is leaving one: its owner hears it like any other leave
+              logNotice(db, {
+                kind: 'left',
+                label: conflict.team.name,
+                actorId: request.userId,
+                subjectId: request.userId,
+                teamId: leaving,
+                recipients: [conflict.team.ownerId],
+              }),
+            ]
+          : []),
+        db`update join_requests set status = 'accepted', answered_at = now() where id = ${id}`,
+        // An invite and a request can both be open for the same person — the
+        // owner invited someone who had already asked. Seating them through
+        // one must close the other, or the new member's chat still says
+        // "tap to answer" and the owner sees a teammate asking to join.
+        // Accepted, not deleted: the invite card reads its status, and
+        // "You joined" is true where "Invite withdrawn" would not be.
+        // check:crowd found this.
+        db`
+          update join_requests set status = 'accepted', answered_at = now()
+           where team_id = ${request.teamId} and user_id = ${request.userId}
+             and status = 'pending' and id <> ${id}
+        `,
+        db`
+          insert into team_members (team_id, user_id, role_label, status)
+          values (${request.teamId}, ${request.userId}, ${seatRole}, 'confirmed')
+          on conflict (team_id, user_id)
+            do update set status = 'confirmed', role_label = excluded.role_label
+        `,
+      ])
+    } catch (err) {
+      // The check above is read-then-write; the roster trigger is the real
+      // gate. When two approvals race for the last seat it lets one through
+      // and refuses the other, which must read as "full", not as a 500.
+      if (err instanceof Error && /no seat free/.test(err.message)) {
+        throw badRequest('The team filled up in the meantime.')
+      }
+      throw err
+    }
     return loadTeamState(me)
   },
   /**
@@ -148,7 +227,20 @@ export default route({
 
     // `status = 'pending'` again in the delete itself: an accept landing
     // between the read above and this statement must win, not be erased
-    await sql()`delete from join_requests where id = ${id} and status = 'pending'`
+    const db = sql()
+    const gone = (await db`delete from join_requests where id = ${id} and status = 'pending' returning id`) as unknown[]
+    // The invite's notice was read off this row, so it would just vanish.
+    // Say so instead: the chat card already reads "Invite withdrawn".
+    if (gone.length) {
+      await logNotice(db, {
+        kind: 'invite-withdrawn',
+        label: team.name,
+        actorId: me,
+        subjectId: request.userId,
+        teamId: team.id,
+        recipients: [request.userId],
+      })
+    }
     return loadTeamState(me)
   },
 })

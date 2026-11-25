@@ -118,17 +118,18 @@ export default route({
 
     await consumeCode(email)
 
-    // Sign-in and sign-up are the same call: first time creates the account,
-    // afterwards it's a login that refreshes the display name — which is only
-    // safe now that the address is proven. The profile is deliberately left
-    // blank: no major, no year, no skills. Guessing a field here is exactly
-    // the bias we removed.
+    // Sign-in and sign-up are the same call: first time creates the account
+    // with this name, afterwards it's a login and the name is LEFT ALONE.
+    // Signing in used to overwrite it with whatever was typed in the Full
+    // name box, so a typo at the door renamed you everywhere (QA audit). The
+    // name changes in Settings. The profile is deliberately left blank: no
+    // major, no year, no skills. Guessing a field here is exactly the bias we
+    // removed.
     const rows = await db`
       insert into users (email, name, email_verified_at)
       values (${email}, ${name}, now())
       on conflict (lower(email)) do update
-        set name = excluded.name,
-            email_verified_at = now(),
+        set email_verified_at = now(),
             last_active_at = now(),
             updated_at = now()
       returning id

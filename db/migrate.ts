@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless'
 import { EVENT_CATALOG } from './events.ts'
+import { OPPORTUNITY_CATALOG } from './opportunities.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -203,6 +204,30 @@ async function main() {
     )
   }
   console.log(`event catalog: ${EVENT_CATALOG.length} rows upserted`)
+
+  for (const o of OPPORTUNITY_CATALOG) {
+    await sql.query(
+      `insert into opportunities (id, title, type, org, description, value, when_text,
+                                  closes_on, clusters, url, cta)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       on conflict (id) do update set
+         title = excluded.title, type = excluded.type, org = excluded.org,
+         description = excluded.description, value = excluded.value,
+         when_text = excluded.when_text, closes_on = excluded.closes_on,
+         clusters = excluded.clusters, url = excluded.url, cta = excluded.cta,
+         updated_at = now()`,
+      [
+        o.id, o.title, o.type, o.org, o.description, o.value ?? null, o.when ?? null,
+        o.closesOn ?? null, o.clusters, o.url, o.cta,
+      ],
+    )
+  }
+  // A listing taken out of the catalog comes out of the table: nothing
+  // references an opportunity, unlike an event, which teams point at.
+  await sql.query(`delete from opportunities where not (id = any($1::text[]))`, [
+    OPPORTUNITY_CATALOG.map((o) => o.id),
+  ])
+  console.log(`opportunities: ${OPPORTUNITY_CATALOG.length} rows upserted`)
 }
 
 main().catch((err) => {

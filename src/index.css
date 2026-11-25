@@ -9574,11 +9574,17 @@ select.flow-field {
   font-size: 16px;
 }
 
+/* Holds the button's footprint once you've asked, tinted from its own text
+   colour so the gold/green/grey states work in both themes. Bare text here
+   made an asked card look like a different, unfinished design. */
 .court-card .team-ask-state {
-  padding: 12px 14px;
+  justify-content: center;
+  padding: 13px 14px;
   border-radius: 14px;
   text-align: center;
   font-weight: 600;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
 }
 
 /* the event and profile sheets put the card inside a scrolling column */
@@ -9809,16 +9815,20 @@ select.flow-field {
   margin-top: auto;
 }
 
-/* MyCourt: "On this team" with the Team chat button beside it */
+/* MyCourt: "On this team" with the Team chat button beside it.
+   The row carries the heading's spacing. Left on the heading, its 28px top
+   margin sat inside the flex row: the label dropped below the button's
+   centre line and landed flush on the roster card. */
 .roster-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin: 28px 0 10px;
 }
 
 .roster-head .section-h {
-  margin-bottom: 0;
+  margin: 0;
 }
 
 /* ---------- court tray: requests with answer buttons ---------- */
@@ -10135,4 +10145,224 @@ select.flow-field {
 .court-sheet .court-sheet-h + .court-card-pitch,
 .court-sheet .court-sheet-h + .court-roster {
   margin-top: 4px;
+}
+
+/* ---------- Home: notification bell beside the settings avatar ---------- */
+.home-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.surface-home .home-actions .me-button {
+  margin-top: 0;
+}
+
+.bell-button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--navy);
+  box-shadow: 0 0 0 1.5px var(--separator), 0 2px 8px rgba(16, 24, 40, 0.12);
+  transition: transform 0.18s var(--ease-spring);
+}
+
+.bell-button:active {
+  transform: scale(0.94);
+}
+
+.bell-badge {
+  top: -4px;
+  right: -4px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* ---------- the bell's sheet ---------- */
+.notices-sheet {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.notices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26px 20px 8px;
+}
+
+.notices-head h2 {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  color: var(--label);
+}
+
+.notices-head .ps-icon-btn {
+  position: static;
+}
+
+.notices-empty {
+  padding: 18px 20px 28px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--secondary);
+}
+
+.notices-list {
+  display: grid;
+  margin: 0;
+  padding: 4px 12px 0;
+  list-style: none;
+}
+
+.notice {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 22px 12px 8px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  font: inherit;
+  transition: background var(--dur-fast) ease;
+}
+
+.notice:active {
+  background: var(--fill);
+}
+
+.notice.fresh {
+  background: var(--tint-soft);
+}
+
+.notice-pic {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.notice-pic .event-art {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.notice-pic:has(.event-art) {
+  border-radius: 12px;
+}
+
+.notice-text {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.notice-text strong {
+  font-weight: 700;
+}
+
+.notice-time {
+  align-self: start;
+  padding-top: 2px;
+  font-size: 12.5px;
+  color: var(--tertiary);
+}
+
+.notice-dot {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: var(--red);
+}
+
+/* group members: the remove confirmation sits under the row it's about,
+   the question on its own line and both answers together under it */
+.invite-list .member-remove {
+  margin: 6px 0 4px;
+}
+
+.member-remove span {
+  flex-basis: 100%;
+}
+
+.member-remove .btn:first-of-type {
+  margin-left: auto;
+}
+
+/* ---------- message delivery ----------
+   A bubble used to look the same whether it reached anyone or not. */
+.bubble.sending {
+  opacity: 0.6;
+}
+
+.bubble.failed {
+  opacity: 0.75;
+  box-shadow: inset 0 0 0 1.5px var(--red);
+}
+
+.bubble-retry {
+  align-self: flex-end;
+  margin: -2px 2px 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--red);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* profile setup: a save that failed, right above the buttons that retry it */
+.figma-profile .save-error {
+  margin: 0 20px 8px;
+  text-align: center;
+}
+
+/* court invite: the one-team-per-event warning, above the answer buttons */
+.court-card-clash {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--secondary);
+}
+
+/* MyCourt's way off a team: quiet until armed, then the confirm-inline row */
+.court-exit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 28px 0 8px;
+}
+.confirm-inline.court-exit {
+  margin: 28px 0 8px;
+}
+.confirm-inline.court-exit .project-select {
+  margin: 0 2px;
+  max-width: 100%;
+}
+
+/* an opportunity has no person or photo: a gold mark in the avatar's place */
+.notice-opp {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--gold-ink);
+  background: color-mix(in srgb, var(--gold-ink) 14%, transparent);
 }

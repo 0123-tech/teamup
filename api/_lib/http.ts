@@ -54,6 +54,14 @@ export function route(handlers: Partial<Record<string, Handler>>) {
         res.status(err.status).json({ error: err.message, details: err.details })
         return
       }
+      // 23503 is a foreign-key violation: the row points at a person or team
+      // that no longer exists — someone deleted their account between your
+      // screen loading and your tap. That's a 404 the client can handle, not
+      // our 500. check:monkey found it by bookmarking a deleted account.
+      if ((err as { code?: string })?.code === '23503') {
+        res.status(404).json({ error: 'That person or team is no longer on TeamUp.' })
+        return
+      }
       console.error('[api] unhandled error', err)
       res.status(500).json({ error: 'Something went wrong on our end.' })
     }

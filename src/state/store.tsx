@@ -46,8 +46,10 @@ import type {
   GroupChat,
   Interest,
   JoinRequest,
+  LoggedNotice,
   Match,
   Message,
+  Opportunity,
   ProjectType,
   Team,
   TeamMember,
@@ -66,6 +68,8 @@ interface State {
   myId: string
   users: User[]
   events: CampusEvent[]
+  /** the curated opportunities catalog, from the same GET /api/events */
+  opportunities: Opportunity[]
 
   // ------------------------------------------------------------- v2 teams
   /** every team in view, whoever owns it. ONE type for all of them. */
@@ -97,7 +101,16 @@ interface State {
   courtFlow: { open: boolean; eventId?: string }
   seenMatchIds: string[]
   repliedThreads: string[]
+  /**
+   * ms each thread was last read. Stored server-side (thread_reads) and
+   * synced; it used to live here alone, so a reload forgot it and every old
+   * message came back as unread.
+   */
   readAt: Record<string, number>
+  /** ms the notification bell was last opened; server-side, like readAt */
+  noticesSeenAt: number
+  /** bell notices for departures, disbands, hand-overs (server notice_log) */
+  logged: LoggedNotice[]
   profilePromptDismissed: boolean
   /**
    * 'unavailable' is a dead end by design. With no sample cohort there is
@@ -140,6 +153,7 @@ const initialState: State = {
   myId: '',
   users: [],
   events: [],
+  opportunities: [],
   teams: [],
   members: [],
   requests: [],
@@ -154,6 +168,10 @@ const initialState: State = {
   seenMatchIds: [],
   repliedThreads: [],
   readAt: {},
+  // Infinity until the server says otherwise: nothing reads as unread before
+  // the first sync, rather than everything for a split second
+  noticesSeenAt: Number.POSITIVE_INFINITY,
+  logged: [],
   profilePromptDismissed: readDismissed(),
   backend: 'checking',
   hydrated: false,
@@ -197,10 +215,14 @@ type Action =
   | { type: 'confirmMessage'; tempId: string; message: Message }
   | { type: 'markReplied'; matchId: string }
   | { type: 'markMatchSeen'; matchId: string }
-  | { type: 'markThreadRead'; threadId: string }
+  | { type: 'markThreadRead'; threadId: string; at?: number }
+  | { type: 'markNoticesSeen'; at?: number }
+  | { type: 'removeFromGroup'; groupId: string; userId: string }
+  | { type: 'messageStatus'; id: string; status: 'sending' | 'failed' }
+  | { type: 'mergeUsers'; users: User[] }
   | { type: 'dismissProfilePrompt' }
   | { type: 'setBackend'; backend: State['backend'] }
-  | { type: 'hydrate'; me?: User; users?: User[]; events?: CampusEvent[] }
+  | { type: 'hydrate'; me?: User; users?: User[]; events?: CampusEvent[]; opportunities?: Opportunity[] }
   /**
    * Replace all team/discovery rows with the server's copy. Every mutation
    * returns the full state, so the client never has to reconcile a diff — the
@@ -378,8 +400,44 @@ function reducer(state: State, action: Action): State {
       return { ...state, repliedThreads: [...state.repliedThreads, action.matchId] }
     case 'markMatchSeen':
       return { ...state, seenMatchIds: [...state.seenMatchIds, action.matchId] }
-    case 'markThreadRead':
-      return { ...state, readAt: { ...state.readAt, [action.threadId]: Date.now() } }
+    case 'markThreadRead': {
+      // Never earlier than the newest message in the thread: message times
+      // are the server's, and a phone clock running behind would otherwise
+      // leave the message you're looking at counted as unread.
+      const newest = Math.max(
+        0,
+        ...state.messages.filter((m) => m.matchId === action.threadId).map((m) => m.ts),
+      )
+      const at = Math.max(action.at ?? Date.now(), newest, state.readAt[action.threadId] ?? 0)
+      return { ...state, readAt: { ...state.readAt, [action.threadId]: at } }
+    }
+    case 'mergeUsers': {
+      const fresh = new Map(action.users.map((u) => [u.id, u]))
+      return {
+        ...state,
+        users: [...state.users.map((u) => fresh.get(u.id) ?? u), ...action.users.filter((u) => !state.users.some((x) => x.id === u.id))],
+      }
+    }
+    case 'messageStatus':
+      return {
+        ...state,
+        messages: state.messages.map((m) => (m.id === action.id ? { ...m, status: action.status } : m)),
+      }
+    case 'removeFromGroup':
+      return {
+        ...state,
+        groups: state.groups.map((g) =>
+          g.id === action.groupId ? { ...g, memberIds: g.memberIds.filter((id) => id !== action.userId) } : g,
+        ),
+        threads: state.threads.map((t) =>
+          t.id === action.groupId ? { ...t, memberIds: t.memberIds.filter((id) => id !== action.userId) } : t,
+        ),
+      }
+    case 'markNoticesSeen':
+      return {
+        ...state,
+        noticesSeenAt: Math.max(action.at ?? Date.now(), Number.isFinite(state.noticesSeenAt) ? state.noticesSeenAt : 0),
+      }
     case 'dismissProfilePrompt':
       return { ...state, profilePromptDismissed: true }
     case 'setBackend':
@@ -391,6 +449,7 @@ function reducer(state: State, action: Action): State {
         myId: action.me?.id ?? state.myId,
         users: action.users ?? state.users,
         events: action.events ?? state.events,
+        opportunities: action.opportunities ?? state.opportunities,
         hydrated: true,
       }
     case 'syncState': {
@@ -408,7 +467,25 @@ function reducer(state: State, action: Action): State {
         interests: next.interests,
         saved: next.saved,
         threads: next.threads,
-        messages: next.messages,
+        // Verbatim, plus your own messages the server doesn't have YET
+        // (sending, or failed and waiting on a retry). They aren't rows to
+        // resurrect, they're in flight, and a sync landing mid-send would
+        // otherwise make a message vanish from under your thumb.
+        messages: [
+          ...next.messages,
+          ...state.messages.filter((m) => m.status && !next.messages.some((n) => n.id === m.id)),
+        ],
+        // The one exception to "verbatim": read marks only move forward, so
+        // keep whichever is later. A sync that left before this tab's mark
+        // reached the server would otherwise un-read a thread on screen.
+        readAt: mergeLater(state.readAt, next.readAt ?? {}),
+        noticesSeenAt:
+          next.noticesSeenAt === undefined
+            ? state.noticesSeenAt
+            : Number.isFinite(state.noticesSeenAt)
+              ? Math.max(state.noticesSeenAt, next.noticesSeenAt)
+              : next.noticesSeenAt,
+        logged: next.logged ?? state.logged,
         groups: next.threads
           .filter((t) => t.kind === 'group')
           .map((t) => ({
@@ -424,6 +501,12 @@ function reducer(state: State, action: Action): State {
     default:
       return state
   }
+}
+
+const mergeLater = (a: Record<string, number>, b: Record<string, number>): Record<string, number> => {
+  const out = { ...a }
+  for (const [k, v] of Object.entries(b)) out[k] = Math.max(out[k] ?? 0, v)
+  return out
 }
 
 /**
@@ -474,6 +557,8 @@ interface StoreApi {
   teammateIds: string[]
   userById: (id: string) => User | undefined
   updateMe: (patch: Partial<User>) => void
+  /** awaits the server; rejects on failure and changes nothing locally */
+  saveProfile: (patch: Partial<User>) => Promise<void>
 
   // ------------------------------------------------------------- discovery
   /** say yes (connect) or later (demote); null clears the choice */
@@ -505,7 +590,8 @@ interface StoreApi {
   requestJoin: (teamId: string, roleLabel: string) => void
   /** owner invites someone — allowed even if they're out of requests */
   inviteToTeam: (teamId: string, userId: string, roleLabel: string) => void
-  answerRequest: (id: string, accept: boolean) => void
+  /** `leaveTeamId` confirms moving off your team at the same event */
+  answerRequest: (id: string, accept: boolean, leaveTeamId?: string) => void
   /** owner takes back an unanswered invite */
   rescindInvite: (id: string) => void
   /** may this person ask this team right now, and why not */
@@ -536,14 +622,22 @@ interface StoreApi {
   createGroup: (name: string, memberIds: string[], imageHue: number) => Promise<string | null>
   addToGroup: (groupId: string, userIds: string[]) => void
   leaveGroup: (groupId: string) => void
+  /** admin only (groupAdmin); the server refuses anyone else */
+  removeFromGroup: (groupId: string, userId: string) => void
   /** @see createGroup — people you may put in a group chat */
   connections: string[]
   sendGroupMessage: (groupId: string, text: string) => void
   sendMessage: (threadId: string, text: string) => void
+  /** sends a failed message again, under the same id */
+  retryMessage: (id: string) => void
+  /** ask for 4s live updates while on (an open chat); balanced on/off */
+  setLiveFast: (on: boolean) => void
   markMatchSeen: (matchId: string) => void
   unreadByThread: Record<string, number>
   unreadTotal: number
   markThreadRead: (threadId: string) => void
+  /** stamps the bell seen; the unread count is measured against it */
+  markNoticesSeen: () => void
   dismissProfilePrompt: () => void
   /** email a one-time code; call before `signIn` */
   requestCode: (email: string) => Promise<void>
@@ -585,14 +679,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       dispatch({ type: 'setBackend', backend: 'live' })
       try {
-        const me = backend.sessionToken() ? await backend.getSession() : null
-        const [users, events, teamState] = await Promise.all([
+        // Always ask, not only when a token is stored: on the web the session
+        // is a cookie, and a cleared localStorage used to send a signed-in
+        // student back to the sign-in screen (QA audit). GET /api/auth answers
+        // `{ user: null }` when there's no session, so asking costs nothing.
+        const me = await backend.getSession()
+        const [users, catalog, teamState] = await Promise.all([
           me ? backend.fetchUsers() : Promise.resolve([]),
           backend.fetchEvents(),
           me ? backend.fetchState() : Promise.resolve(undefined),
         ])
         if (cancelled) return
-        dispatch({ type: 'hydrate', me: me ?? undefined, users, events })
+        dispatch({ type: 'hydrate', me: me ?? undefined, users, ...catalog })
         // teams, roster, handshakes, swipes, bookmarks, threads and messages
         if (teamState) dispatch({ type: 'syncState', state: teamState })
       } catch (err) {
@@ -635,9 +733,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * optimistic change rather than leave the UI showing something that didn't
    * happen.
    */
+  /**
+   * Writes in flight, and a counter of writes started. The live poll below
+   * reads both: a poll answer that left before a write must not land after
+   * it, or it would undo the optimistic change on screen until the next one.
+   */
+  const writes = useRef({ inFlight: 0, seq: 0 })
+
   const persist = useCallback(
     async (op: () => Promise<backend.TeamState>, label: string) => {
       if (stateRef.current.backend !== 'live') return
+      writes.current.inFlight++
+      writes.current.seq++
       try {
         dispatch({ type: 'syncState', state: await op() })
       } catch (err) {
@@ -647,11 +754,107 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         } catch {
           // offline as well as rejected; the local state stands until reload
         }
-        throw err
+        // No rethrow: every caller fires this with `void`, so a rethrow was an
+        // unhandled rejection on every refused write (a full team, a throttled
+        // request, a deleted account). The re-sync above IS the handling.
+      } finally {
+        writes.current.inFlight--
       }
     },
     [],
   )
+
+  /**
+   * LIVE UPDATES, by polling (QA audit H1).
+   *
+   * Nothing used to arrive while you sat on a screen: a message, an invite or
+   * a new teammate showed up on the next reload. There's no push channel
+   * here (Neon's http driver can't LISTEN, and a realtime service is another
+   * vendor), so the app asks: every 4s while a conversation is open, every
+   * 15s otherwise, at once on coming back to the tab or back online, and
+   * never while the tab is hidden. It's the same GET /api/state the app boots
+   * from, so there is no new route (the function cap) and nothing new to
+   * keep consistent.
+   *
+   * An answer is thrown away if a write started after it was asked for; an
+   * identical answer is dropped without a re-render.
+   */
+  const liveFast = useRef(0)
+  const lastPoll = useRef(0)
+  const lastUsers = useRef(0)
+  const polling = useRef(false)
+  const lastJson = useRef('')
+  const refresh = useCallback(async (withUsers: boolean) => {
+    const s = stateRef.current
+    if (s.backend !== 'live' || !s.me.email || polling.current || writes.current.inFlight > 0) return
+    polling.current = true
+    const seq = writes.current.seq
+    try {
+      const [next, users] = await Promise.all([
+        backend.fetchState(),
+        withUsers ? backend.fetchUsers() : Promise.resolve(null),
+      ])
+      lastPoll.current = Date.now()
+      if (users) lastUsers.current = Date.now()
+      if (writes.current.inFlight > 0 || writes.current.seq !== seq) return
+      // merged, not replaced: a class scope's extra people would vanish
+      if (users) dispatch({ type: 'mergeUsers', users })
+      const json = JSON.stringify(next)
+      if (json === lastJson.current) return
+      lastJson.current = json
+      dispatch({ type: 'syncState', state: next })
+    } catch {
+      // offline or a blip: the next tick tries again
+    } finally {
+      polling.current = false
+    }
+  }, [])
+  useEffect(() => {
+    const tick = () => {
+      if (document.hidden) return
+      const every = liveFast.current > 0 ? 4_000 : 15_000
+      // new accounts appear in the people list once a minute
+      if (Date.now() - lastPoll.current >= every) void refresh(Date.now() - lastUsers.current >= 60_000)
+    }
+    const wake = () => {
+      if (!document.hidden) void refresh(true)
+    }
+    const timer = window.setInterval(tick, 2_000)
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('online', wake)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('online', wake)
+    }
+  }, [refresh])
+  /**
+   * A class scope fetches that class's own pool (QA audit H5). The people
+   * list is the 200 most recently active on campus, so in a big class a
+   * quieter classmate fell outside it and Find said the class was empty while
+   * GET /api/users?class= had them all along.
+   */
+  const scopedClass = state.findScope.kind === 'class' ? state.findScope.id : undefined
+  useEffect(() => {
+    if (!scopedClass || state.backend !== 'live') return
+    let cancelled = false
+    backend
+      .fetchUsers({ classCode: scopedClass })
+      .then((users) => {
+        if (!cancelled) dispatch({ type: 'mergeUsers', users })
+      })
+      .catch((err: unknown) => console.error('[teamup] class pool failed', err))
+    return () => {
+      cancelled = true
+    }
+  }, [scopedClass, state.backend])
+
+  /** a screen that wants faster updates while it's open (an open chat) */
+  const setLiveFast = useCallback((on: boolean) => {
+    liveFast.current = Math.max(0, liveFast.current + (on ? 1 : -1))
+    // and catch up right away rather than at the next slow tick
+    if (on) void refresh(false)
+  }, [refresh])
 
   /**
    * Step 1 of sign-in. Separate from `signIn` because the emailed code has to
@@ -721,8 +924,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * `Date.now()` guarantees the state object differs each time, so nothing
    * ever broke the cycle. It froze the tab whenever a thread was open.
    */
+  // Both stay pure-dispatch from the effect's point of view: the network
+  // call reads nothing from render scope, so the identity is fixed for good.
   const markThreadRead = useCallback((threadId: string) => {
     dispatch({ type: 'markThreadRead', threadId })
+    if (stateRef.current.backend !== 'live') return
+    backend
+      .markRead(threadId)
+      .then(({ readAt }) => dispatch({ type: 'markThreadRead', threadId, at: readAt }))
+      .catch((err: unknown) => console.error('[teamup] mark read failed', err))
+  }, [])
+  const markNoticesSeen = useCallback(() => {
+    dispatch({ type: 'markNoticesSeen' })
+    if (stateRef.current.backend !== 'live') return
+    backend
+      .markNoticesSeen()
+      .then(({ noticesSeenAt }) => dispatch({ type: 'markNoticesSeen', at: noticesSeenAt }))
+      .catch((err: unknown) => console.error('[teamup] mark notices seen failed', err))
   }, [])
   const markMatchSeen = useCallback((matchId: string) => {
     dispatch({ type: 'markMatchSeen', matchId })
@@ -762,19 +980,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    * into the thread as though someone had typed it. Replies come from people
    * now.
    */
-  const sendMessage = useCallback((threadId: string, text: string) => {
-    const tempId = `pending_${Date.now()}`
-    dispatch({
-      type: 'send',
-      message: { id: tempId, matchId: threadId, fromId: ME_ID, text, ts: Date.now() },
-    })
+  // The message's id is minted here and kept through retries, so the server
+  // can tell a retry of a send that actually landed from a new message.
+  const deliver = useCallback((id: string, threadId: string, text: string) => {
     backend
-      .postMessage(threadId, text)
-      .then((message) => dispatch({ type: 'confirmMessage', tempId, message }))
+      .postMessage(threadId, text, id)
+      .then((message) => dispatch({ type: 'confirmMessage', tempId: id, message }))
       .catch((err: unknown) => {
         console.error('[teamup] message send failed', err)
+        dispatch({ type: 'messageStatus', id, status: 'failed' })
       })
   }, [])
+  const sendMessage = useCallback(
+    (threadId: string, text: string) => {
+      const id = `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+      dispatch({
+        type: 'send',
+        message: { id, matchId: threadId, fromId: ME_ID, text, ts: Date.now(), status: 'sending' },
+      })
+      deliver(id, threadId, text)
+    },
+    [deliver],
+  )
+  const retryMessage = useCallback(
+    (id: string) => {
+      const m = stateRef.current.messages.find((x) => x.id === id)
+      if (!m || m.status !== 'failed') return
+      dispatch({ type: 'messageStatus', id, status: 'sending' })
+      deliver(id, m.matchId, m.text)
+    },
+    [deliver],
+  )
 
   /**
    * Thread ids are built from both REAL ids (matchThreadId), so the
@@ -861,6 +1097,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateMe: (patch) => {
         dispatch({ type: 'updateMe', patch })
         persistMe(patch)
+      },
+      // Profile setup's Save, awaited: the server first, the screen after.
+      // It went through updateMe, which applied the change locally and fired
+      // the request without waiting, so the editor closed on success and
+      // failure alike and a failed save just quietly lost the draft (QA H4).
+      saveProfile: async (patch) => {
+        if (stateRef.current.backend === 'live') {
+          const body = { ...patch }
+          if (body.photoUrl?.startsWith('blob:')) delete body.photoUrl
+          await backend.saveProfile(body)
+        }
+        dispatch({ type: 'updateMe', patch })
       },
 
       setInterest,
@@ -951,9 +1199,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         void persist(() => backend.openRequest({ teamId, roleLabel, userId }), 'inviteToTeam')
       },
 
-      answerRequest: (id, accept) => {
+      answerRequest: (id, accept, leaveTeamId) => {
         dispatch({ type: 'answerRequest', id, accept })
-        void persist(() => backend.answerRequest(id, accept), 'answerRequest')
+        void persist(() => backend.answerRequest(id, accept, leaveTeamId), 'answerRequest')
       },
       rescindInvite: (id) => {
         dispatch({ type: 'rescindInvite', id })
@@ -998,6 +1246,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addToGroup: (groupId, userIds) => {
         void persist(() => backend.addToGroup(groupId, userIds), 'addToGroup')
       },
+      removeFromGroup: (groupId, userId) => {
+        // drawn gone at once, like the rest of the app's writes; the server's
+        // answer replaces it, and a refusal re-syncs them back
+        dispatch({ type: 'removeFromGroup', groupId, userId })
+        void persist(() => backend.removeFromGroup(groupId, userId), 'removeFromGroup')
+      },
       leaveGroup: (groupId) => {
         void persist(() => backend.leaveGroup(groupId), 'leaveGroup')
       },
@@ -1005,10 +1259,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // a group thread is a thread; nothing about posting to one differs
       sendGroupMessage: (groupId, text) => sendMessage(groupId, text),
       sendMessage,
+      retryMessage,
+      setLiveFast,
       markMatchSeen,
       unreadByThread,
       unreadTotal: Object.values(unreadByThread).reduce((sum, n) => sum + n, 0),
       markThreadRead,
+      markNoticesSeen,
       dismissProfilePrompt,
       requestCode,
       signIn,
@@ -1033,6 +1290,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     persistMe,
     setInterest,
     sendMessage,
+    retryMessage,
+    setLiveFast,
     connections,
     requestCode,
     signIn,
@@ -1047,6 +1306,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     activeTeam,
     activeSpots,
     markThreadRead,
+    markNoticesSeen,
     markMatchSeen,
     setScope,
     toggleSaved,

@@ -3,8 +3,9 @@ import { Avatar } from '../components/Avatar'
 import { EventArt } from '../components/EventArt'
 import { EventDetail } from '../components/EventDetail'
 import { iconForType } from '../components/eventTypes'
-import { ChevronIcon } from '../components/Icons'
+import { BellIcon, ChevronIcon } from '../components/Icons'
 import { NewsBlock } from '../components/NewsBlock'
+import { NoticesSheet } from '../components/NoticesSheet'
 import { Opportunities } from '../components/Opportunities'
 import { ProfileSetup } from '../components/ProfileSetup'
 import { SecuritySheet } from '../components/SecuritySheet'
@@ -12,7 +13,9 @@ import { SettingsSheet } from '../components/SettingsSheet'
 import { clusterOf, POPULAR_SKILLS } from '../data/domains'
 import { CLASS_CHIPS } from '../data/seed'
 import { rankCandidates } from '../logic/matching'
+import { buildNotices, type Notice } from '../logic/notices'
 import { profileStatus } from '../logic/profile'
+import { useOpenCourt } from '../state/court'
 import { useOpenProfile } from '../state/profile'
 import { useStore } from '../state/store'
 import type { CampusEvent } from '../types'
@@ -70,11 +73,19 @@ function Reveal({ children }: { children: ReactNode }) {
  * off the user's stable majorId.
  *
  * Discovery sits ABOVE opportunities deliberately. Real students are what
- * the app is for, and `Opportunities` still renders seeded listings whose
- * CTA is disabled ("Sample listing — not claimable"), so putting it first
- * led the page with the one block you cannot act on.
+ * the app is for; opportunities (a curated catalog in Postgres, like events)
+ * are perks and deadlines, not people, so they come after.
  */
-export function Home({ goFind }: { goFind: () => void }) {
+export function Home({
+  goFind,
+  goCourt,
+  goChat,
+}: {
+  goFind: () => void
+  /** MyCourt, on whichever court is active */
+  goCourt: () => void
+  goChat: (threadId: string) => void
+}) {
   const {
     state,
     setScope,
@@ -84,8 +95,12 @@ export function Home({ goFind }: { goFind: () => void }) {
     interestedInYou,
     deprioritized,
     dismissProfilePrompt,
+    userById,
+    setActiveTeam,
   } = useStore()
   const openProfile = useOpenProfile()
+  const openCourt = useOpenCourt()
+  const [noticesOpen, setNoticesOpen] = useState(false)
   /** the step ProfileSetup should open on, or null when it's closed */
   const [editingProfile, setEditingProfile] = useState<number | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -93,6 +108,43 @@ export function Home({ goFind }: { goFind: () => void }) {
   const [openEventId, setOpenEventId] = useState<string | null>(null)
 
   const homeCluster = clusterOf(state.me)
+
+  const notices = useMemo(
+    () =>
+      buildNotices({
+        teams: state.teams,
+        members: state.members,
+        requests: state.requests,
+        interests: state.interests,
+        events: state.events,
+        matches,
+        interestedInYou,
+        userById,
+        clusterId: homeCluster?.id,
+        logged: state.logged,
+        opportunities: state.opportunities,
+        now: Date.now(),
+      }),
+    [state.teams, state.members, state.requests, state.interests, state.events, state.logged, state.opportunities, matches, interestedInYou, userById, homeCluster?.id],
+  )
+  const unseen = notices.filter((n) => n.ts > state.noticesSeenAt).length
+
+  const pickNotice = (n: Notice) => {
+    setNoticesOpen(false)
+    const a = n.action
+    if (a.kind === 'court') openCourt?.(a.teamId)
+    else if (a.kind === 'myCourt') {
+      setActiveTeam(a.teamId)
+      goCourt()
+    } else if (a.kind === 'chat') goChat(a.threadId)
+    else if (a.kind === 'profile') openProfile(a.userId)
+    else if (a.kind === 'opportunity') {
+      // after the sheet closes, or the scroll lands under it
+      requestAnimationFrame(() =>
+        document.getElementById(`opp-${a.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+      )
+    } else if (state.events.some((e) => e.id === a.eventId)) setOpenEventId(a.eventId)
+  }
   const profile = profileStatus(state.me)
   const myClassCodes = state.me.classes.filter((c) => c.visible).map((c) => c.code)
 
@@ -224,13 +276,23 @@ export function Home({ goFind }: { goFind: () => void }) {
               : 'Events, people, and perks around UCI and Orange County.'}
           </p>
         </div>
-        <button
-          className="me-button"
-          onClick={() => setSettingsOpen(true)}
-          aria-label="Open settings"
-        >
-          <Avatar name={state.me.name} photoUrl={state.me.photoUrl} size={40} />
-        </button>
+        <div className="home-actions">
+          <button
+            className="bell-button"
+            onClick={() => setNoticesOpen(true)}
+            aria-label={unseen > 0 ? `Notifications, ${unseen} new` : 'Notifications'}
+          >
+            <BellIcon />
+            {unseen > 0 && <span className="badge bell-badge">{unseen > 9 ? '9+' : unseen}</span>}
+          </button>
+          <button
+            className="me-button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings"
+          >
+            <Avatar name={state.me.name} photoUrl={state.me.photoUrl} size={40} />
+          </button>
+        </div>
       </header>
 
       {/* Setup is skippable, so an unfinished profile gets an honest nudge
@@ -441,6 +503,9 @@ export function Home({ goFind }: { goFind: () => void }) {
       )}
       {securityOpen && <SecuritySheet onClose={() => setSecurityOpen(false)} />}
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+      {noticesOpen && (
+        <NoticesSheet notices={notices} onPick={pickNotice} onClose={() => setNoticesOpen(false)} />
+      )}
       {openEventId && (
         <EventDetail
           event={state.events.find((e) => e.id === openEventId)!}
