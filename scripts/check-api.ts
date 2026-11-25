@@ -118,11 +118,14 @@ async function signUp(label: string): Promise<Person> {
 interface State {
   teams: { id: string; ownerId: string; name: string; size: number }[]
   members: { teamId: string; userId: string; roleLabel: string; status: string }[]
-  requests: { id: string; teamId: string; userId: string; status: string }[]
+  requests: { id: string; teamId: string; userId: string; status: string; roleLabel: string }[]
+  logged?: { kind: string; teamId?: string }[]
   interests: { fromId: string; toId: string; choice: string }[]
   saved: string[]
   threads: { id: string; kind: string; name?: string; memberIds: string[] }[]
-  messages: { id: string; matchId: string; fromId: string; text: string; teamId?: string }[]
+  messages: { id: string; matchId: string; fromId: string; text: string; ts: number; teamId?: string }[]
+  readAt: Record<string, number>
+  noticesSeenAt: number
 }
 
 const stateOf = (p: Person) => api<State>(p, '/state')
@@ -157,6 +160,11 @@ chk(
   'the same email is always ONE account, never a second',
   again.user.id === alice.id,
   `${again.user.id} === ${alice.id}`,
+)
+chk(
+  'signing in again does not rename the account',
+  again.user.name !== 'Someone Else',
+  `name after sign-in: ${again.user.name}`,
 )
 chk(
   'signing in without a code is refused',
@@ -426,6 +434,39 @@ chk(
     aliceState.messages[1].fromId === bob.id,
 )
 
+// ---------------------------------------------------- read marks and the bell
+// Both were stored nowhere at first: "read" lived in browser memory, so a
+// reload brought every old message back as unread. Assert the READ, not just
+// the write — a client that dropped the field looked exactly like this too.
+
+const newest = Math.max(...aliceState.messages.filter((m) => m.matchId === threadId).map((m) => m.ts))
+const mark = await api<{ readAt: number }>(alice, '/activity?kind=read', {
+  method: 'PUT',
+  body: JSON.stringify({ threadId }),
+})
+aliceState = await stateOf(alice)
+chk(
+  'reading a thread is stored and comes back on the next load',
+  aliceState.readAt?.[threadId!] === mark.readAt && mark.readAt >= newest,
+  `stored ${aliceState.readAt?.[threadId!]}, newest message ${newest}`,
+)
+chk(
+  "marking someone else's thread read is refused",
+  (await statusOf(() =>
+    api(carol, '/activity?kind=read', { method: 'PUT', body: JSON.stringify({ threadId }) }),
+  )) === 403,
+)
+const seen = await api<{ noticesSeenAt: number }>(bob, '/activity?kind=notices', {
+  method: 'PUT',
+  body: JSON.stringify({}),
+})
+bobState = await stateOf(bob)
+chk(
+  'opening the bell is stored and comes back on the next load',
+  bobState.noticesSeenAt === seen.noticesSeenAt,
+  `stored ${bobState.noticesSeenAt}, written ${seen.noticesSeenAt}`,
+)
+
 // ------------------------------------------------------------------ privacy
 
 const carolState = await stateOf(carol)
@@ -476,7 +517,7 @@ const created = await api<State & { id: string }>(alice, '/teams', {
   }),
 })
 const teamId = created.id
-chk('a created team has its owner and no roster rows', created.members.length === 0)
+chk('a created team has its owner and no roster rows', !created.members.some((m) => m.teamId === teamId))
 
 const bobBrowse = await stateOf(bob)
 chk(
@@ -484,6 +525,12 @@ chk(
   bobBrowse.teams.some((t) => t.id === teamId),
 )
 
+chk(
+  'asking to join as a role the team has no seat for is refused',
+  (await statusOf(() =>
+    api(bob, '/requests', { method: 'POST', body: JSON.stringify({ teamId, roleLabel: 'CEO' }) }),
+  )) === 400,
+)
 const asked = await api<State & { id: string }>(bob, '/requests', {
   method: 'POST',
   body: JSON.stringify({ teamId, roleLabel: 'Teammate' }),
@@ -496,6 +543,7 @@ chk(
 aliceState = await stateOf(alice)
 const pending = aliceState.requests.find((r) => r.teamId === teamId && r.userId === bob.id)
 chk('the owner sees the pending request', !!pending && pending.status === 'pending')
+chk('the owner sees the role they asked as', pending?.roleLabel === 'Teammate')
 
 await api(alice, `/requests?id=${pending!.id}`, {
   method: 'PATCH',
@@ -607,6 +655,16 @@ chk(
   'a withdrawn invite is gone for the invitee',
   !(await stateOf(carol)).requests.some((r) => r.teamId === second.id),
 )
+chk(
+  'a withdrawn invite cannot be accepted from an old invite card',
+  (await statusOf(() =>
+    api(carol, `/requests?id=${carolInvite!.id}`, { method: 'PATCH', body: JSON.stringify({ accept: true }) }),
+  )) === 404 && !(await stateOf(carol)).members.some((m) => m.teamId === second.id),
+)
+chk(
+  'the bell tells the invitee it was withdrawn',
+  (await stateOf(carol)).logged?.some((n) => n.kind === 'invite-withdrawn' && n.teamId === second.id) ?? false,
+)
 await api(alice, '/requests', {
   method: 'POST',
   body: JSON.stringify({ teamId: second.id, roleLabel: 'A', userId: carol.id }),
@@ -649,11 +707,166 @@ chk(
   )) === 400,
 )
 
+// ---- removing people. Groups could only ever grow: there was no way to
+// take anyone out. The creator can now; everyone else can only leave.
+{
+  // carol accepts alice's invite, which makes her alice's connection too
+  const reinvite = (await stateOf(carol)).requests.find((r) => r.teamId === second.id && r.status === 'pending')
+  await api(carol, `/requests?id=${reinvite!.id}`, { method: 'PATCH', body: JSON.stringify({ accept: true }) })
+  const trio = await api<State & { id: string }>(alice, '/activity?kind=group', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Remove check', imageHue: 90, memberIds: [bob.id, carol.id] }),
+  })
+  const removeAs = (who: Person, userId: string) =>
+    api<State>(who, '/activity?kind=group', {
+      method: 'DELETE',
+      body: JSON.stringify({ threadId: trio.id, userId }),
+    })
+  chk('a member who did not make the group cannot remove anyone', (await statusOf(() => removeAs(bob, carol.id))) === 403)
+  const afterRemove = await removeAs(alice, carol.id)
+  chk(
+    'the creator can remove someone, and they lose the thread',
+    afterRemove.threads.find((t) => t.id === trio.id)?.memberIds.length === 2 &&
+      !(await stateOf(carol)).threads.some((t) => t.id === trio.id),
+  )
+  chk(
+    'removing someone is not a way to delete a match conversation',
+    (await statusOf(() =>
+      api(alice, '/activity?kind=group', { method: 'DELETE', body: JSON.stringify({ threadId, userId: bob.id }) }),
+    )) === 400,
+  )
+  await api(alice, '/activity?kind=group', { method: 'DELETE', body: JSON.stringify({ threadId: trio.id }) })
+
+  // The creator leaves a group of three: whoever has been in longest takes
+  // over. bob and carol joined in the same statement, so join time ties and
+  // the id order breaks it, exactly as groupAdmin() reads the list.
+  const handOver = await api<State & { id: string }>(alice, '/activity?kind=group', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Hand-over check', imageHue: 120, memberIds: [bob.id, carol.id] }),
+  })
+  await api(alice, '/activity?kind=group', { method: 'DELETE', body: JSON.stringify({ threadId: handOver.id }) })
+  const [heir, other] = [bob, carol].sort((x, y) => (x.id < y.id ? -1 : 1))
+  const out = (who: Person, userId: string) =>
+    api<State>(who, '/activity?kind=group', {
+      method: 'DELETE',
+      body: JSON.stringify({ threadId: handOver.id, userId }),
+    })
+  chk(
+    'when the creator leaves, the longest-standing member takes over removing',
+    (await statusOf(() => out(other, heir.id))) === 403 && (await statusOf(() => out(heir, other.id))) === 0,
+  )
+  chk(
+    'removing the last other person ends the group for both',
+    !(await stateOf(heir)).threads.some((t) => t.id === handOver.id) &&
+      !(await stateOf(other)).threads.some((t) => t.id === handOver.id),
+  )
+}
+
 const left = await api<State>(bob, '/activity?kind=group', {
   method: 'DELETE',
   body: JSON.stringify({ threadId: group.id }),
 })
 chk('leaving a group removes it from your threads', !left.threads.some((t) => t.id === group.id))
+
+// ----------------------------------------------------- QA audit, 2026-11-24
+
+{
+  // H3: two approvals racing for the last seat
+  const race = await api<State & { id: string }>(alice, '/teams', {
+    method: 'POST',
+    body: JSON.stringify({ name: `Race ${tag}`, type: 'sideproject', size: 2, roles: ['Seat'], visibility: 'open' }),
+  })
+  for (const p of [carol, dave]) {
+    await api(p, '/requests', { method: 'POST', body: JSON.stringify({ teamId: race.id, roleLabel: 'Seat' }) })
+  }
+  const asks = (await stateOf(alice)).requests.filter((r) => r.teamId === race.id && r.status === 'pending')
+  const results = await Promise.all(
+    asks.map((r) =>
+      statusOf(() => api(alice, `/requests?id=${r.id}`, { method: 'PATCH', body: JSON.stringify({ accept: true }) })),
+    ),
+  )
+  const seated = (await stateOf(alice)).members.filter((m) => m.teamId === race.id).length
+  chk(
+    'two approvals racing for the last seat seat exactly one person, and the other is told it is full',
+    asks.length === 2 && seated === 1 && results.filter((x) => x === 0).length === 1 && results.includes(400),
+    `statuses ${results.join(', ')}, seated ${seated}`,
+  )
+
+  // a court can't shrink below the people on it
+  await api(alice, `/teams?id=${race.id}`, { method: 'PATCH', body: JSON.stringify({ size: 3 }) })
+  const loser = (await stateOf(alice)).requests.find((r) => r.teamId === race.id && r.status === 'pending')
+  if (loser) await api(alice, `/requests?id=${loser.id}`, { method: 'PATCH', body: JSON.stringify({ accept: true }) })
+  chk(
+    'a three-person court cannot be shrunk to two seats',
+    (await statusOf(() => api(alice, `/teams?id=${race.id}`, { method: 'PATCH', body: JSON.stringify({ size: 2 }) }))) === 400 &&
+      (await stateOf(alice)).teams.find((t) => t.id === race.id)?.size === 3,
+  )
+
+  // H6: setting someone aside is private
+  await api(dave, '/activity?kind=interest', { method: 'PUT', body: JSON.stringify({ userId: alice.id, choice: 'later' }) })
+  chk(
+    "setting someone aside never reaches the other person's state",
+    !(await stateOf(alice)).interests.some((i) => i.fromId === dave.id),
+  )
+  chk(
+    '…while your own choice is still in yours',
+    (await stateOf(dave)).interests.some((i) => i.fromId === dave.id && i.toId === alice.id && i.choice === 'later'),
+  )
+
+  // H2: a retried message is stored once
+  const msgId = `msg_${tag}_retry`
+  for (let i = 0; i < 2; i++) {
+    await api(alice, '/activity?kind=message', {
+      method: 'POST',
+      body: JSON.stringify({ threadId, text: 'sent twice, stored once', id: msgId }),
+    })
+  }
+  chk(
+    'sending the same message id twice stores it once',
+    (await stateOf(bob)).messages.filter((m) => m.id === msgId).length === 1,
+  )
+  chk(
+    "a message id that is someone else's is refused, not handed back",
+    (await statusOf(() =>
+      api(bob, '/activity?kind=message', { method: 'POST', body: JSON.stringify({ threadId, text: 'x', id: msgId }) }),
+    )) === 409,
+  )
+}
+
+// ----------------------------------------------------------- opportunities
+{
+  // they used to be a hard-coded array in the client, mostly invented
+  const { opportunities = [] } = await api<{ opportunities?: { id: string; url?: string; closesOn?: string; addedAt?: number }[] }>(bob, '/events')
+  const today = new Date().toISOString().slice(0, 10)
+  chk('opportunities come from the database, with the events', opportunities.length > 0)
+  chk('every opportunity links to its provider and carries its catalog date', opportunities.every((o) => !!o.url && !!o.addedAt))
+  chk('an opportunity past its deadline is not served', opportunities.every((o) => !o.closesOn || o.closesOn >= today))
+}
+
+// ----------------------------------------------------------- asked-for roles
+{
+  // Two invites for the same seat: whoever accepts second must land in the
+  // free seat, not double up a role the court has one of.
+  const seats = await api<State & { id: string }>(alice, '/teams', {
+    method: 'POST',
+    body: JSON.stringify({ name: `Seats ${tag}`, type: 'sideproject', size: 3, roles: ['Music', 'Art'], visibility: 'open' }),
+  })
+  const ask = async (p: Person) =>
+    (await api<State & { id: string }>(p, '/requests', {
+      method: 'POST',
+      body: JSON.stringify({ teamId: seats.id, roleLabel: 'Music' }),
+    })).id
+  const bobAsk = await ask(bob)
+  const daveAsk = await ask(dave)
+  for (const id of [daveAsk, bobAsk]) {
+    await api(alice, `/requests?id=${id}`, { method: 'PATCH', body: JSON.stringify({ accept: true }) })
+  }
+  const roster = (await stateOf(alice)).members.filter((m) => m.teamId === seats.id)
+  const role = (id: string) => roster.find((m) => m.userId === id)?.roleLabel
+  chk('an accepted request seats them in the role they asked as', role(dave.id) === 'Music', `dave: ${role(dave.id)}`)
+  chk('when that seat went to someone else, they take the free one', role(bob.id) === 'Art', `bob: ${role(bob.id)}`)
+  await api(alice, `/teams?id=${seats.id}`, { method: 'DELETE' })
+}
 
 // ------------------------------------------------------------- persistence
 
@@ -661,7 +874,7 @@ const reread = await stateOf(bob)
 chk(
   'everything survives a fresh read — nothing lived only in a browser tab',
   reread.members.some((m) => m.teamId === teamId) &&
-    reread.messages.length === 2 &&
+    reread.messages.filter((m) => m.matchId === threadId).length === 3 &&
     reread.threads.some((t) => t.id === threadId),
 )
 
@@ -674,6 +887,12 @@ chk(
  * is tidying up.
  */
 await db.query(`delete from email_codes where email like $1`, [`teamup-check-${tag}-%@uci.edu`])
+// notice_log's recipients are an array, which no foreign key can cascade
+await db.query(
+  `delete from notice_log where actor_id in (select id from users where email like $1)
+      or recipients && array(select id from users where email like $1)`,
+  [`teamup-check-${tag}-%@uci.edu`],
+)
 await db.query(`delete from users where email like $1`, [`teamup-check-${tag}-%@uci.edu`])
 {
   const leftovers = (await db.query(

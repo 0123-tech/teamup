@@ -475,7 +475,12 @@ declare
   owner      uuid;
   others     integer;
 begin
-  select size, owner_id into limit_size, owner from teams where id = new.team_id;
+  -- FOR UPDATE serializes seat-taking per team. Without it two approvals
+  -- landing together each counted the roster before the other's row was
+  -- committed, both saw a free seat, and a two-person court ended with three
+  -- (QA audit H3). The lock makes the second wait; the count below is a new
+  -- statement, so it then sees the first one's row.
+  select size, owner_id into limit_size, owner from teams where id = new.team_id for update;
   if owner = new.user_id then
     raise exception 'the team owner holds a seat implicitly and is never a roster row';
   end if;
@@ -587,3 +592,104 @@ alter table messages add column if not exists team_id text references teams (id)
 -- (base64 JPEG, ~512px), served by GET /api/users?photo=<id> with long-lived
 -- caching, and photo_url holds only a `photo:<id>:<version>` reference.
 alter table users add column if not exists photo_data text;
+
+-- When you last read each conversation.
+--
+-- This lived in browser memory only, so every reload forgot it: the Chat tab
+-- went on counting a message as unread long after you'd read it. Server time
+-- on both sides (messages.created_at, read_at) also means a phone with a
+-- wrong clock can't make a read message look new.
+--
+-- thread_id has NO foreign key on purpose. A match's thread id is derived
+-- from both user ids (matchThreadId) and its `threads` row only appears with
+-- the first message, but an untouched match is still worth one nudge, and
+-- opening it has to be able to clear that.
+create table if not exists thread_reads (
+  user_id   uuid        not null references users (id) on delete cascade,
+  thread_id text        not null,
+  read_at   timestamptz not null default now(),
+  primary key (user_id, thread_id)
+);
+
+-- The notification bell on Home.
+--
+-- Every notice is derived from rows that already exist (requests, interests,
+-- rosters, events); these columns only date the moments that had no date.
+-- `answered_at`: when an invite or request was accepted or declined, which
+-- is when "Ben joined your court" happened, not when it was sent.
+alter table join_requests add column if not exists answered_at timestamptz;
+-- `created_at`: when an event entered the catalog. updated_at moves on every
+-- db:push, so it can't say what's new. Added empty and backfilled to a fixed
+-- old date so the events already listed when the bell shipped don't all
+-- announce themselves as new; the default then dates every later insert.
+-- Safe to re-run: the backfill only touches rows still null.
+alter table events add column if not exists created_at timestamptz;
+update events set created_at = '2000-01-01' where created_at is null;
+alter table events alter column created_at set default now();
+alter table events alter column created_at set not null;
+-- What the bell's unread count is measured against. Defaulting to now()
+-- means existing accounts start with nothing unread rather than every old
+-- invite and event lighting up at once.
+alter table users add column if not exists notices_seen_at timestamptz not null default now();
+
+-- Notices for things that leave no row behind.
+--
+-- The bell reads almost everything off rows that already exist (a pending
+-- invite IS the notice). These events destroy their row instead: leaving
+-- deletes your roster seat, disbanding deletes the team, removing someone
+-- from a group deletes their membership. So they are recorded here, in the
+-- same transaction as the change, for the people who should hear about it.
+--
+-- `team_id` / `thread_id` have no foreign key ON PURPOSE: "Ava disbanded
+-- Zot n Go" has to outlive Zot n Go. `label` keeps the name for the same
+-- reason. `recipients` is who sees it, decided when it happens: the members
+-- of a team at the moment it was disbanded, not whoever is around later.
+create table if not exists notice_log (
+  id          bigserial   primary key,
+  kind        text        not null check (kind in (
+                'left', 'removed', 'disbanded', 'transferred', 'invite-withdrawn',
+                'group-added', 'group-removed', 'role-changed')),
+  team_id     text,
+  thread_id   text,
+  label       text        not null,
+  actor_id    uuid        references users (id) on delete set null,
+  subject_id  uuid        references users (id) on delete cascade,
+  recipients  uuid[]      not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists notice_log_recipients_idx on notice_log using gin (recipients);
+
+-- Role changes arrived after notice_log shipped to dev: widen the kind check
+-- (the create above only applies to a fresh database) and add `detail`, the
+-- new role, which the label (the team's name) has no room for.
+alter table notice_log drop constraint if exists notice_log_kind_check;
+alter table notice_log add constraint notice_log_kind_check check (kind in (
+  'left', 'removed', 'disbanded', 'transferred', 'invite-withdrawn',
+  'group-added', 'group-removed', 'role-changed'));
+alter table notice_log add column if not exists detail text;
+
+-- Opportunities: perks, programs and deadlines worth a student's attention
+-- that aren't team events. They used to be a hard-coded array in the client,
+-- most of it invented ("Sample" listings with made-up dates), which is the
+-- one thing the "no sample data" rule exists to stop. Now a curated catalog
+-- like `events`: db/opportunities.ts is the source, `db:push` upserts it, and
+-- only real, checked listings go in.
+--
+-- `closes_on` is the real deadline when there is one; past it the listing is
+-- no longer served. `when_text` is the card's prose. `created_at` is when the
+-- listing entered the catalog, which is what the bell's "new" is measured on.
+create table if not exists opportunities (
+  id          text        primary key,
+  title       text        not null,
+  type        text        not null check (type in ('perk', 'club', 'workshop', 'competition', 'info')),
+  org         text        not null,
+  description text        not null,
+  value       text,
+  when_text   text,
+  closes_on   date,
+  clusters    text[]      not null default '{}',
+  url         text        not null,
+  cta         text        not null check (cta in ('Claim', 'Learn more', 'Apply', 'RSVP')),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);

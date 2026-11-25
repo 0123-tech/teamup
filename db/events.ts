@@ -331,4 +331,24 @@ export const EVENT_CATALOG: CatalogEvent[] = [
       'https://merage.uci.edu/research-faculty/centers/innovation-entrepreneurship/new-venture-competiton.html',
     domains: ['venture', 'business', 'code', 'design'],
   },
+  {
+    // verified 2026-11-25 against irvinehacks.com: "the weekend of February
+    // 12th to 14th", in person during the day, free. The site is still an
+    // interest form; venue, deadline and team rules aren't published yet, so
+    // they're left out rather than guessed.
+    id: 'e15',
+    name: 'IrvineHacks 2027',
+    type: 'Hackathon',
+    date: 'Feb 12–14',
+    startsOn: '2027-02-12',
+    endsOn: '2027-02-14',
+    location: 'UC Irvine',
+    hot: true,
+    description:
+      'Hack at UCI’s flagship hackathon: a weekend building with a team, with free workshops, socials, food and swag. In person during the day, not overnight.',
+    cost: 'Free',
+    organizer: 'Hack at UCI',
+    registrationUrl: 'https://irvinehacks.com',
+    domains: ['code', 'design', 'venture'],
+  },
 ]

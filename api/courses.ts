@@ -30,6 +30,9 @@ export default route({
 
     const q = raw.toLowerCase()
     const squashed = q.replace(/[^a-z0-9]/g, '')
+    // "!!" squashes to '', and `code_key like '%'` matches the whole catalog
+    // (QA audit). Under two real characters there's nothing to search for.
+    if (squashed.length < 2) return { courses: [] }
 
     // Split "ics 162" into a department part and a number part. This is what
     // makes student shorthand work without an alias table: the registrar calls

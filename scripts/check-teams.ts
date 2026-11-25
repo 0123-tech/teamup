@@ -18,7 +18,9 @@ import {
   REQUEST_LIMIT,
   spotsOf,
 } from '../src/logic/teams'
-import type { Interest, JoinRequest, Team, TeamMember } from '../src/types'
+import { ME_ID } from '../src/data/seed'
+import { buildNotices } from '../src/logic/notices'
+import type { CampusEvent, Interest, Opportunity, JoinRequest, Team, TeamMember } from '../src/types'
 
 const team = (id: string, p: Partial<Team> = {}): Team => ({
   id,
@@ -246,6 +248,52 @@ chk(
   'a match still carries the other PERSON, not the thread',
   localMatch[0]?.userId === bobId,
 )
+
+// ------------------------------------------------ registration closing soon
+{
+  const now = new Date(2026, 10, 25, 12).getTime()
+  const ev = (id: string, closes: string, domains: string[] = []): CampusEvent => ({
+    id, name: id, type: 'hackathon', date: '', location: '', teamsForming: 0,
+    registrationClosesOn: closes, domains,
+  })
+  const events = [
+    ev('tomorrow', '2026-11-26'),
+    ev('in-a-week', '2026-12-02'),
+    ev('yesterday', '2026-11-24'),
+    ev('other-field', '2026-11-26', ['arts']),
+    ev('other-field-my-team', '2026-11-27', ['arts']),
+  ]
+  const myTeam = { id: 't1', ownerId: ME_ID, eventId: 'other-field-my-team' } as Team
+  const closing = buildNotices({
+    teams: [myTeam], members: [], requests: [], interests: [], events, matches: [],
+    interestedInYou: [], userById: () => undefined, clusterId: 'code', now,
+  }).filter((n) => n.id.startsWith('closing:')).map((n) => n.eventId).sort()
+  const opp = (id: string, extra: Partial<Opportunity>): Opportunity => ({
+    id, title: id, type: 'perk', org: '', description: '', clusters: [], url: 'https://x', cta: 'Claim', ...extra,
+  })
+  const day = 86400000
+  const oppNotices = buildNotices({
+    teams: [], members: [], requests: [], interests: [], events: [], matches: [],
+    interestedInYou: [], userById: () => undefined, clusterId: 'code', now,
+    opportunities: [
+      opp('new', { addedAt: now - 2 * day }),
+      opp('old', { addedAt: now - 60 * day }),
+      opp('new-other-field', { addedAt: now - day, clusters: ['arts'] }),
+      opp('closing', { addedAt: now - 60 * day, closesOn: '2026-11-27' }),
+      opp('closed', { addedAt: now - 60 * day, closesOn: '2026-11-20' }),
+    ],
+  }).map((n) => n.id).sort()
+  chk(
+    'the bell announces new opportunities in your reach, and ones closing within 3 days',
+    oppNotices.join() === ['opp-closing:closing', 'opp:new'].join(),
+    oppNotices.join(),
+  )
+  chk(
+    'the bell warns about registration closing within 3 days, in reach or on your team',
+    closing.join() === ['other-field-my-team', 'tomorrow'].join(),
+    closing.join(),
+  )
+}
 
 let failed = 0
 for (const { label, ok, detail } of checks) {

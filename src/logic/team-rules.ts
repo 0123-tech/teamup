@@ -228,3 +228,15 @@ export const interestedIn = (interests: Interest[], viewerId: string): string[] 
     ),
   ]
 }
+
+/**
+ * Who can remove people from a group chat: whoever made it, while they're
+ * still in it. If they've left, the person who has been in it longest takes
+ * over, so a group is never left with nobody able to remove anyone.
+ * Everyone else can only leave.
+ *
+ * `memberIds` must be in join order (the server sorts by joined_at).
+ */
+export function groupAdmin(createdBy: string | undefined, memberIds: string[]): string | undefined {
+  return createdBy && memberIds.includes(createdBy) ? createdBy : memberIds[0]
+}

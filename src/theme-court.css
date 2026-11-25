@@ -810,3 +810,49 @@ html[data-theme='dark'] .figma-profile .selected-value button {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
 }
+
+/* ---------- Home: the notification bell ---------- */
+html[data-theme='dark'] .bell-button {
+  background: var(--ct-panel);
+  color: #fff;
+  box-shadow: var(--ct-edge), 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme='dark'] .bell-badge {
+  box-shadow: 0 0 0 2px #05070f;
+}
+
+html[data-theme='dark'] .notices-sheet {
+  background: linear-gradient(180deg, #111b36, #0a1124);
+}
+
+html[data-theme='dark'] .notices-head h2 {
+  font-style: italic;
+  color: #fff;
+}
+
+html[data-theme='dark'] .notice {
+  color: #fff;
+}
+
+html[data-theme='dark'] .notice.fresh {
+  background: var(--ct-lift);
+}
+
+html[data-theme='dark'] .notice:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme='dark'] .notice-time {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* A destructive confirm stays red. Dark mode paints every .btn.primary gold,
+   which turned "Remove" and "Leave" into the most inviting button on screen. */
+html[data-theme='dark'] .btn.primary.danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(211, 64, 46, 0.35);
+  text-shadow: none;
+}

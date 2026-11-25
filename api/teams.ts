@@ -1,7 +1,8 @@
 import { sql } from './_lib/db.js'
 import { arr, badRequest, int, readBody, route, str } from './_lib/http.js'
+import { logNotice } from './_lib/notices.js'
 import { requireUserId } from './_lib/session.js'
-import { assertNoEventConflict, loadTeamState, requireOwner } from './_lib/teams.js'
+import { assertNoEventConflict, getTeam, loadTeamState, requireOwner } from './_lib/teams.js'
 
 /**
  * POST   /api/teams          — create a team; the creator is always the owner
@@ -87,14 +88,27 @@ export default route({
     // changing the event has to respect one-team-per-event too
     if (eventId) await assertNoEventConflict(userId, eventId, id)
 
-    await db`
+    // A court can't shrink below the people already on it (QA audit): the
+    // API took 3 → 2 on a three-person team. The roster trigger only guards
+    // seating someone, so the size gets its own check, in the same statement
+    // as the write so a join landing in between can't slip past it.
+    const updated = (await db`
       update teams set
         name       = coalesce(${name ?? null}, name),
         size       = coalesce(${size ?? null}, size),
         visibility = coalesce(${visibility ?? null}, visibility),
         updated_at = now()
       where id = ${id}
-    `
+        and (${size ?? null}::int is null
+             or ${size ?? null}::int >= 1 + (select count(*) from team_members m where m.team_id = ${id}))
+      returning id
+    `) as unknown[]
+    if (updated.length === 0) {
+      const [{ n }] = (await db`select count(*)::int as n from team_members where team_id = ${id}`) as { n: number }[]
+      throw badRequest(
+        `${n + 1} people are on this court, so it can't have fewer than ${n + 1} seats. Remove someone first.`,
+      )
+    }
     // These four are separately CLEARABLE, so coalesce can't express them:
     // absent means "leave alone", present-but-empty means "unset". A nested
     // tagged template as a parameter would be sent as a value, not SQL, so
@@ -136,8 +150,21 @@ export default route({
     const userId = await requireUserId(req)
     const id = teamId(req)
     await requireOwner(id, userId)
-    // the cascades on team_roles / team_members / join_requests do the rest
-    await sql()`delete from teams where id = ${id}`
+    const team = await getTeam(id)
+    const db = sql()
+    // Everyone with a stake hears about it: the roster, plus anyone holding a
+    // live invite or request, whose card would otherwise just stop existing.
+    // Read before the delete; the cascade takes the rows this is built from.
+    const affected = (await db`
+      select user_id::text as id from team_members where team_id = ${id}
+      union
+      select user_id::text from join_requests where team_id = ${id} and status = 'pending'
+    `) as { id: string }[]
+    await db.transaction([
+      logNotice(db, { kind: 'disbanded', label: team.name, actorId: userId, teamId: id, recipients: affected.map((r) => r.id) }),
+      // the cascades on team_roles / team_members / join_requests do the rest
+      db`delete from teams where id = ${id}`,
+    ])
     return loadTeamState(userId)
   },
 })

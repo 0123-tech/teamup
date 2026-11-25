@@ -1,12 +1,12 @@
-import { domainFor } from '../data/domains'
-import type { Team, TeamMember, TeamVisibility } from '../types'
+import { domainFor } from '../data/domains.js'
+import type { Team, TeamMember, TeamVisibility } from '../types.js'
 
 /**
  * Rendering-side team helpers. The RULES live in team-rules.ts, which is
  * dependency-free so the API can import and enforce them; this file adds the
  * parts that need the DOMAINS table and therefore can't be shared.
  */
-export * from './team-rules'
+export * from './team-rules.js'
 
 /**
  * The two kinds of court, in the words the screens use. One definition so the

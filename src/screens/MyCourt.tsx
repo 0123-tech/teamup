@@ -4,7 +4,9 @@ import { PersonAvatar } from '../components/PersonAvatar'
 import { CourtManager } from '../components/CourtManager'
 import { NewProjectModal } from '../components/NewProjectModal'
 import { XIcon } from '../components/Icons'
+import { ME_ID } from '../data/seed'
 import { useStore } from '../state/store'
+import type { Team, User } from '../types'
 
 /**
  * Court notices you've closed, as `<teamId>:<kind>`. Per device, like the
@@ -312,7 +314,117 @@ export function MyCourt({
         </section>
       )}
 
+      <CourtExit key={activeTeam.id} team={activeTeam} isOwner={isOwner} />
+
       {editing && <NewProjectModal editProject={activeTeam} onClose={() => setEditing(false)} />}
+    </div>
+  )
+}
+
+/**
+ * The way off a team. A member leaves; an owner can't just leave, because a
+ * team has exactly one owner, so they hand it to someone on it or disband it.
+ *
+ * The server always allowed all three; nothing on screen did, while the
+ * accept-an-invite warning told people to "disband it in MyCourt". Each is
+ * one tap to arm and a second to confirm, and each says who will be told:
+ * the server writes a notice for them in the same transaction (notice_log).
+ */
+function CourtExit({ team, isOwner }: { team: Team; isOwner: boolean }) {
+  const { leaveTeam, disbandTeam, transferOwnership, rosterOf, userById } = useStore()
+  const [arming, setArming] = useState<null | 'leave' | 'disband' | 'handover'>(null)
+  const [heir, setHeir] = useState('')
+  const others = rosterOf(team.id)
+    .filter((m) => m.status === 'confirmed' && m.userId !== ME_ID)
+    .map((m) => userById(m.userId))
+    .filter((u): u is User => !!u)
+  const owner = userById(team.ownerId)
+  const first = (u?: User) => u?.name.split(' ')[0] ?? 'They'
+  const heirUser = others.find((u) => u.id === heir)
+
+  if (arming === 'leave') {
+    return (
+      <div className="confirm-inline court-exit" role="alertdialog" aria-label={`Confirm leaving ${team.name}`}>
+        <span>
+          Leave <strong>{team.name}</strong>? {first(owner)} will be told, and you&apos;d need a new
+          invite or request to get back on.
+        </span>
+        <button className="btn ghost small" onClick={() => setArming(null)}>
+          Cancel
+        </button>
+        <button className="btn primary small danger" onClick={() => leaveTeam(team.id)}>
+          Leave team
+        </button>
+      </div>
+    )
+  }
+  if (arming === 'disband') {
+    return (
+      <div className="confirm-inline court-exit" role="alertdialog" aria-label={`Confirm disbanding ${team.name}`}>
+        <span>
+          Disband <strong>{team.name}</strong>?{' '}
+          {others.length > 0
+            ? `${others.map(first).join(', ')} will be told, and the team is gone for everyone. This can’t be undone.`
+            : 'Nobody else is on it. This can’t be undone.'}
+        </span>
+        <button className="btn ghost small" onClick={() => setArming(null)}>
+          Cancel
+        </button>
+        <button className="btn primary small danger" onClick={() => disbandTeam(team.id)}>
+          Disband
+        </button>
+      </div>
+    )
+  }
+  if (arming === 'handover') {
+    return (
+      <div className="confirm-inline court-exit" role="alertdialog" aria-label={`Hand over ${team.name}`}>
+        <span>
+          Hand <strong>{team.name}</strong> to{' '}
+          <select className="project-select" value={heir} onChange={(e) => setHeir(e.target.value)} aria-label="New owner">
+            <option value="">choose someone…</option>
+            {others.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+          {heirUser ? ` ${first(heirUser)} runs it from now on. You stay on the team.` : ''}
+        </span>
+        <button className="btn ghost small" onClick={() => setArming(null)}>
+          Cancel
+        </button>
+        <button
+          className="btn primary small"
+          disabled={!heirUser}
+          onClick={() => {
+            if (heirUser) transferOwnership(team.id, heirUser.id)
+            setArming(null)
+          }}
+        >
+          Hand over
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="court-exit-row">
+      {isOwner ? (
+        <>
+          {others.length > 0 && (
+            <button className="btn ghost small" onClick={() => setArming('handover')}>
+              Hand over team
+            </button>
+          )}
+          <button className="btn ghost small danger-text" onClick={() => setArming('disband')}>
+            Disband team
+          </button>
+        </>
+      ) : (
+        <button className="btn ghost small danger-text" onClick={() => setArming('leave')}>
+          Leave team
+        </button>
+      )}
     </div>
   )
 }
