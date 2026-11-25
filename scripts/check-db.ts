@@ -44,6 +44,7 @@ const TABLES = [
   'user_event_interest',
   'user_preferred_types',
   'events',
+  'opportunities',
   'courses',
   'teams',
   'team_roles',
@@ -54,6 +55,10 @@ const TABLES = [
   'threads',
   'thread_members',
   'messages',
+  // chat read marks; every team-state read selects from it
+  'thread_reads',
+  // the bell's record of departures, disbands and hand-overs; read on every sync
+  'notice_log',
 ]
 
 const present = new Set(
@@ -151,6 +156,12 @@ for (const [table, column] of [
   ['messages', 'team_id'],
   // Profile photos are stored here; PATCH /api/profile writes it on every save.
   ['users', 'photo_data'],
+  // The bell. Team state selects notices_seen_at and every request row's
+  // answered_at, and GET /api/events selects created_at: missing any of them
+  // 500s Home on load.
+  ['users', 'notices_seen_at'],
+  ['join_requests', 'answered_at'],
+  ['events', 'created_at'],
 ] as [string, string][]) {
   chk(`${table}.${column} exists`, columnTypes.has(`${table}.${column}`))
 }

@@ -1,13 +1,4 @@
-import type {
-  CampusEvent,
-  Interest,
-  JoinRequest,
-  Message,
-  Team,
-  TeamMember,
-  Thread,
-  User,
-} from '../types'
+import type { CampusEvent, Interest, JoinRequest, LoggedNotice, Message, Opportunity, Team, TeamMember, Thread, User } from '../types'
 
 /**
  * The single seam between the app and the backend.
@@ -301,6 +292,12 @@ export interface TeamState {
   saved: string[]
   threads: Thread[]
   messages: Message[]
+  /** ms each thread was last read, by thread id (opaque, like thread ids) */
+  readAt?: Record<string, number>
+  /** ms the bell was last opened */
+  noticesSeenAt?: number
+  /** bell notices for things that left no row behind */
+  logged?: LoggedNotice[]
 }
 
 const localizeState = (s: TeamState): TeamState => ({
@@ -316,8 +313,26 @@ const localizeState = (s: TeamState): TeamState => ({
   // thread ids are opaque here on purpose: a match thread's id is built from
   // both REAL ids in sorted order, so rewriting one to 'me' would produce a
   // name the server has never heard of
-  threads: s.threads.map((t) => ({ ...t, memberIds: t.memberIds.map(toLocal) })),
+  // createdBy too: left as a real id, "did I make this group?" compared it
+  // to 'me' and was never true
+  threads: s.threads.map((t) => ({
+    ...t,
+    memberIds: t.memberIds.map(toLocal),
+    createdBy: t.createdBy ? toLocal(t.createdBy) : undefined,
+  })),
   messages: s.messages.map((m) => ({ ...m, fromId: toLocal(m.fromId) })),
+  // Keyed by thread id and plain times: nothing to translate, but they have
+  // to be carried. This object is rebuilt field by field, and leaving these
+  // two out made read marks and the bell's seen time vanish on every load
+  // while the server stored them correctly.
+  readAt: s.readAt,
+  noticesSeenAt: s.noticesSeenAt,
+  // people in ME_ID space like everything else, or "did I leave?" never matches
+  logged: (s.logged ?? []).map((n) => ({
+    ...n,
+    actorId: n.actorId ? toLocal(n.actorId) : undefined,
+    subjectId: n.subjectId ? toLocal(n.subjectId) : undefined,
+  })),
 })
 
 /** everything the app needs in one round trip */
@@ -402,11 +417,12 @@ export async function openRequest(input: {
   return { ...localizeState(res), id: res.id }
 }
 
-export const answerRequest = async (id: string, accept: boolean): Promise<TeamState> =>
+/** `leaveTeamId`: the team at the same event you confirmed moving off */
+export const answerRequest = async (id: string, accept: boolean, leaveTeamId?: string): Promise<TeamState> =>
   localizeState(
     await call<TeamState>(`/requests?id=${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      body: JSON.stringify({ accept }),
+      body: JSON.stringify({ accept, ...(leaveTeamId ? { leaveTeamId } : {}) }),
     }),
   )
 
@@ -429,6 +445,14 @@ export const setInterest = async (
     }),
   )
 
+/** stamps a conversation read, at server time; answers with that time */
+export const markRead = async (threadId: string): Promise<{ threadId: string; readAt: number }> =>
+  call('/activity?kind=read', { method: 'PUT', body: JSON.stringify({ threadId }) })
+
+/** stamps the notification bell seen, at server time */
+export const markNoticesSeen = async (): Promise<{ noticesSeenAt: number }> =>
+  call('/activity?kind=notices', { method: 'PUT', body: JSON.stringify({}) })
+
 export const setSaved = async (userId: string, saved: boolean): Promise<TeamState> =>
   localizeState(
     await call<TeamState>('/activity?kind=saved', {
@@ -442,10 +466,11 @@ export const setSaved = async (userId: string, saved: boolean): Promise<TeamStat
  * instead of holding a second one with a locally minted id until the next
  * full sync.
  */
-export async function postMessage(threadId: string, text: string): Promise<Message> {
+/** `id` is the client's own (msg_…), so a retry can't post the message twice */
+export async function postMessage(threadId: string, text: string, id: string): Promise<Message> {
   const { message } = await call<{ message: Message }>('/activity?kind=message', {
     method: 'POST',
-    body: JSON.stringify({ threadId, text }),
+    body: JSON.stringify({ threadId, text, id }),
   })
   return { ...message, fromId: toLocal(message.fromId) }
 }
@@ -472,6 +497,15 @@ export const addToGroup = async (threadId: string, memberIds: string[]): Promise
     }),
   )
 
+/** the group's admin takes someone out; everyone else can only leave */
+export const removeFromGroup = async (threadId: string, userId: string): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/activity?kind=group', {
+      method: 'DELETE',
+      body: JSON.stringify({ threadId, userId: toServer(userId) }),
+    }),
+  )
+
 export const leaveGroup = async (threadId: string): Promise<TeamState> =>
   localizeState(
     await call<TeamState>('/activity?kind=group', {
@@ -480,7 +514,8 @@ export const leaveGroup = async (threadId: string): Promise<TeamState> =>
     }),
   )
 
-export async function fetchEvents(): Promise<CampusEvent[]> {
-  const { events } = await call<{ events: CampusEvent[] }>('/events')
-  return events
+/** both curated catalogs, in one round trip */
+export async function fetchEvents(): Promise<{ events: CampusEvent[]; opportunities: Opportunity[] }> {
+  const { events, opportunities } = await call<{ events: CampusEvent[]; opportunities?: Opportunity[] }>('/events')
+  return { events, opportunities: opportunities ?? [] }
 }

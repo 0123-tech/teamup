@@ -6,6 +6,7 @@ import { Avatar } from './Avatar'
 import { ChevronIcon, XIcon } from './Icons'
 import { ProfileSetup } from './ProfileSetup'
 import { SecuritySheet } from './SecuritySheet'
+import { useFocusTrap } from './useFocusTrap'
 
 /**
  * The settings hub: everything collected at signup is editable here at any
@@ -21,6 +22,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [theme, setTheme] = useTheme()
   const profile = profileStatus(me)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef)
 
   useEffect(() => {
     closeRef.current?.focus()
@@ -32,6 +35,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="sheet-backdrop setup-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="setup settings-hub"
         role="dialog"
         aria-modal="true"

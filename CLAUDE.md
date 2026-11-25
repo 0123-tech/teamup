@@ -21,7 +21,19 @@ npm run db:check    # does the database match the code? (dev branch)
 npm run check:api   # END-TO-END with real accounts against a running server
 npm run check:ui    # clicks Home's controls in a real browser, same server
 npm run check:setup # drives PROFILE SETUP in a browser, same server
+npm run check:trio  # THREE phones: match, chat, invite, request, accept, group
+npm run check:crowd # a crowd acting at once via the API; views vs DB each round
+npm run check:monkey   # random taps; fails on page errors, 5xx, frozen tabs
+npm run check:invariants  # read-only: states the team model says can't exist
 ```
+
+Prefix the browser and crowd checks with `OWN_SERVER=1` and they start their
+own `vercel dev` on :3100 (no `dev:api` needed) and restart it between rounds.
+**That restart is not optional for long runs**: under sustained load vercel
+dev starts a worker process per function and never reaps them. One 300-walk
+monkey run left 516 of them holding ~58 GB and froze the Mac. The checks stop
+or restart past `MAX_DEV_WORKERS` (default 40). Only one can hold :3100 at a
+time; a second refuses to start. Production doesn't do this.
 
 `npm run check:api` is the one that matters most for anything touching the
 API. It signs up four real accounts (seeding its own sign-in codes), matches
@@ -71,6 +83,13 @@ around). The column, the read and the write are all still there, and setup
 deliberately leaves the key OUT of its patch — `PATCH /api/profile` only
 rewrites that table when the key is present, so existing rows survive a save.
 `check:setup` still seeds two and still expects two afterwards.
+
+**And a third time**, one layer further in: chat read marks (`readAt`) and the
+bell's `noticesSeenAt` were stored and returned correctly by the server, and
+then dropped by `localizeState` in `src/api/client.ts`, which rebuilds the
+state object field by field. Every reload brought old messages back as
+unread. **A new field on `TeamState` has to be carried through
+`localizeState` too**; `check:api` now reads both back.
 
 The per-device twin of this is `profilePromptDismissed`, which is deliberately
 NOT on the user: it is localStorage (`teamup.profilePrompt.dismissed`), because
@@ -242,6 +261,18 @@ for your dance class, get nothing, and reasonably conclude the app only knew
 about CS. The picker lets you add a code as typed instead, which is the honest
 version of the same escape hatch.
 
+### Opportunities are a curated catalog, like events
+
+`db/opportunities.ts` is the source for the `opportunities` table, the way
+`db/events.ts` is for `events`; `db:push` upserts it and deletes rows no
+longer listed. Served by `GET /api/events` alongside the events (no 13th
+function). Rows past `closes_on` aren't served.
+
+It used to be an array in `src/data/seed.ts`, mostly invented (club nights,
+prize amounts, dates) behind a "Sample" chip. **Every entry must be real**,
+checked against the provider's page, with the date in a comment, same as
+events. The bell announces new listings and ones closing within 3 days.
+
 ---
 
 ## Ranking (`src/logic/matching.ts`)
@@ -327,6 +358,32 @@ Two traps:
   request, transferring ownership and creating a team all use
   `sql.transaction([...])`: half of any one of them is a broken team.
 
+### The bell reads rows, except when the row is gone
+
+Most notices are derived from rows that exist (`src/logic/notices.ts`): a
+pending invite IS its notice. That can't work for events that destroy their
+row, so those are written to **`notice_log`** by the API, inside the same
+transaction as the change, via `logNotice()` in `api/_lib/notices.ts`:
+
+| Event | Who hears |
+| --- | --- |
+| member leaves (or moves to another team at the same event) | the owner |
+| owner removes someone | the person removed |
+| owner disbands | the roster + anyone with a pending invite/request |
+| owner hands over | the new owner + the rest of the roster |
+| owner withdraws an invite | the invitee |
+| added to / removed from a group | that person |
+| owner changes your role on the court | you (a no-op drop says nothing) |
+
+Before this, a teammate walking out told nobody, and a withdrawn invite just
+vanished. `team_id` has no foreign key on purpose (the notice outlives a
+disbanded team), and `recipients` is a uuid array, so **no FK cascades it**:
+test scripts delete their own notice rows before their accounts.
+
+The leave / hand over / disband buttons live at the bottom of MyCourt
+(`CourtExit`). An owner can't just leave: one owner per team, so they hand it
+over or disband. `check:trio` walks all three and checks each bell.
+
 ### Chat is threads, scoped by membership
 
 - A **thread is a row** (`threads` + `thread_members`), for matches and groups
@@ -349,8 +406,26 @@ Two traps:
   to your threads; `POST ?kind=message` calls `assertThreadMember`.
 - **Group members must be connections** — people you matched with or share a
   team with (`connectionsOf` server-side, `connections` in the store).
+- **Only a group's admin removes people** (`groupAdmin` in `team-rules.ts`):
+  whoever made it, or the longest-standing member once they've left. Everyone
+  else can only leave. Both go through `DELETE ?kind=group`; a `userId` in the
+  body makes it a removal.
 - A thread needs two people: `threads_prune_trg` deletes one that drops below
   two members, which is also what makes deleting an account clean.
+- **Read marks are server-side** (`thread_reads`, written at server time by
+  `PUT /api/activity?kind=read`). `thread_id` has no foreign key on purpose:
+  an untouched match has a derived id and no `threads` row yet.
+
+### The bell is derived, not stored
+
+`src/logic/notices.ts` reads every notice off rows that already exist:
+invites, requests and their answers, new teammates, matches, people who want
+you, and events added in the last 30 days. Nothing is written per
+notification, so a withdrawn invite's notice disappears with it. The only
+stored state is `users.notices_seen_at`, and the timestamps that made it
+possible: `join_requests.answered_at`, `events.created_at`,
+`team_members.joined_at`, `interests.created_at`. Chat messages are left out
+on purpose; the Chat tab has its own badge.
 
 ### The user-id columns are real foreign keys
 
@@ -361,7 +436,10 @@ referential integrity is the database's job again. Two triggers back it up:
 - `team_members_guard_trg` — the owner is never a roster row, and a roster
   can't exceed `teams.size`. The API checks both for the error message, but
   its check is read-then-write, so two accepts arriving together could each
-  take the last seat.
+  take the last seat. **The trigger locks the team row (`for update`)** —
+  without it, it raced the same way (QA audit H3: 3 of 8 runs overfilled a
+  two-seat court; 0 of 8 with the lock). `PATCH /api/teams` separately
+  refuses shrinking `size` below the roster.
 - `threads_prune_trg` — above.
 
 `db/schema.sql` is applied one statement at a time, and the splitter in
@@ -470,6 +548,22 @@ is NOT the same as "no results for these filters", and it must never be shown
 as one — "nobody is here" and "we can't reach the server" are different things
 to tell a student, which is also why `backend: 'unavailable'` is a dead-end
 screen rather than an empty app.
+
+## Live updates are polling
+
+There's no push channel (Neon's http driver can't `LISTEN`; a realtime
+service is another vendor), so the store re-fetches `GET /api/state`: every
+4s while a chat is open (`setLiveFast`), every 15s otherwise, at once on
+returning to the tab or coming back online, never while hidden. People are
+re-fetched once a minute and **merged**, not replaced, so a class scope's
+extra people (`?class=`) survive it.
+
+A poll answer is dropped if any write started after it was asked for
+(`writes.seq` / `writes.inFlight` in `persist`): landing late, it would undo
+an optimistic change on screen. `syncState` keeps your own unsent messages
+(`status: 'sending' | 'failed'`), which aren't server rows yet. Messages are
+named by the client (`msg_…`) and inserted `on conflict do nothing`, so a
+retry after a lost response can't post twice.
 
 ## The render-loop trap (this froze the app once)
 

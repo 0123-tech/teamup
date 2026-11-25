@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { YOU_XY } from './CourtRing'
 import { domainFor } from '../data/domains'
 import { spotsOf } from '../logic/teams'
@@ -52,7 +53,9 @@ export function TeamCard({
    */
   linked?: boolean
 }) {
-  const { state, userById, requestJoin, myRequestFor, requestGate, answerRequest } = useStore()
+  const { state, userById, requestJoin, myRequestFor, requestGate, answerRequest, eventConflict } = useStore()
+  /** accepting would move you off another team at this event: asked first */
+  const [confirmMove, setConfirmMove] = useState(false)
   const openCourt = useOpenCourt()
   /** an invite to this court waiting on YOU — Accept / Decline replace Ask */
   const invite = state.requests.find(
@@ -68,6 +71,7 @@ export function TeamCard({
   const openRoles = spots.filter((s) => !s.member).map((s) => s.roleLabel)
   const seatsLeft = openRoles.length
   const event = team.eventId ? state.events.find((e) => e.id === team.eventId) : undefined
+  const clash = invite ? eventConflict(team.eventId, team.id) : undefined
   const context = event?.name ?? team.classCode
   const label = domainFor(team.type).label
   const kind = label.charAt(0).toUpperCase() + label.slice(1)
@@ -192,13 +196,49 @@ export function TeamCard({
             <p>
               <strong>{first ?? 'The owner'} invited you</strong> as {invite.roleLabel}
             </p>
+            {/* One team per event. A team you're ON, you can move off right
+                here (docs/team-model.md); one you RUN needs a hand-over or a
+                disband first, so Accept says so instead of failing. */}
+            {clash?.team.ownerId === ME_ID ? (
+              <p className="court-card-clash">
+                You run <strong>{clash.team.name}</strong> for this event. Hand it to a teammate or
+                disband it in MyCourt, then accept.
+              </p>
+            ) : confirmMove && clash ? (
+              <p className="court-card-clash">
+                You&apos;re on <strong>{clash.team.name}</strong> for this event. Accepting moves you
+                off it and onto {team.name}.
+              </p>
+            ) : null}
             <div>
-              <button className="btn primary" onClick={() => answerRequest(invite.id, true)}>
-                Accept invitation
-              </button>
-              <button className="btn ghost" onClick={() => answerRequest(invite.id, false)}>
-                Decline
-              </button>
+              {clash?.team.ownerId === ME_ID ? null : confirmMove && clash ? (
+                <>
+                  <button
+                    className="btn primary"
+                    onClick={() => {
+                      setConfirmMove(false)
+                      answerRequest(invite.id, true, clash.team.id)
+                    }}
+                  >
+                    Move to {team.name}
+                  </button>
+                  <button className="btn ghost" onClick={() => setConfirmMove(false)}>
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="btn primary"
+                  onClick={() => (clash ? setConfirmMove(true) : answerRequest(invite.id, true))}
+                >
+                  Accept invitation
+                </button>
+              )}
+              {!confirmMove && (
+                <button className="btn ghost" onClick={() => answerRequest(invite.id, false)}>
+                  Decline
+                </button>
+              )}
             </div>
           </div>
         ) : ask && ask.status !== 'declined' ? (

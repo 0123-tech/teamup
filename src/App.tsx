@@ -479,7 +479,16 @@ function Shell() {
       </header>
 
       <main className={`surface-${tab}`}>
-        {tab === 'home' && <Home goFind={() => setTab('find')} />}
+        {tab === 'home' && (
+          <Home
+            goFind={() => setTab('find')}
+            goCourt={() => setTab('court')}
+            goChat={(threadId) => {
+              setChatThread(threadId)
+              setTab('chat')
+            }}
+          />
+        )}
         {tab === 'find' && (
           <Find
             onInterested={(scored) =>
@@ -541,6 +550,9 @@ function Shell() {
         <MatchCelebration
           match={celebrating}
           onChat={() => {
+            // a match's id IS its thread id, so "Open chat" can open THAT
+            // conversation; it used to drop you on the list (check:trio)
+            setChatThread(celebrating.id)
             setCelebrating(null)
             setTab('chat')
           }}

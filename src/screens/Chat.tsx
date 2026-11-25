@@ -3,8 +3,9 @@ import { Avatar } from '../components/Avatar'
 import { PersonAvatar } from '../components/PersonAvatar'
 import { useOpenCourt } from '../state/court'
 import { BackIcon, SendIcon, UsersIcon, XIcon } from '../components/Icons'
+import { groupAdmin } from '../logic/team-rules'
 import { ME_ID, useStore } from '../state/store'
-import type { GroupChat, User } from '../types'
+import type { GroupChat, Message, User } from '../types'
 
 const GROUP_HUES = [212, 28, 158, 92]
 
@@ -35,15 +36,23 @@ export function Chat({
     createGroup,
     addToGroup,
     leaveGroup,
+    removeFromGroup,
     icebreakers,
     unreadByThread,
     markThreadRead,
+    setLiveFast,
   } = useStore()
   const [openId, setOpenId] = useState<string | null>(openThread ?? null)
   // consume the hand-off once, so leaving the thread doesn't reopen it
   useEffect(() => {
     if (openThread) onOpenedThread?.()
   }, [openThread, onOpenedThread])
+  // an open conversation polls every 4s, so replies arrive while you look
+  useEffect(() => {
+    if (!openId) return
+    setLiveFast(true)
+    return () => setLiveFast(false)
+  }, [openId, setLiveFast])
   const [creating, setCreating] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
   const [text, setText] = useState('')
@@ -109,7 +118,7 @@ export function Chat({
         <div className="messages" role="log" aria-live="polite">
           {messages.length === 0 && (
             <p className="empty-sub" style={{ margin: 'auto' }}>
-              You started {group.name}. Say something.
+              No messages in {group.name} yet. Say something.
             </p>
           )}
           {messages.map((m) => {
@@ -118,7 +127,7 @@ export function Chat({
             return (
               <div key={m.id} className={`bubble-wrap ${mine ? 'mine' : ''}`}>
                 {sender && <span className="bubble-sender">{sender.name.split(' ')[0]}</span>}
-                <p className={`bubble ${mine ? 'mine' : 'theirs'}`}>{m.text}</p>
+                <Bubble m={m} />
               </div>
             )
           })}
@@ -147,6 +156,15 @@ export function Chat({
           <GroupMembers
             group={group}
             onAdd={(ids) => addToGroup(group.id, ids)}
+            onRemove={(id, endsGroup) => {
+              removeFromGroup(group.id, id)
+              // with one person left the server deletes the group outright,
+              // so don't leave its sheet and thread open over nothing
+              if (endsGroup) {
+                setMembersOpen(false)
+                setOpenId(null)
+              }
+            }}
             onLeave={() => {
               leaveGroup(group.id)
               setMembersOpen(false)
@@ -206,9 +224,7 @@ export function Chat({
                 other={other}
               />
             ) : (
-              <p key={m.id} className={`bubble ${m.fromId === ME_ID ? 'mine' : 'theirs'}`}>
-                {m.text}
-              </p>
+              <Bubble key={m.id} m={m} />
             ),
           )}
           <div ref={endRef} />
@@ -241,7 +257,7 @@ export function Chat({
       <header className="screen-head row">
         <div>
           <h1>Chat</h1>
-          <p className="subtitle">Teammates and your groups</p>
+          <p className="subtitle">Your matches, invites and groups</p>
         </div>
         <button className="btn primary small" onClick={() => setCreating(true)}>
           New group
@@ -252,7 +268,7 @@ export function Chat({
         <div className="empty">
           <p>Nothing here yet</p>
           <p className="empty-sub">
-            Chats open when a teammate confirms, or start a group for your club or project.
+            Chats open when you match with someone, or start a group for your club or project.
           </p>
           <button className="btn primary" onClick={goFind}>
             Find teammates
@@ -292,7 +308,7 @@ export function Chat({
                   <div className="thread-text">
                     <strong>{u.name}</strong>
                     <span className="thread-last">
-                      {last ? (last.teamId ? `Court invite: ${teamById(last.teamId)?.name ?? last.text}` : last.text) : 'New teammate. Say hi.'}
+                      {last ? (last.teamId ? `Court invite: ${teamById(last.teamId)?.name ?? last.text}` : last.text) : 'You matched. Say hi.'}
                     </span>
                   </div>
                   {last ? (
@@ -451,15 +467,18 @@ function CreateGroup({
 function GroupMembers({
   group,
   onAdd,
+  onRemove,
   onLeave,
   onClose,
 }: {
   group: GroupChat
   onAdd: (ids: string[]) => void
+  /** `endsGroup`: they were the only other person, so the group goes too */
+  onRemove: (id: string, endsGroup: boolean) => void
   onLeave: () => void
   onClose: () => void
 }) {
-  const { state, userById } = useStore()
+  const { state, userById, connections } = useStore()
   const [adding, setAdding] = useState(false)
   /**
    * Leaving is destructive and irreversible — the thread and its whole
@@ -467,7 +486,27 @@ function GroupMembers({
    * single tap next to "Add people" is far too easy to hit by accident.
    */
   const [confirmLeave, setConfirmLeave] = useState(false)
-  const nonMembers = state.users.filter((u) => !group.memberIds.includes(u.id))
+  /** the member whose Remove is waiting on a second tap */
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
+
+  // Everyone, me included, in join order: the full thread row has both. The
+  // header used to say "You · created this group" to every member, whoever
+  // had actually made it.
+  const thread = state.threads.find((t) => t.id === group.id)
+  const joined = thread?.memberIds ?? [ME_ID, ...group.memberIds]
+  const admin = groupAdmin(thread?.createdBy, joined)
+  // the admin at the top, then join order (people added together tie, and
+  // the server breaks that by id, which would otherwise shuffle the maker)
+  const everyone = admin ? [admin, ...joined.filter((id) => id !== admin)] : joined
+  const iAmAdmin = admin === ME_ID
+  const madeIt = (id: string) => thread?.createdBy === id
+  // Only people you're connected to. This listed every account on campus,
+  // and the server refuses anyone else, so most taps on "Add" did nothing.
+  const addable = connections
+    .filter((id) => !everyone.includes(id))
+    .map((id) => userById(id))
+    .filter((u): u is User => !!u)
+  const endsGroup = everyone.length <= 2
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -495,27 +534,51 @@ function GroupMembers({
         </header>
         <div className="setup-body">
           <ul className="invite-list">
-            <li>
-              <div className="invite-row">
-                <Avatar name={state.me.name} photoUrl={state.me.photoUrl} size={36} />
-                <span className="invite-text">
-                  <strong>You</strong>
-                  <span>created this group</span>
-                </span>
-              </div>
-            </li>
-            {group.memberIds.map((id) => {
-              const u = userById(id)
+            {everyone.map((id) => {
+              const me = id === ME_ID
+              const u = me ? state.me : userById(id)
               if (!u) return null
+              const role = madeIt(id) ? 'Made this group' : id === admin ? 'Admin' : u.major
               return (
                 <li key={id}>
                   <div className="invite-row">
-                    <PersonAvatar user={u} size={36} />
+                    {me ? (
+                      <Avatar name={u.name} photoUrl={u.photoUrl} size={36} />
+                    ) : (
+                      <PersonAvatar user={u} size={36} />
+                    )}
                     <span className="invite-text">
-                      <strong>{u.name}</strong>
-                      <span>{u.major}</span>
+                      <strong>{me ? 'You' : u.name}</strong>
+                      <span>{role}</span>
                     </span>
+                    {iAmAdmin && !me && confirmRemove !== id && (
+                      <button className="btn ghost small danger-text" onClick={() => setConfirmRemove(id)}>
+                        Remove
+                      </button>
+                    )}
                   </div>
+                  {confirmRemove === id && (
+                    <div className="confirm-inline member-remove" role="alertdialog" aria-label={`Confirm removing ${u.name}`}>
+                      <span>
+                        Remove <strong>{u.name.split(' ')[0]}</strong>?{' '}
+                        {endsGroup
+                          ? 'A group needs two people, so this ends it.'
+                          : 'They can be added back later.'}
+                      </span>
+                      <button className="btn ghost small" onClick={() => setConfirmRemove(null)}>
+                        Cancel
+                      </button>
+                      <button
+                        className="btn primary small danger"
+                        onClick={() => {
+                          setConfirmRemove(null)
+                          onRemove(id, endsGroup)
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                 </li>
               )
             })}
@@ -526,22 +589,28 @@ function GroupMembers({
               <h4 className="skill-cluster-h" style={{ marginTop: 16 }}>
                 Add people
               </h4>
-              <ul className="invite-list">
-                {nonMembers.map((u) => (
-                  <li key={u.id}>
-                    <div className="invite-row">
-                      <PersonAvatar user={u} size={36} />
-                      <span className="invite-text">
-                        <strong>{u.name}</strong>
-                        <span>{u.major}</span>
-                      </span>
-                      <button className="btn ghost small" onClick={() => onAdd([u.id])}>
-                        Add
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              {addable.length === 0 ? (
+                <p className="sheet-commit">
+                  Everyone you&apos;ve matched with or share a team with is already here.
+                </p>
+              ) : (
+                <ul className="invite-list">
+                  {addable.map((u) => (
+                    <li key={u.id}>
+                      <div className="invite-row">
+                        <PersonAvatar user={u} size={36} />
+                        <span className="invite-text">
+                          <strong>{u.name}</strong>
+                          <span>{u.major}</span>
+                        </span>
+                        <button className="btn ghost small" onClick={() => onAdd([u.id])}>
+                          Add
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           ) : (
             <button className="btn ghost" style={{ marginTop: 14 }} onClick={() => setAdding(true)}>
@@ -579,6 +648,25 @@ function GroupMembers({
         </footer>
       </div>
     </div>
+  )
+}
+
+/**
+ * One message. Your own carries its delivery state until the server has it:
+ * faint while sending, and a failed one says so with a retry right under it.
+ */
+function Bubble({ m }: { m: Message }) {
+  const { retryMessage } = useStore()
+  const mine = m.fromId === ME_ID
+  return (
+    <>
+      <p className={`bubble ${mine ? 'mine' : 'theirs'} ${m.status ?? ''}`}>{m.text}</p>
+      {m.status === 'failed' && (
+        <button className="bubble-retry" onClick={() => retryMessage(m.id)}>
+          Not sent. Tap to retry.
+        </button>
+      )}
+    </>
   )
 }
 
@@ -622,7 +710,9 @@ function InviteBubble({
   return (
     <div className={`invite-bubble ${mine ? 'mine' : 'theirs'}`}>
       <span className="invite-kicker">Court invite</span>
-      <strong>{team?.name ?? fallback}</strong>
+      {/* a withdrawn invite to a private court can't see the court any more;
+          the message text is "Invited you to join X", so keep just the name */}
+      <strong>{team?.name ?? fallback.replace(/^Invited you to join /, '')}</strong>
       <span className="invite-status">{status}</span>
       {team && openCourt && (
         <button className="btn small invite-open" onClick={() => openCourt(team.id)}>

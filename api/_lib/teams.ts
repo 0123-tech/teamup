@@ -1,4 +1,4 @@
-import type { Interest, JoinRequest, Team, TeamMember } from '../../src/types.js'
+import type { Interest, JoinRequest, LoggedNotice, Team, TeamMember } from '../../src/types.js'
 import {
   afterDecline,
   canRequest,
@@ -7,6 +7,7 @@ import {
 } from '../../src/logic/team-rules.js'
 import { sql } from './db.js'
 import { ApiError, badRequest, notFound } from './http.js'
+import { noticesFor } from './notices.js'
 import { threadsFor, type Thread } from './threads.js'
 
 /**
@@ -27,6 +28,12 @@ export interface TeamState {
   /** chat threads this user belongs to, with their rosters */
   threads: Thread[]
   messages: { id: string; matchId: string; fromId: string; text: string; ts: number; teamId?: string }[]
+  /** ms the user last read each thread, keyed by thread id */
+  readAt: Record<string, number>
+  /** ms the user last opened the notification bell */
+  noticesSeenAt: number
+  /** bell notices for things that left no row behind (notice_log) */
+  logged: LoggedNotice[]
 }
 
 /**
@@ -43,10 +50,30 @@ export interface TeamState {
  */
 export async function loadTeamState(userId: string): Promise<TeamState> {
   const db = sql()
-  const [teamRows, roleRows, memberRows, requestRows, interestRows, savedRows, messageRows, threads] =
-    await Promise.all([
+  const [
+    teamRows,
+    requestRows,
+    interestRows,
+    savedRows,
+    messageRows,
+    threads,
+    readRows,
+    seenRows,
+    logged,
+  ] = await Promise.all([
+      // Roles and roster ride along per team, so only VISIBLE teams' rows are
+      // read. They were two separate selects over the whole of team_roles
+      // and team_members, filtered in JavaScript afterwards: 10,000 private
+      // courts nobody could see cost 30,000 rows on every load (QA audit).
       db`
-        select t.* from teams t
+        select t.*,
+               coalesce((select json_agg(r.role_label order by r.idx)
+                           from team_roles r where r.team_id = t.id), '[]') as role_list,
+               coalesce((select json_agg(json_build_object(
+                                  'user_id', m.user_id, 'role_label', m.role_label,
+                                  'status', m.status, 'joined_at', m.joined_at))
+                           from team_members m where m.team_id = t.id), '[]') as member_list
+          from teams t
         where t.owner_id = ${userId}
            or t.visibility = 'open'
            or exists (select 1 from team_members m where m.team_id = t.id and m.user_id = ${userId})
@@ -58,14 +85,18 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
                 and r.direction = 'invite' and r.status = 'pending'
            )
       `,
-      db`select team_id, idx, role_label from team_roles order by team_id, idx`,
-      db`select team_id, user_id, role_label, status from team_members`,
       db`
         select * from join_requests
         where user_id = ${userId}
            or team_id in (select id from teams where owner_id = ${userId})
       `,
-      db`select from_id, to_id, choice from interests where from_id = ${userId} or to_id = ${userId}`,
+      // Your own swipes, and only the YES swipes aimed at you. 'later' is a
+      // private demote: it used to ride along in the other person's state,
+      // where nothing showed it but anyone could read it (QA audit H6).
+      db`
+        select from_id, to_id, choice, created_at from interests
+         where from_id = ${userId} or (to_id = ${userId} and choice = 'yes')
+      `,
       db`select saved_user_id from saved_people where user_id = ${userId}`,
       db`
         select id, thread_id, from_id, body, created_at, team_id from messages
@@ -73,14 +104,10 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
          order by created_at
       `,
       threadsFor(userId),
+      db`select thread_id, read_at from thread_reads where user_id = ${userId}`,
+      db`select notices_seen_at from users where id = ${userId}`,
+      noticesFor(userId),
     ])
-
-  const roles = new Map<string, string[]>()
-  for (const r of roleRows as { team_id: string; role_label: string }[]) {
-    const list = roles.get(r.team_id) ?? []
-    list.push(r.role_label)
-    roles.set(r.team_id, list)
-  }
 
   interface TeamRow {
     id: string
@@ -94,6 +121,8 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
     deadline: string | null
     blurb: string | null
     owner_role: string | null
+    role_list: string[]
+    member_list: { user_id: string; role_label: string; status: string; joined_at: string }[]
   }
 
   const teams: Team[] = (teamRows as TeamRow[]).map((t) => ({
@@ -102,7 +131,7 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
     name: t.name,
     type: t.type as Team['type'],
     size: t.size,
-    roles: roles.get(t.id) ?? [],
+    roles: t.role_list,
     visibility: t.visibility as Team['visibility'],
     eventId: t.event_id ?? undefined,
     classCode: t.class_code ?? undefined,
@@ -111,24 +140,26 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
     ownerRole: t.owner_role ?? undefined,
   }))
 
-  const visible = new Set(teams.map((t) => t.id))
-
   return {
     teams,
-    members: (memberRows as { team_id: string; user_id: string; role_label: string; status: string }[])
-      .filter((m) => visible.has(m.team_id))
-      .map((m) => ({
-        teamId: m.team_id,
+    members: (teamRows as TeamRow[]).flatMap((t) =>
+      t.member_list.map((m) => ({
+        teamId: t.id,
         userId: m.user_id,
         roleLabel: m.role_label,
         status: m.status as TeamMember['status'],
+        joinedAt: new Date(m.joined_at).getTime(),
       })),
+    ),
     requests: (requestRows as Record<string, unknown>[]).map(toRequest),
-    interests: (interestRows as { from_id: string; to_id: string; choice: string }[]).map((i) => ({
-      fromId: i.from_id,
-      toId: i.to_id,
-      choice: i.choice as Interest['choice'],
-    })),
+    interests: (interestRows as { from_id: string; to_id: string; choice: string; created_at: string }[]).map(
+      (i) => ({
+        fromId: i.from_id,
+        toId: i.to_id,
+        choice: i.choice as Interest['choice'],
+        ts: new Date(i.created_at).getTime(),
+      }),
+    ),
     saved: (savedRows as { saved_user_id: string }[]).map((s) => s.saved_user_id),
     threads,
     messages: (messageRows as {
@@ -146,6 +177,11 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
       ts: new Date(m.created_at).getTime(),
       ...(m.team_id ? { teamId: m.team_id } : {}),
     })),
+    readAt: Object.fromEntries(
+      (readRows as { thread_id: string; read_at: string }[]).map((r) => [r.thread_id, new Date(r.read_at).getTime()]),
+    ),
+    noticesSeenAt: new Date((seenRows as { notices_seen_at: string }[])[0]?.notices_seen_at ?? 0).getTime(),
+    logged,
   }
 }
 
@@ -159,6 +195,8 @@ const toRequest = (r: Record<string, unknown>): JoinRequest => ({
   attempts: Number(r.attempts),
   blockedUntil: r.blocked_until ? new Date(r.blocked_until as string).getTime() : undefined,
   exhausted: (r.exhausted as boolean) || undefined,
+  createdAt: r.created_at ? new Date(r.created_at as string).getTime() : undefined,
+  answeredAt: r.answered_at ? new Date(r.answered_at as string).getTime() : undefined,
 })
 
 // --------------------------------------------------------------- lookups
@@ -241,14 +279,19 @@ async function myWorld(userId: string) {
  * One team per EVENT, owned or joined. Enforced here and not merely warned
  * about in the UI — the warning is a courtesy, this is the rule.
  */
+/** the team this person is already on (or owns) for this event, if any */
+export async function eventConflict(userId: string, eventId: string | undefined, exceptTeamId?: string) {
+  if (!eventId) return undefined
+  const { teams, members } = await myWorld(userId)
+  return conflictForEvent(teams, members, userId, eventId, exceptTeamId)
+}
+
 export async function assertNoEventConflict(
   userId: string,
   eventId: string | undefined,
   exceptTeamId?: string,
 ): Promise<void> {
-  if (!eventId) return
-  const { teams, members } = await myWorld(userId)
-  const conflict = conflictForEvent(teams, members, userId, eventId, exceptTeamId)
+  const conflict = await eventConflict(userId, eventId, exceptTeamId)
   if (conflict) {
     throw badRequest(
       `You're already on "${conflict.team.name}" for this event. Leave it first` +
@@ -283,6 +326,7 @@ export async function applyDecline(request: JoinRequest): Promise<void> {
   await sql()`
     update join_requests set
       status = 'declined',
+      answered_at = now(),
       blocked_until = ${next.blockedUntil ? new Date(next.blockedUntil).toISOString() : null},
       exhausted = ${next.exhausted ?? false}
     where id = ${request.id}
