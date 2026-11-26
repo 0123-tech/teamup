@@ -78,7 +78,10 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
                            from team_members m where m.team_id = t.id), '[]') as member_list
           from teams t
         where t.owner_id = ${userId}
-           or t.visibility = 'open'
+           -- open to browse, within your own cohort (api/_lib/review.ts)
+           or (t.visibility = 'open' and exists (
+                 select 1 from users o where o.id = t.owner_id
+                    and o.cohort = (select cohort from users where id = ${userId})))
            or exists (select 1 from team_members m where m.team_id = t.id and m.user_id = ${userId})
            -- a private court you've been invited to: you can't answer an
            -- invite to a team you aren't allowed to see
