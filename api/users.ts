@@ -57,12 +57,14 @@ export default route({
           select u.id from users u
           join user_classes c on c.user_id = u.id and c.visible and c.code = ${classCode}
           where u.id <> ${me} and u.open_to_join
+            and u.cohort = (select cohort from users where id = ${me})
           order by u.last_active_at desc
           limit ${limit}
         `
       : await db`
           select id from users
           where id <> ${me} and open_to_join
+            and cohort = (select cohort from users where id = ${me})
           order by last_active_at desc
           limit ${limit}
         `
@@ -107,7 +109,13 @@ export default route({
     const hidden = await hiddenFrom(me)
     const ids = new Set((rows as { id: string }[]).map((r) => r.id).filter((id) => !hidden.has(id)))
     for (const k of known) if (k.id !== me && (k.shared || !hidden.has(k.id))) ids.add(k.id)
-    const users = await loadUsers([...ids])
+    // Never across cohorts: App Review's sandbox and the real campus don't
+    // see each other, even through an open team's roster (review.ts).
+    const sameCohort = (await db`
+      select id from users where id = any(${[...ids]}::uuid[])
+         and cohort = (select cohort from users where id = ${me})
+    `) as { id: string }[]
+    const users = await loadUsers(sameCohort.map((r) => r.id))
     // and someone kept only for a shared team or group is sent as not open
     // to join, which is what every discovery screen filters on, so they draw
     // on the court and in the group but never come up to swipe on

@@ -109,7 +109,9 @@ function Gate({
     }
     // The server checks this too — this copy is here so the user finds out
     // before a round trip, not because the client is trusted.
-    if (!/^[^\s@]+@uci\.edu$/i.test(email.trim())) {
+    // (@teamup.invalid is App Review's sandbox account, api/_lib/review.ts;
+    // the server admits only the one configured address)
+    if (!/^[^\s@]+@(uci\.edu|teamup\.invalid)$/i.test(email.trim())) {
       setError('TeamUp is UCI-only for now. Use your @uci.edu email.')
       return
     }

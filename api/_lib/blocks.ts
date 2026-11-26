@@ -24,10 +24,17 @@ export async function hiddenFrom(me: string): Promise<Set<string>> {
   return new Set(rows.map((r) => r.id))
 }
 
+/**
+ * A block either way, or two different cohorts: App Review's sandbox and the
+ * real campus are as unreachable to each other as a blocked pair (review.ts).
+ */
 export async function isHiddenPair(a: string, b: string): Promise<boolean> {
   const rows = (await sql()`
     select 1 from blocks
      where (blocker_id = ${a} and blocked_id = ${b}) or (blocker_id = ${b} and blocked_id = ${a})
+    union all
+    select 1 from users x join users y on y.id = ${b}
+     where x.id = ${a} and x.cohort <> y.cohort
   `) as unknown[]
   return rows.length > 0
 }
