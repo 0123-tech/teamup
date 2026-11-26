@@ -723,3 +723,57 @@ create table if not exists opportunities (
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+-- Blocks. One row per person you've blocked; the effect is SYMMETRIC (see
+-- api/_lib/blocks.ts): neither side sees the other in Find, their 1:1 chat
+-- disappears for both, and neither can swipe on, invite, request, message or
+-- group-add the other. Shared teams and groups are left alone; leaving is
+-- the way out of those, and a blocked person's group messages are hidden
+-- from the blocker only. The App Store requires this for an app where
+-- strangers message each other (guideline 1.2).
+create table if not exists blocks (
+  blocker_id uuid        not null references users (id) on delete cascade,
+  blocked_id uuid        not null references users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id),
+  check (blocker_id <> blocked_id)
+);
+
+create index if not exists blocks_blocked_idx on blocks (blocked_id);
+
+-- Reports, for a person to look at. Both user columns are `set null` rather
+-- than cascade: a report has to outlive the account it's about (deleting
+-- yourself must not delete the evidence against you), and the name is
+-- snapshotted for the same reason. `evidence` is the recent conversation the
+-- report was filed from, copied, because the messages themselves can go.
+create table if not exists reports (
+  id            text        primary key,
+  reporter_id   uuid        references users (id) on delete set null,
+  reported_id   uuid        references users (id) on delete set null,
+  reported_name text        not null,
+  reason        text        not null check (reason in ('spam', 'harassment', 'inappropriate', 'fake', 'other')),
+  details       text,
+  thread_id     text,
+  evidence      jsonb       not null default '[]',
+  status        text        not null default 'open' check (status in ('open', 'actioned', 'dismissed')),
+  created_at    timestamptz not null default now()
+);
+
+create index if not exists reports_open_idx on reports (created_at) where status = 'open';
+
+-- Push tokens: one row per device that said yes to notifications. A device
+-- belongs to whoever signed in on it last (the upsert moves it), and signing
+-- out deletes it, so a shared phone never shows one student another's chats.
+-- `env` is which APNs host accepted it: Xcode builds get sandbox tokens,
+-- TestFlight and App Store builds production ones, and the sender learns
+-- which by trying (api/_lib/push.ts).
+create table if not exists push_tokens (
+  token        text        primary key,
+  user_id      uuid        not null references users (id) on delete cascade,
+  platform     text        not null default 'ios' check (platform in ('ios')),
+  env          text        not null default 'production' check (env in ('production', 'sandbox')),
+  created_at   timestamptz not null default now(),
+  last_seen_at timestamptz not null default now()
+);
+
+create index if not exists push_tokens_user_idx on push_tokens (user_id);

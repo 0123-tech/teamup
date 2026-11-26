@@ -868,3 +868,13 @@ html[data-theme='dark'] .notice-cal-day {
 html[data-theme='dark'] .handover-person.on {
   border-color: var(--tint);
 }
+
+/* the light theme's brick red is 2.6:1 on the dark sheets; a lifted red for
+   every destructive text action (Just block, Disband, Leave) */
+html[data-theme='dark'] .danger-text {
+  color: #ff8d7f !important;
+}
+html[data-theme='dark'] .composer-blocked,
+html[data-theme='dark'] .flow-blocked {
+  color: #ff8d7f;
+}

@@ -1,3 +1,4 @@
+import { BLOCKED_MESSAGE, findBlocked } from '../logic/content-filter'
 import { useState, type ComponentType } from 'react'
 import { domainFor } from '../data/domains'
 import { CLASS_CHIPS, PROJECT_TEMPLATES } from '../data/seed'
@@ -86,7 +87,11 @@ export function NewProjectModal({
       return [...cur, r]
     })
 
+  // said before submitting: create and edit are fire-and-forget, so a
+  // server refusal would just make the change quietly not happen
+  const blocked = !!findBlocked(name, 'public') || !!findBlocked(blurb, 'public')
   const submit = () => {
+    if (blocked) return
     const common = {
       name: name.trim() || template.defaultName,
       size: teamSize,
@@ -243,8 +248,13 @@ export function NewProjectModal({
           />
         </label>
 
+        {blocked && (
+          <p className="error" role="alert">
+            {BLOCKED_MESSAGE}
+          </p>
+        )}
         <div className="sheet-buttons">
-          <button className="btn primary" onClick={submit}>
+          <button className="btn primary" onClick={submit} disabled={blocked}>
             {editProject ? 'Save changes' : 'Create court'}
           </button>
           <button className="btn ghost" onClick={onClose}>

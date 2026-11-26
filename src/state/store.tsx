@@ -26,6 +26,7 @@ import {
   type ReactNode,
 } from 'react'
 import * as backend from '../api/client'
+import { stopPushForThisDevice } from '../push'
 import { BLANK_ME, ICEBREAKERS, ME_ID } from '../data/seed'
 import {
   afterDecline,
@@ -90,6 +91,9 @@ interface State {
   interests: Interest[]
   /** private bookmark list. Not a signal, not a handshake, nobody sees it. */
   saved: string[]
+  /** people I've blocked. The server hides the pair from each other; this
+   *  list is what Settings shows to unblock. */
+  blocked: string[]
 
   /** chat threads I belong to, as the server has them */
   threads: Thread[]
@@ -160,6 +164,7 @@ const initialState: State = {
   activeTeamId: '',
   interests: [],
   saved: [],
+  blocked: [],
   threads: [],
   messages: [],
   groups: [],
@@ -196,6 +201,7 @@ type Action =
   | { type: 'updateMe'; patch: Partial<User> }
   | { type: 'setInterest'; userId: string; choice: Interest['choice'] | null }
   | { type: 'toggleSaved'; userId: string }
+  | { type: 'setBlocked'; userId: string; blocked: boolean }
   | { type: 'createTeam'; team: Team }
   | { type: 'updateTeam'; id: string; patch: TeamPatch }
   | { type: 'disbandTeam'; id: string }
@@ -245,6 +251,24 @@ function reducer(state: State, action: Action): State {
         interests: action.choice
           ? [...rest, { fromId: ME_ID, toId: action.userId, choice: action.choice }]
           : rest,
+      }
+    }
+
+    case 'setBlocked': {
+      if (!action.blocked) return { ...state, blocked: state.blocked.filter((id) => id !== action.userId) }
+      // Gone from everything at once, ahead of the server: out of discovery
+      // (openToJoin is what every discovery screen reads), no swipes either
+      // way, no bookmark, no 1:1. syncState then lands the server's version.
+      const other = (t: Thread) => t.kind === 'match' && t.memberIds.includes(action.userId)
+      const gone = new Set(state.threads.filter(other).map((t) => t.id))
+      return {
+        ...state,
+        blocked: [...new Set([...state.blocked, action.userId])],
+        users: state.users.map((u) => (u.id === action.userId ? { ...u, openToJoin: false } : u)),
+        interests: state.interests.filter((i) => i.fromId !== action.userId && i.toId !== action.userId),
+        saved: state.saved.filter((id) => id !== action.userId),
+        threads: state.threads.filter((t) => !gone.has(t.id)),
+        messages: state.messages.filter((m) => !gone.has(m.matchId) && m.fromId !== action.userId),
       }
     }
 
@@ -486,6 +510,7 @@ function reducer(state: State, action: Action): State {
               ? Math.max(state.noticesSeenAt, next.noticesSeenAt)
               : next.noticesSeenAt,
         logged: next.logged ?? state.logged,
+        blocked: next.blocked ?? state.blocked,
         groups: next.threads
           .filter((t) => t.kind === 'group')
           .map((t) => ({
@@ -565,6 +590,17 @@ interface StoreApi {
   setInterest: (userId: string, choice: Interest['choice'] | null) => void
   /** private bookmark. Needs no team and tells nobody. */
   toggleSaved: (userId: string) => void
+  /** delete the account for good; needs an authenticator code if enrolled */
+  deleteAccount: (totp?: string) => Promise<void>
+  /** block or unblock. They're never told. */
+  setBlocked: (userId: string, blocked: boolean) => void
+  /**
+   * Awaits the server, so the sheet can say it was sent or show the error.
+   * Resolves to `apply`, which lands the result on screen: called when the
+   * sheet closes, because a block removes the very chat the sheet is open
+   * over, and applying it at once unmounted the "Report sent" confirmation.
+   */
+  report: (input: backend.ReportInput) => Promise<() => void>
 
   // ----------------------------------------------------------------- teams
   /** teams you own or are on */
@@ -893,7 +929,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [backendReady],
   )
 
+  /** rejects with the server's reason (a wrong code); reloads on success */
+  const deleteAccount = useCallback(async (totp?: string) => {
+    await backend.deleteAccount(totp)
+    window.location.reload()
+  }, [])
+
   const signOut = useCallback(async () => {
+    // before the session goes: forgetting the device needs it, and a phone
+    // that kept its token would keep showing this account's chats
+    await stopPushForThisDevice()
     if (stateRef.current.backend === 'live') await backend.signOut().catch(() => {})
     window.location.reload()
   }, [])
@@ -958,6 +1003,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [persist],
   )
+  const setBlocked = useCallback(
+    (userId: string, blocked: boolean) => {
+      dispatch({ type: 'setBlocked', userId, blocked })
+      void persist(() => backend.setBlocked(userId, blocked), 'setBlocked').then(() => {
+        // an unblock brings them back to Find, which the people list (polled
+        // once a minute) won't do on its own until then
+        if (!blocked) backend.fetchUsers().then((users) => dispatch({ type: 'mergeUsers', users })).catch(() => {})
+      })
+    },
+    [persist],
+  )
+  const report = useCallback(async (input: backend.ReportInput) => {
+    const next = await backend.sendReport(input)
+    return () => {
+      if (input.block) dispatch({ type: 'setBlocked', userId: input.userId, blocked: true })
+      dispatch({ type: 'syncState', state: next })
+    }
+  }, [])
   const setActiveTeam = useCallback((id: string) => {
     dispatch({ type: 'setActiveTeam', id })
   }, [])
@@ -1113,6 +1176,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       setInterest,
       toggleSaved,
+      setBlocked,
+      report,
+      deleteAccount,
 
       myTeams: mine,
       activeTeam,
@@ -1310,6 +1376,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     markMatchSeen,
     setScope,
     toggleSaved,
+    setBlocked,
+    report,
+    deleteAccount,
     setActiveTeam,
     dismissProfilePrompt,
     openCourtFlow,

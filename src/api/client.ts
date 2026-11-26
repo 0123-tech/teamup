@@ -195,6 +195,12 @@ export async function signOut(): Promise<void> {
   }
 }
 
+/** permanent. `totp` is required when an authenticator is enrolled */
+export async function deleteAccount(totp?: string): Promise<void> {
+  await call('/profile', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE', totp }) })
+  setToken(null)
+}
+
 /** partial update; only the keys you pass are touched */
 /** upload a profile photo; returns the `photo:` reference now on your profile */
 export const uploadPhoto = (photoData: string): Promise<{ photoUrl: string }> =>
@@ -298,6 +304,8 @@ export interface TeamState {
   noticesSeenAt?: number
   /** bell notices for things that left no row behind */
   logged?: LoggedNotice[]
+  /** people I've blocked */
+  blocked?: string[]
 }
 
 const localizeState = (s: TeamState): TeamState => ({
@@ -333,6 +341,9 @@ const localizeState = (s: TeamState): TeamState => ({
     actorId: n.actorId ? toLocal(n.actorId) : undefined,
     subjectId: n.subjectId ? toLocal(n.subjectId) : undefined,
   })),
+  // carried like readAt above: left out, Settings' blocked list would come
+  // back empty on every load while the server still blocked them
+  blocked: (s.blocked ?? []).map(toLocal),
 })
 
 /** everything the app needs in one round trip */
@@ -458,6 +469,44 @@ export const setSaved = async (userId: string, saved: boolean): Promise<TeamStat
     await call<TeamState>('/activity?kind=saved', {
       method: 'PUT',
       body: JSON.stringify({ userId: toServer(userId), saved }),
+    }),
+  )
+
+/** this device wants the signed-in account's notifications (src/push.ts) */
+export const savePushToken = async (token: string): Promise<void> => {
+  await call('/activity?kind=push', { method: 'PUT', body: JSON.stringify({ token }) })
+}
+
+/** signing out on this device: stop sending here */
+export const forgetPushToken = async (token: string): Promise<void> => {
+  await call('/activity?kind=push', { method: 'DELETE', body: JSON.stringify({ token }) })
+}
+
+export const setBlocked = async (userId: string, blocked: boolean): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/activity?kind=block', {
+      method: 'PUT',
+      body: JSON.stringify({ userId: toServer(userId), blocked }),
+    }),
+  )
+
+export type ReportReason = 'spam' | 'harassment' | 'inappropriate' | 'fake' | 'other'
+
+export interface ReportInput {
+  userId: string
+  reason: ReportReason
+  details?: string
+  /** the chat it was filed from: its recent messages go along as evidence */
+  threadId?: string
+  /** block them in the same step */
+  block?: boolean
+}
+
+export const sendReport = async (input: ReportInput): Promise<TeamState> =>
+  localizeState(
+    await call<TeamState>('/activity?kind=report', {
+      method: 'POST',
+      body: JSON.stringify({ ...input, userId: toServer(input.userId) }),
     }),
   )
 

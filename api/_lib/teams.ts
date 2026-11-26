@@ -34,6 +34,8 @@ export interface TeamState {
   noticesSeenAt: number
   /** bell notices for things that left no row behind (notice_log) */
   logged: LoggedNotice[]
+  /** people THIS user has blocked, for Settings' unblock list */
+  blocked: string[]
 }
 
 /**
@@ -60,6 +62,7 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
     readRows,
     seenRows,
     logged,
+    blockRows,
   ] = await Promise.all([
       // Roles and roster ride along per team, so only VISIBLE teams' rows are
       // read. They were two separate selects over the whole of team_roles
@@ -107,7 +110,25 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
       db`select thread_id, read_at from thread_reads where user_id = ${userId}`,
       db`select notices_seen_at from users where id = ${userId}`,
       noticesFor(userId),
+      db`
+        select blocker_id, blocked_id from blocks
+         where blocker_id = ${userId} or blocked_id = ${userId}
+      `,
     ])
+
+  // A block hides the pair from each other in both directions (blocks.ts).
+  // Filtered here, at the one place every screen's data comes from, rather
+  // than per screen: a screen that forgot would show the person again.
+  const blocks = blockRows as { blocker_id: string; blocked_id: string }[]
+  const blocked = blocks.filter((b) => b.blocker_id === userId).map((b) => b.blocked_id)
+  const hidden = new Set(blocks.map((b) => (b.blocker_id === userId ? b.blocked_id : b.blocker_id)))
+  const mine = new Set(blocked)
+  // a 1:1 thread goes for both sides; a shared group stays, minus what the
+  // people I blocked say in it
+  const visibleThreads = threads.filter(
+    (t) => t.kind !== 'match' || !t.memberIds.some((id) => id !== userId && hidden.has(id)),
+  )
+  const threadIds = new Set(visibleThreads.map((t) => t.id))
 
   interface TeamRow {
     id: string
@@ -125,7 +146,18 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
     member_list: { user_id: string; role_label: string; status: string; joined_at: string }[]
   }
 
-  const teams: Team[] = (teamRows as TeamRow[]).map((t) => ({
+  // An open team run by someone on the other side of a block isn't offered
+  // to browse. One you're already on (or invited to) stays: leaving it is a
+  // separate, deliberate step.
+  const shownRows = (teamRows as TeamRow[]).filter(
+    (t) =>
+      !hidden.has(t.owner_id) ||
+      t.member_list.some((m) => m.user_id === userId) ||
+      (requestRows as { team_id: string; user_id: string }[]).some(
+        (r) => r.team_id === t.id && r.user_id === userId,
+      ),
+  )
+  const teams: Team[] = shownRows.map((t) => ({
     id: t.id,
     ownerId: t.owner_id,
     name: t.name,
@@ -142,7 +174,7 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
 
   return {
     teams,
-    members: (teamRows as TeamRow[]).flatMap((t) =>
+    members: shownRows.flatMap((t) =>
       t.member_list.map((m) => ({
         teamId: t.id,
         userId: m.user_id,
@@ -152,7 +184,9 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
       })),
     ),
     requests: (requestRows as Record<string, unknown>[]).map(toRequest),
-    interests: (interestRows as { from_id: string; to_id: string; choice: string; created_at: string }[]).map(
+    interests: (interestRows as { from_id: string; to_id: string; choice: string; created_at: string }[])
+      .filter((i) => !hidden.has(i.from_id === userId ? i.to_id : i.from_id))
+      .map(
       (i) => ({
         fromId: i.from_id,
         toId: i.to_id,
@@ -160,8 +194,8 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
         ts: new Date(i.created_at).getTime(),
       }),
     ),
-    saved: (savedRows as { saved_user_id: string }[]).map((s) => s.saved_user_id),
-    threads,
+    saved: (savedRows as { saved_user_id: string }[]).map((s) => s.saved_user_id).filter((id) => !hidden.has(id)),
+    threads: visibleThreads,
     messages: (messageRows as {
       id: string
       thread_id: string
@@ -169,7 +203,9 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
       body: string
       created_at: string
       team_id: string | null
-    }[]).map((m) => ({
+    }[])
+      .filter((m) => threadIds.has(m.thread_id) && !mine.has(m.from_id))
+      .map((m) => ({
       id: m.id,
       matchId: m.thread_id,
       fromId: m.from_id,
@@ -182,6 +218,7 @@ export async function loadTeamState(userId: string): Promise<TeamState> {
     ),
     noticesSeenAt: new Date((seenRows as { notices_seen_at: string }[])[0]?.notices_seen_at ?? 0).getTime(),
     logged,
+    blocked,
   }
 }
 

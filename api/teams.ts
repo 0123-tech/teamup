@@ -1,6 +1,8 @@
 import { sql } from './_lib/db.js'
 import { arr, badRequest, int, readBody, route, str } from './_lib/http.js'
+import { assertClean } from './_lib/filter.js'
 import { logNotice } from './_lib/notices.js'
+import { firstName, nameOf, push } from './_lib/push.js'
 import { requireUserId } from './_lib/session.js'
 import { assertNoEventConflict, getTeam, loadTeamState, requireOwner } from './_lib/teams.js'
 
@@ -26,6 +28,7 @@ export default route({
   POST: async (req) => {
     const userId = await requireUserId(req)
     const body = readBody(req)
+    assertClean(body, 'public')
 
     const name = str(body, 'name', { max: 60, required: true })!
     const type = str(body, 'type', { max: 30, required: true })!
@@ -68,6 +71,7 @@ export default route({
     const id = teamId(req)
     await requireOwner(id, userId)
     const body = readBody(req)
+    assertClean(body, 'public')
     const db = sql()
 
     const name = str(body, 'name', { max: 60 })
@@ -165,6 +169,10 @@ export default route({
       // the cascades on team_roles / team_members / join_requests do the rest
       db`delete from teams where id = ${id}`,
     ])
+    await push(
+      affected.map((r) => r.id).filter((id) => id !== userId),
+      { title: team.name, body: `${firstName(await nameOf(userId))} disbanded the team.`, link: { kind: 'home' } },
+    )
     return loadTeamState(userId)
   },
 })

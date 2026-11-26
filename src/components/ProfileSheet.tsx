@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ME_ID } from '../data/seed'
 import type { Scored } from '../logic/matching'
 import { spotsOf } from '../logic/teams'
 import { useStore } from '../state/store'
 import { Avatar, avatarHueFor } from './Avatar'
 import { StarIcon, XIcon } from './Icons'
+import { ReportSheet } from './ReportSheet'
 import { TeamCard } from './TeamCard'
 
 /**
@@ -35,6 +36,7 @@ export function ProfileSheet({
   onClose: () => void
 }) {
   const { user, percent, why, wantsYou } = scored
+  const [reporting, setReporting] = useState(false)
   const {
     state,
     activeTeam,
@@ -278,6 +280,9 @@ export function ProfileSheet({
               {first} is on {onMine.join(' and ')}.
             </p>
           )}
+          <button className="ps-report" onClick={() => setReporting(true)}>
+            Report or block {first}
+          </button>
         </div>
 
         <div className="ps-actions">
@@ -333,6 +338,13 @@ export function ProfileSheet({
           </div>
         </div>
       </div>
+      {reporting && (
+        <ReportSheet
+          user={user}
+          onDone={(blocked) => blocked && onClose()}
+          onClose={() => setReporting(false)}
+        />
+      )}
     </div>
   )
 }

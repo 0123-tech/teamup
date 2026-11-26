@@ -4,7 +4,9 @@ import type { Team, TeamMember } from '../src/types.js'
 import { sql } from './_lib/db.js'
 import { ApiError, badRequest, bool, readBody, route, str } from './_lib/http.js'
 import { logNotice } from './_lib/notices.js'
+import { firstName, nameOf, push } from './_lib/push.js'
 import { requireUserId } from './_lib/session.js'
+import { assertNotHidden } from './_lib/blocks.js'
 import { ensureMatchThread } from './_lib/threads.js'
 import {
   applyDecline,
@@ -69,6 +71,7 @@ export default route({
     if (invitee && invitee !== me) {
       // ---- INVITE: the owner asks someone
       if (team.ownerId !== me) throw badRequest('Only the owner can invite to this team.')
+      await assertNotHidden(me, invitee)
       const roster = await membersOf(teamId)
       if (!hasOpenSpot(team, roster)) throw badRequest('Your team is full.')
       const seat = seatFor(team, roster, roleLabel)
@@ -97,11 +100,19 @@ export default route({
           values (${msgId}, ${threadId}, ${me}, ${`Invited you to join ${team.name}`}, ${teamId})
         `,
       ])
+      // to the chat, where the invite card is answered
+      await push([invitee], {
+        title: `Invite to ${team.name}`,
+        body: `${firstName(await nameOf(me))} wants you on the team. Tap to answer.`,
+        link: { kind: 'chat', threadId },
+        group: threadId,
+      })
       return { id, ...(await loadTeamState(me)) }
     }
 
     // ---- REQUEST: I ask to join
     if (team.ownerId === me) throw badRequest('You already own this team.')
+    await assertNotHidden(me, team.ownerId)
     await assertJoinable(team)
     const seat = seatFor(team, await membersOf(teamId), roleLabel)
     await assertNoEventConflict(me, team.eventId)
@@ -111,6 +122,11 @@ export default route({
       insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
       values (${id}, ${teamId}, ${me}, ${seat}, 'request', 'pending', ${attemptsUsed + 1})
     `
+    await push([team.ownerId], {
+      title: `${firstName(await nameOf(me))} asked to join ${team.name}`,
+      body: `As ${seat}. Tap to answer.`,
+      link: { kind: 'myCourt', teamId },
+    })
     return { id, ...(await loadTeamState(me)) }
   },
   PATCH: async (req) => {
@@ -213,6 +229,14 @@ export default route({
       }
       throw err
     }
+    // the other side of the handshake: the owner hears their invite was
+    // taken, the asker hears they're in
+    const name = firstName(await nameOf(me))
+    await push([request.direction === 'invite' ? team.ownerId : request.userId], {
+      title: team.name,
+      body: request.direction === 'invite' ? `${name} joined the team.` : `${name} accepted you onto the team.`,
+      link: { kind: 'myCourt', teamId: team.id },
+    })
     return loadTeamState(me)
   },
   /**
