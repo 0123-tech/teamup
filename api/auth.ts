@@ -9,6 +9,7 @@ import {
   destroySession,
   setSessionCookie,
 } from './_lib/session.js'
+import { isReviewEmail, reviewCodeMatches } from './_lib/review.js'
 import { verifyTotp } from './_lib/totp.js'
 import { loadUser } from './_lib/users.js'
 import { checkCode, consumeCode, issueCode, sweepExpiredCodes } from './_lib/verify.js'
@@ -51,7 +52,8 @@ const UCI_EMAIL = /^[^\s@]+@uci\.edu$/i
 
 const readEmail = (body: Record<string, unknown>): string => {
   const email = str(body, 'email', { max: 160, required: true })!.toLowerCase()
-  if (!UCI_EMAIL.test(email)) {
+  // the one non-UCI address: App Review's, while configured (review.ts)
+  if (!UCI_EMAIL.test(email) && !isReviewEmail(email)) {
     throw badRequest('TeamUp is UCI-only for now. Use your @uci.edu email.', {
       email: 'Must be an @uci.edu address',
     })
@@ -74,7 +76,9 @@ export default route({
         { key: `code:${email}`, max: 5, windowSeconds: 900 },
         { key: `code-ip:${ip}`, max: 20, windowSeconds: 900 },
       ])
-      await issueCode(email)
+      // The review account has no inbox; its code is configured, not sent.
+      // Same answer as always, so this can't be used to discover it.
+      if (!isReviewEmail(email)) await issueCode(email)
       sweepExpiredCodes()
       // Identical answer whether or not that address has an account. Saying
       // which would turn this into a way to enumerate who is on TeamUp.
@@ -93,8 +97,15 @@ export default route({
       { key: `ip:${ip}`, max: 30, windowSeconds: 600 },
     ])
 
-    // Valid, and the attempt is counted — but not spent yet.
-    await checkCode(email, code)
+    // Valid, and the attempt is counted — but not spent yet. The review
+    // account checks its configured code instead (rate limits above still
+    // apply), and lands in the sandbox cohort below.
+    const review = isReviewEmail(email)
+    if (review) {
+      if (!reviewCodeMatches(email, code)) throw badRequest('That code isn’t right. Check it and try again.')
+    } else {
+      await checkCode(email, code)
+    }
 
     const db = sql()
     const existing = one(
@@ -119,7 +130,7 @@ export default route({
       }
     }
 
-    await consumeCode(email)
+    if (!review) await consumeCode(email)
 
     // Sign-in and sign-up are the same call: first time creates the account
     // with this name, afterwards it's a login and the name is LEFT ALONE.
@@ -129,8 +140,8 @@ export default route({
     // major, no year, no skills. Guessing a field here is exactly the bias we
     // removed.
     const rows = await db`
-      insert into users (email, name, email_verified_at)
-      values (${email}, ${name}, now())
+      insert into users (email, name, email_verified_at, cohort)
+      values (${email}, ${name}, now(), ${review ? 'review' : 'campus'})
       on conflict (lower(email)) do update
         set email_verified_at = now(),
             last_active_at = now(),

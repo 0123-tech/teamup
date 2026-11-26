@@ -127,6 +127,10 @@ export default route({
     const db = sql()
 
     if (step === 'totp-begin') {
+      // The review account is shared with whoever reviews the next build: an
+      // authenticator enrolled by one reviewer would lock out the next.
+      const [{ cohort }] = (await db`select cohort from users where id = ${userId}`) as { cohort: string }[]
+      if (cohort === 'review') throw badRequest('The App Review account can’t add an authenticator.')
       const secret = generateSecret()
       await db`update users set totp_pending_secret = ${secret} where id = ${userId}`
       const user = await loadUser(userId)
