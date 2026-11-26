@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { avatarHueFor } from '../components/Avatar'
+import { Avatar, avatarHueFor } from '../components/Avatar'
 import { PersonAvatar } from '../components/PersonAvatar'
 import { CourtManager } from '../components/CourtManager'
 import { NewProjectModal } from '../components/NewProjectModal'
@@ -377,33 +377,40 @@ function CourtExit({ team, isOwner }: { team: Team; isOwner: boolean }) {
     )
   }
   if (arming === 'handover') {
+    // pick a face, then confirm. One teammate is picked for you.
+    const pick = heirUser ?? (others.length === 1 ? others[0] : undefined)
     return (
-      <div className="confirm-inline court-exit" role="alertdialog" aria-label={`Hand over ${team.name}`}>
-        <span>
-          Hand <strong>{team.name}</strong> to{' '}
-          <select className="project-select" value={heir} onChange={(e) => setHeir(e.target.value)} aria-label="New owner">
-            <option value="">choose someone…</option>
-            {others.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-          {heirUser ? ` ${first(heirUser)} runs it from now on. You stay on the team.` : ''}
-        </span>
-        <button className="btn ghost small" onClick={() => setArming(null)}>
-          Cancel
-        </button>
-        <button
-          className="btn primary small"
-          disabled={!heirUser}
-          onClick={() => {
-            if (heirUser) transferOwnership(team.id, heirUser.id)
-            setArming(null)
-          }}
-        >
-          Hand over
-        </button>
+      <div className="handover court-exit" role="dialog" aria-label={`Hand over ${team.name}`}>
+        <p className="handover-title">New owner</p>
+        <div className="handover-people" role="radiogroup" aria-label="New owner">
+          {others.map((u) => (
+            <button
+              key={u.id}
+              role="radio"
+              aria-checked={pick?.id === u.id}
+              className={`handover-person ${pick?.id === u.id ? 'on' : ''}`}
+              onClick={() => setHeir(u.id)}
+            >
+              <Avatar name={u.name} photoUrl={u.photoUrl} size={32} />
+              <span>{u.name}</span>
+            </button>
+          ))}
+        </div>
+        <div className="handover-actions">
+          <button className="btn ghost small" onClick={() => setArming(null)}>
+            Cancel
+          </button>
+          <button
+            className="btn primary small"
+            disabled={!pick}
+            onClick={() => {
+              if (pick) transferOwnership(team.id, pick.id)
+              setArming(null)
+            }}
+          >
+            Hand over
+          </button>
+        </div>
       </div>
     )
   }

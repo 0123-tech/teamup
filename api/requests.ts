@@ -27,6 +27,22 @@ const openRoles = (team: Team, roster: TeamMember[]) =>
   spotsOf(team, roster).filter((s) => !s.member).map((s) => s.roleLabel)
 
 /**
+ * The seat a request or invite is filed under. A label the team has no seat
+ * for is refused. A seat that was taken since the asker's screen last synced
+ * is NOT: that's someone one poll behind, not a crafted call, and refusing
+ * them ("no open Builder seat" on a court that still needs a Designer) was a
+ * dead end check:trio walked into. They're filed under the next free seat,
+ * which is also what accepting does when a seat goes in the meantime.
+ */
+const seatFor = (team: Team, roster: TeamMember[], asked: string) => {
+  if (!spotsOf(team, []).some((s) => s.roleLabel === asked)) {
+    throw badRequest(`${team.name} has no ${asked} seat.`)
+  }
+  const open = openRoles(team, roster)
+  return open.includes(asked) ? asked : (open[0] ?? asked)
+}
+
+/**
  * POST  /api/requests        — ask to join a team, or (as owner) invite someone
  * PATCH /api/requests?id=... — accept or decline
  *
@@ -55,9 +71,7 @@ export default route({
       if (team.ownerId !== me) throw badRequest('Only the owner can invite to this team.')
       const roster = await membersOf(teamId)
       if (!hasOpenSpot(team, roster)) throw badRequest('Your team is full.')
-      if (!openRoles(team, roster).includes(roleLabel)) {
-        throw badRequest(`${team.name} has no open ${roleLabel} seat.`)
-      }
+      const seat = seatFor(team, roster, roleLabel)
       if (roster.some((m) => m.userId === invitee)) {
         throw badRequest('They’re already on this team.')
       }
@@ -76,7 +90,7 @@ export default route({
       await db.transaction([
         db`
           insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
-          values (${id}, ${teamId}, ${invitee}, ${roleLabel}, 'invite', 'pending', 0)
+          values (${id}, ${teamId}, ${invitee}, ${seat}, 'invite', 'pending', 0)
         `,
         db`
           insert into messages (id, thread_id, from_id, body, team_id)
@@ -89,15 +103,13 @@ export default route({
     // ---- REQUEST: I ask to join
     if (team.ownerId === me) throw badRequest('You already own this team.')
     await assertJoinable(team)
-    if (!openRoles(team, await membersOf(teamId)).includes(roleLabel)) {
-      throw badRequest(`${team.name} has no open ${roleLabel} seat.`)
-    }
+    const seat = seatFor(team, await membersOf(teamId), roleLabel)
     await assertNoEventConflict(me, team.eventId)
     const attemptsUsed = await assertCanRequest(teamId, me)
 
     await db`
       insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
-      values (${id}, ${teamId}, ${me}, ${roleLabel}, 'request', 'pending', ${attemptsUsed + 1})
+      values (${id}, ${teamId}, ${me}, ${seat}, 'request', 'pending', ${attemptsUsed + 1})
     `
     return { id, ...(await loadTeamState(me)) }
   },

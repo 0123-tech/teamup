@@ -83,6 +83,15 @@ export function CourtRing({
 }) {
   const nextOpen = spots.findIndex((s) => s.user === null)
   const pos = (i: number) => positions[i] ?? positions[positions.length - 1]
+  /** the pad's short code. The template's ("ANA" for Analyst) only fits while
+   *  the seat still carries the template's role; a court whose owner named the
+   *  seat "Sound" showed ANA over the word SOUND. */
+  const codeFor = (i: number, label: string) => {
+    const p = pos(i)
+    if (label === p.role) return p.code
+    const words = label.trim().split(/\s+/).filter(Boolean)
+    return (words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 3) : label.slice(0, 3)).toUpperCase()
+  }
 
   return (
     <div className={`arena flat ${dim ? 'lights-down' : ''} ${finale ? 'finale' : ''}`} role="group" aria-label={`Your court: ${spots.length} open positions`}>
@@ -270,7 +279,7 @@ export function CourtRing({
                 style={{ ...style, ['--i' as string]: i }}
               >
                 <div className={`flat-pad vacant ${isNext ? 'next' : ''} ${hotIndex === i ? 'hot' : ''}`}>
-                  <span className="pos-code">{p.code}</span>
+                  <span className="pos-code">{codeFor(i, roleLabel)}</span>
                 </div>
                 <span className={`pos-role ${roleOverrides?.[i] ? 'stamped' : ''}`} key={roleLabel}>
                   {roleLabel}

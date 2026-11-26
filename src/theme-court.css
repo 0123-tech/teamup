@@ -856,3 +856,15 @@ html[data-theme='dark'] .btn.primary.danger {
   box-shadow: 0 6px 18px rgba(211, 64, 46, 0.35);
   text-shadow: none;
 }
+
+/* bell: the event calendar page goes dark with the room, the month stays red */
+html[data-theme='dark'] .notice-cal {
+  background: #18223f;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-theme='dark'] .notice-cal-day {
+  color: #f2f5fc;
+}
+html[data-theme='dark'] .handover-person.on {
+  border-color: var(--tint);
+}

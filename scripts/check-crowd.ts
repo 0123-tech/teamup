@@ -2,6 +2,8 @@
  * A small campus acting at once. `npm run check:crowd`
  *
  *   PEOPLE=8 ROUNDS=60 OWN_SERVER=1 npm run check:crowd
+ *   PEOPLE=30 STAMPEDE=5 …               a big campus; a rush on one seat every
+ *                                        5th round (default 10, 0 = off)
  *   SEED=1234 npm run check:crowd        replay a run's choices (the moves run
  *                                        concurrently, so outcomes can differ)
  *
@@ -28,7 +30,7 @@
  * Fails on any 5xx, any illegal action that succeeded, and any mismatch. Every
  * account it made is deleted at the end, which cascades to everything they did.
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { neon } from '@neondatabase/serverless'
 import { checkInvariants, printInvariants } from './invariants.ts'
 import {
@@ -46,6 +48,8 @@ const PEOPLE = Number(process.env.PEOPLE ?? 6)
 const ROUNDS = Number(process.env.ROUNDS ?? 40)
 const SEED = Number(process.env.SEED ?? Math.floor(Math.random() * 2 ** 31))
 const VERBOSE = !!process.env.VERBOSE
+/** every Nth round a dozen people rush one team's single seat at once (0 = never) */
+const STAMPEDE = Number(process.env.STAMPEDE ?? 10)
 
 const host = new URL(BASE).hostname
 if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
@@ -137,28 +141,26 @@ const stateOf = async (p: Person): Promise<State> => {
 // ---------------------------------------------------------------- the crowd
 
 const tag = Math.random().toString(36).slice(2, 7)
-const CODE = '424242'
 const people: Person[] = []
 
+/**
+ * Accounts are made straight in the database, the way `npm run phone -- --as`
+ * makes a session: the API's sign-in throttle allows a handful per address per
+ * window, which a crowd of thirty blows through before round one. The sign-in
+ * path itself is check:api's job; this one is about what people do after it.
+ */
 async function signUp(n: number): Promise<Person> {
   const email = `teamup-crowd-${tag}-${n}@uci.edu`
   const name = `Crowd ${n} ${tag}`
-  await db.query(
-    `insert into email_codes (email, code_hash, expires_at, attempts, sent_at)
-     values ($1, $2, now() + interval '10 minutes', 0, now())
-     on conflict (email) do update
-       set code_hash = excluded.code_hash, expires_at = excluded.expires_at,
-           attempts = 0, sent_at = now()`,
-    [email, createHash('sha256').update(`${email}:${CODE}`).digest('hex')],
-  )
-  const res = await fetch(`${BASE}/api/auth`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name, email, code: CODE }),
-  })
-  if (!res.ok) throw new Error(`sign-up failed: ${res.status} ${await res.text()}`)
-  const { user, token } = (await res.json()) as { user: { id: string }; token: string }
-  return { n, name, email, id: user.id, token }
+  const [row] = (await db`
+    insert into users (email, name, email_verified_at) values (${email}, ${name}, now())
+    returning id::text as id`) as { id: string }[]
+  const token = randomBytes(32).toString('base64url')
+  await db`
+    insert into sessions (token_hash, user_id, expires_at, user_agent)
+    values (${createHash('sha256').update(token).digest('hex')}, ${row.id},
+            ${new Date(Date.now() + 86_400_000).toISOString()}, 'check:crowd')`
+  return { n, name, email, id: row.id, token }
 }
 
 async function cleanup() {
@@ -428,6 +430,20 @@ function choose(p: Person, s: State, all: Map<string, State>): Move {
           ? { who: p, label: `kicks someone off a team they don't own`, expect: 'refused', run: () => call(p, '/members', 'DELETE', { teamId: t.id, userId: victim.userId }) }
           : undefined
       },
+      () => {
+        // a seat the team never had: a stale tab or a hand-written request
+        const t = pick(s.teams.filter((t) => t.visibility === 'open' && t.ownerId !== p.id && !onTeams.includes(t) && freeRole(s, t)))
+        return t
+          ? { who: p, label: `asks to join ${t.name} as CEO`, expect: 'refused', run: () => call(p, '/requests', 'POST', { teamId: t.id, roleLabel: 'CEO' }) }
+          : undefined
+      },
+      () => {
+        const t = pick(owned.filter((t) => s.members.some((m) => m.teamId === t.id)))
+        const m = t && pick(s.members.filter((m) => m.teamId === t.id))
+        return t && m
+          ? { who: p, label: `makes a teammate CEO of ${t.name}`, expect: 'refused', run: () => call(p, '/members', 'PATCH', { teamId: t.id, userId: m.userId, roleLabel: 'CEO' }) }
+          : undefined
+      },
       () => ({ who: p, label: 'swipes on themselves', expect: 'refused', run: () => call(p, '/activity?kind=interest', 'PUT', { userId: p.id, choice: 'yes' }) }),
     ]
     for (let i = 0; i < 4; i++) {
@@ -601,6 +617,73 @@ function choose(p: Person, s: State, all: Map<string, State>): Move {
   return { who: p, label: `swipes yes on ${o.name}`, expect: 'ok', run: () => call(p, '/activity?kind=interest', 'PUT', { userId: o.id, choice: 'yes' }) }
 }
 
+// ------------------------------------------------------------ the stampede
+
+/**
+ * The race a random crowd rarely lines up: one new team, three seats, and a
+ * dozen people going for the SAME seat at the same moment. Alternates between
+ * everyone asking (the owner then accepts them all at once) and the owner
+ * inviting everyone (who then all accept at once).
+ *
+ * Whatever order the accepts land in: never more people than seats, never two
+ * people in one seat, nobody seated under a role the team doesn't have, every
+ * accept that said yes really seated someone, and every one that didn't says
+ * the team is full rather than 500ing.
+ */
+async function stampede(n: number) {
+  const owner = people[n % people.length]
+  const rush = people.filter((p) => p !== owner).sort(() => rand() - 0.5).slice(0, 12)
+  const roles = ['Builder', 'Designer', 'Writer']
+  const asks = n % 2 === 0
+  const made = await call(owner, '/teams', 'POST', {
+    name: `Rush${n}-${owner.n}`, type: 'class', size: roles.length + 1, visibility: 'open', roles,
+    classCode: `CRWD ${tag.slice(0, 3)}`,
+  })
+  const teamId = made.body.id as string | undefined
+  if (made.status !== 200 || !teamId) return fail(round, `stampede: couldn't create the team (${made.status})`)
+
+  // everyone goes for the first seat
+  const opened = await Promise.all(
+    rush.map((p) =>
+      asks
+        ? call(p, '/requests', 'POST', { teamId, roleLabel: roles[0] })
+        : call(owner, '/requests', 'POST', { teamId, userId: p.id, roleLabel: roles[0] }),
+    ),
+  )
+  for (const [i, r] of opened.entries())
+    if (r.status !== 200) fail(round, `stampede: ${asks ? 'ask' : 'invite'} for ${rush[i].name} got ${r.status} ${r.body.error ?? ''}`)
+
+  const pending = (await db`
+    select id, user_id::text as user_id from join_requests where team_id = ${teamId} and status = 'pending'`) as {
+    id: string
+    user_id: string
+  }[]
+  const answers = await Promise.all(
+    pending.map((r) => {
+      const who = asks ? owner : people.find((p) => p.id === r.user_id)!
+      return call(who, `/requests?id=${r.id}`, 'PATCH', { accept: true }).then((res) => ({ ...res, userId: r.user_id }))
+    }),
+  )
+  const seated = (await db`
+    select user_id::text as user_id, role_label from team_members where team_id = ${teamId}`) as {
+    user_id: string
+    role_label: string
+  }[]
+  const said = answers.filter((a) => a.status === 200)
+  const what = `${asks ? 'asks' : 'invites'} ×${pending.length}`
+  for (const a of answers) {
+    if (a.status === 0 || a.status >= 500) fail(round, `stampede ${what}: an accept got ${a.status} ${a.body.error ?? ''}`)
+    else if (a.status >= 400 && !/full|filled|seat/i.test(String(a.body.error))) fail(round, `stampede ${what}: odd refusal ${a.status} ${a.body.error}`)
+  }
+  if (seated.length > roles.length) fail(round, `stampede ${what}: ${seated.length} seated in ${roles.length} seats`)
+  if (said.length !== seated.length) fail(round, `stampede ${what}: ${said.length} accepts said yes, ${seated.length} seated`)
+  for (const a of said) if (!seated.some((m) => m.user_id === a.userId)) fail(round, `stampede ${what}: accept said yes, ${a.userId.slice(0, 8)} not seated`)
+  const labels = seated.map((m) => m.role_label)
+  if (new Set(labels).size !== labels.length) fail(round, `stampede ${what}: two people in one seat [${labels.sort().join(', ')}]`)
+  for (const l of labels) if (!roles.includes(l)) fail(round, `stampede ${what}: seated as ${l}, which the team doesn't have`)
+  count(`stampede ${what}: ${seated.length} seated · [${labels.sort().join(', ')}]`)
+}
+
 // ----------------------------------------------------------------- the run
 
 let round = 0
@@ -659,6 +742,8 @@ try {
         }
       }
     }
+
+    if (STAMPEDE && round % STAMPEDE === 0 && people.length >= 5) await stampede(round / STAMPEDE)
 
     const after = new Map<string, State>()
     await Promise.all(people.map(async (p) => after.set(p.id, await stateOf(p))))
