@@ -474,6 +474,7 @@ declare
   limit_size smallint;
   owner      uuid;
   others     integer;
+  free_role  text;
 begin
   -- FOR UPDATE serializes seat-taking per team. Without it two approvals
   -- landing together each counted the roster before the other's row was
@@ -490,6 +491,35 @@ begin
   -- +1 for this row, +1 for the owner
   if others + 2 > limit_size then
     raise exception 'team % has no seat free', new.team_id;
+  end if;
+  -- The seat, not just the headcount. The API picks the asked-for role if it's
+  -- still free, but that pick is read-then-write too: a dozen accepts landing
+  -- together all read "Builder is free" and a three-seat court ended up three
+  -- Builders (check:crowd's stampede). Under the lock above, a JOIN whose
+  -- label is already held as many times as the team has that seat moves to
+  -- the first seat with room. Only on insert: a court drag swaps two roles as
+  -- two updates, and the first of them is briefly a duplicate on purpose.
+  if tg_op = 'INSERT' and exists (
+       select 1 from team_roles where team_id = new.team_id and role_label = new.role_label
+     ) and (
+       select count(*) from team_members
+        where team_id = new.team_id and user_id <> new.user_id and role_label = new.role_label
+     ) >= (
+       select count(*) from team_roles
+        where team_id = new.team_id and idx < limit_size - 1 and role_label = new.role_label
+     ) then
+    select r.role_label into free_role
+      from team_roles r
+     where r.team_id = new.team_id and r.idx < limit_size - 1
+       and (select count(*) from team_members m
+             where m.team_id = new.team_id and m.user_id <> new.user_id and m.role_label = r.role_label)
+         < (select count(*) from team_roles x
+             where x.team_id = new.team_id and x.idx < limit_size - 1 and x.role_label = r.role_label)
+     order by r.idx
+     limit 1;
+    if free_role is not null then
+      new.role_label := free_role;
+    end if;
   end if;
   return new;
 end;

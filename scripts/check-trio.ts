@@ -344,7 +344,12 @@ try {
   chk('Cal finds the open court in Find › Courts', await eventually(() => listed.isVisible()))
   const asked = responseTo(cal.page, 'POST', '/api/requests')
   await listed.locator('.court-card-ask').click()
-  chk('Cal’s request reaches the server', ((await asked)?.status() ?? 0) === 200)
+  const askedRes = await asked
+  chk(
+    'Cal’s request reaches the server',
+    (askedRes?.status() ?? 0) === 200,
+    askedRes ? `${askedRes.status()} ${(await askedRes.text().catch(() => '')).slice(0, 120)}` : 'no response within 30s',
+  )
   chk(
     'Cal’s card shows the request waiting',
     await eventually(() => listed.locator('.team-ask-state', { hasText: 'Asked to join' }).isVisible(), 10_000),

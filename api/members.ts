@@ -3,6 +3,7 @@ import { ApiError, badRequest, readBody, route, str } from './_lib/http.js'
 import { logNotice } from './_lib/notices.js'
 import { requireUserId } from './_lib/session.js'
 import { getTeam, loadTeamState, membersOf, requireOwner } from './_lib/teams.js'
+import { spotsOf } from '../src/logic/teams.js'
 
 /**
  * PATCH  /api/members — reassign a role label (owner only)
@@ -38,6 +39,11 @@ export default route({
     const before = (await membersOf(id)).find((m) => m.userId === userId)
     if (!before || before.roleLabel === roleLabel) return loadTeamState(me)
     const team = await getTeam(id)
+    // a drag can only land on a seat the court has; a stale tab or a
+    // hand-written call could otherwise make someone "CEO"
+    if (!spotsOf(team, []).some((s) => s.roleLabel === roleLabel)) {
+      throw badRequest(`${team.name} has no ${roleLabel} seat.`)
+    }
     await db.transaction([
       db`
         update team_members set role_label = ${roleLabel}

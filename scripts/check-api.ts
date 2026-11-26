@@ -866,6 +866,24 @@ chk('leaving a group removes it from your threads', !left.threads.some((t) => t.
   chk('an accepted request seats them in the role they asked as', role(dave.id) === 'Music', `dave: ${role(dave.id)}`)
   chk('when that seat went to someone else, they take the free one', role(bob.id) === 'Art', `bob: ${role(bob.id)}`)
   await api(alice, `/teams?id=${seats.id}`, { method: 'DELETE' })
+
+  // A phone one sync behind still shows Music as open. Asking for it must not
+  // dead-end: it's filed under the seat that IS free.
+  const stale = await api<State & { id: string }>(alice, '/teams', {
+    method: 'POST',
+    body: JSON.stringify({ name: `Stale ${tag}`, type: 'sideproject', size: 3, roles: ['Music', 'Art'], visibility: 'open' }),
+  })
+  const inv = await api<State & { id: string }>(alice, '/requests', {
+    method: 'POST',
+    body: JSON.stringify({ teamId: stale.id, userId: dave.id, roleLabel: 'Music' }),
+  })
+  await api(dave, `/requests?id=${inv.id}`, { method: 'PATCH', body: JSON.stringify({ accept: true }) })
+  const late = await statusOf(() =>
+    api(bob, '/requests', { method: 'POST', body: JSON.stringify({ teamId: stale.id, roleLabel: 'Music' }) }),
+  )
+  const filed = (await stateOf(alice)).requests.find((r) => r.teamId === stale.id && r.userId === bob.id)
+  chk('asking for a seat taken since your last sync is filed under the free one', late === 0 && filed?.roleLabel === 'Art', `${late} ${filed?.roleLabel}`)
+  await api(alice, `/teams?id=${stale.id}`, { method: 'DELETE' })
 }
 
 // ------------------------------------------------------------- persistence

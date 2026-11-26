@@ -25,7 +25,8 @@
     "check:monkey": "tsx --env-file-if-exists=.env.local scripts/check-monkey.ts",
     "check:crowd": "tsx --env-file-if-exists=.env.local scripts/check-crowd.ts",
     "check:invariants": "tsx --env-file-if-exists=.env.local scripts/invariants.ts",
-    "check:trio": "tsx --env-file-if-exists=.env.local scripts/check-trio.ts"
+    "check:trio": "tsx --env-file-if-exists=.env.local scripts/check-trio.ts",
+    "check:visual": "tsx --env-file-if-exists=.env.local scripts/check-visual.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.4.1",
