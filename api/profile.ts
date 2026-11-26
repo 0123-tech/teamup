@@ -1,6 +1,8 @@
 import { one, sql } from './_lib/db.js'
 import { ApiError, arr, badRequest, bool, int, readBody, route, str } from './_lib/http.js'
-import { requireUserId } from './_lib/session.js'
+import { assertClean } from './_lib/filter.js'
+import { logNotice } from './_lib/notices.js'
+import { clearSessionCookie, requireUserId } from './_lib/session.js'
 import { generateSecret, otpauthUri, prettySecret, verifyTotp } from './_lib/totp.js'
 import { loadUser } from './_lib/users.js'
 
@@ -9,6 +11,7 @@ import { loadUser } from './_lib/users.js'
  * PATCH /api/profile — partial update; only the keys present are touched
  * POST  /api/profile?step=photo — upload a profile photo (JPEG data URL)
  * POST  /api/profile?step=totp-begin|totp-confirm|totp-disable — authenticator
+ * DELETE /api/profile { confirm: 'DELETE', totp? } — delete the account
  *
  * Every field here is optional by design. Setup is skippable, so a profile
  * with nothing but a name is valid and must round-trip cleanly — the matcher
@@ -40,6 +43,74 @@ const PHOTO_DATA_MAX = 700_000
 
 export default route({
   GET: async (req) => ({ user: await loadUser(await requireUserId(req)) }),
+
+  /**
+   * Delete my account, from inside the app (App Store guideline 5.1.1(v)
+   * requires it; the privacy policy promises it).
+   *
+   * The foreign keys do most of it: profile, swipes, bookmarks, blocks,
+   * sessions, devices, roster seats, thread memberships and every message
+   * sent all cascade. What they'd do SILENTLY is the part handled here:
+   * a team I own would vanish from its members' screens with no word, and a
+   * team I'm on would lose a person the owner was never told about. Both get
+   * the same bell notice a disband or a leave gets, in the same transaction.
+   *
+   * Kept on purpose: reports, by me or about me, with the name snapshotted
+   * (reports.reported_id is `set null`). A report has to outlive the account
+   * it's about, or deleting yourself would delete the evidence.
+   *
+   * With an authenticator enrolled it needs a current code, as turning the
+   * authenticator off does: a stolen session must not be able to do this.
+   */
+  DELETE: async (req, res) => {
+    const userId = await requireUserId(req)
+    const body = readBody(req)
+    if (str(body, 'confirm', { max: 10 }) !== 'DELETE') throw badRequest('Type DELETE to confirm.')
+    const db = sql()
+    const [me] = (await db`
+      select email, totp_enabled, totp_secret from users where id = ${userId}
+    `) as { email: string; totp_enabled: boolean; totp_secret: string | null }[]
+    if (me.totp_enabled && me.totp_secret) {
+      const code = str(body, 'totp', { max: 10 }) ?? ''
+      if (!verifyTotp(me.totp_secret, code)) {
+        throw new ApiError(403, 'Enter a current code from your authenticator to delete your account.')
+      }
+    }
+
+    const [owned, joined] = (await Promise.all([
+      db`
+        select t.id, t.name,
+               coalesce(array(
+                 select user_id from team_members where team_id = t.id
+                 union
+                 select user_id from join_requests where team_id = t.id and status = 'pending'
+               ), '{}') as affected
+          from teams t where t.owner_id = ${userId}
+      `,
+      db`
+        select t.id, t.name, t.owner_id from team_members m join teams t on t.id = m.team_id
+         where m.user_id = ${userId}
+      `,
+    ])) as [{ id: string; name: string; affected: string[] }[], { id: string; name: string; owner_id: string }[]]
+
+    await db.transaction([
+      ...owned.map((t) =>
+        logNotice(db, { kind: 'disbanded', label: t.name, actorId: userId, teamId: t.id, recipients: t.affected }),
+      ),
+      ...joined.map((t) =>
+        // no subjectId: it cascades, and would take the notice with the account
+        logNotice(db, { kind: 'left', label: t.name, actorId: userId, teamId: t.id, recipients: [t.owner_id] }),
+      ),
+      // keyed by address, not id, so no cascade reaches them
+      db`delete from email_codes where email = ${me.email}`,
+      db`delete from auth_attempts where key = ${`email:${me.email}`}`,
+      // nobody is told about a notice they can no longer open
+      db`update notice_log set recipients = array_remove(recipients, ${userId}::uuid) where ${userId}::uuid = any(recipients)`,
+      db`delete from users where id = ${userId}`,
+    ])
+    clearSessionCookie(res)
+    return { deleted: true }
+  },
 
   /**
    * Enrolling an authenticator, in two halves.
@@ -136,6 +207,8 @@ export default route({
   PATCH: async (req) => {
     const userId = await requireUserId(req)
     const body = readBody(req)
+    // everything on a profile is shown campus-wide
+    assertClean(body, 'public')
     const db = sql()
 
     // ---- scalar columns. coalesce keeps an absent key as "don't touch".

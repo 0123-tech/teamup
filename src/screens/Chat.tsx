@@ -1,8 +1,10 @@
+import { BLOCKED_MESSAGE, findBlocked } from '../logic/content-filter'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '../components/Avatar'
+import { ReportSheet } from '../components/ReportSheet'
 import { PersonAvatar } from '../components/PersonAvatar'
 import { useOpenCourt } from '../state/court'
-import { BackIcon, SendIcon, UsersIcon, XIcon } from '../components/Icons'
+import { BackIcon, MoreIcon, SendIcon, UsersIcon, XIcon } from '../components/Icons'
 import { groupAdmin } from '../logic/team-rules'
 import { ME_ID, useStore } from '../state/store'
 import type { GroupChat, Message, User } from '../types'
@@ -55,6 +57,7 @@ export function Chat({
   }, [openId, setLiveFast])
   const [creating, setCreating] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const [text, setText] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -85,9 +88,12 @@ export function Chat({
     if (openId) markThreadRead(openId)
   }, [openId, messages.length, markThreadRead])
 
+  // the server refuses these too; saying so here keeps the message in the
+  // box to edit, instead of a bubble that fails on every retry
+  const textBlocked = !!findBlocked(text, 'chat')
   const send = (t: string) => {
     const trimmed = t.trim()
-    if (!trimmed) return
+    if (!trimmed || findBlocked(trimmed, 'chat')) return
     if (group) sendGroupMessage(group.id, trimmed)
     else if (thread) sendMessage(thread.id, trimmed)
     setText('')
@@ -134,6 +140,11 @@ export function Chat({
           <div ref={endRef} />
         </div>
 
+        {textBlocked && (
+          <p className="composer-blocked" role="alert">
+            {BLOCKED_MESSAGE}
+          </p>
+        )}
         <form
           className="composer"
           onSubmit={(e) => {
@@ -147,7 +158,7 @@ export function Chat({
             placeholder={`Message ${group.name}…`}
             aria-label={`Message ${group.name}`}
           />
-          <button className="send-btn" type="submit" disabled={!text.trim()} aria-label="Send">
+          <button className="send-btn" type="submit" disabled={!text.trim() || textBlocked} aria-label="Send">
             <SendIcon />
           </button>
         </form>
@@ -201,6 +212,13 @@ export function Chat({
                     : 'not matched'}
             </span>
           </div>
+          <button
+            className="btn ghost small members-btn"
+            onClick={() => setReporting(true)}
+            aria-label={`Report or block ${other.name.split(' ')[0]}`}
+          >
+            <MoreIcon size={18} />
+          </button>
         </header>
 
         <div className="messages" role="log" aria-live="polite">
@@ -230,6 +248,11 @@ export function Chat({
           <div ref={endRef} />
         </div>
 
+        {textBlocked && (
+          <p className="composer-blocked" role="alert">
+            {BLOCKED_MESSAGE}
+          </p>
+        )}
         <form
           className="composer"
           onSubmit={(e) => {
@@ -243,10 +266,18 @@ export function Chat({
             placeholder={`Message ${other.name.split(' ')[0]}…`}
             aria-label={`Message ${other.name}`}
           />
-          <button className="send-btn" type="submit" disabled={!text.trim()} aria-label="Send">
+          <button className="send-btn" type="submit" disabled={!text.trim() || textBlocked} aria-label="Send">
             <SendIcon />
           </button>
         </form>
+        {reporting && (
+          <ReportSheet
+            user={other}
+            threadId={thread.id}
+            onDone={(blocked) => blocked && setOpenId(null)}
+            onClose={() => setReporting(false)}
+          />
+        )}
       </div>
     )
   }
@@ -416,6 +447,11 @@ function CreateGroup({
               maxLength={40}
               placeholder="e.g. UCI AI Club Winter Projects"
             />
+            {findBlocked(name, 'public') && (
+              <span className="error" role="alert">
+                {BLOCKED_MESSAGE}
+              </span>
+            )}
           </label>
 
           <h4 className="skill-cluster-h">
@@ -453,7 +489,7 @@ function CreateGroup({
           </span>
           <button
             className="btn primary"
-            disabled={!name.trim() || memberIds.length === 0}
+            disabled={!name.trim() || memberIds.length === 0 || !!findBlocked(name, 'public')}
             onClick={() => onCreate(name.trim(), memberIds, hue)}
           >
             Create group
@@ -488,6 +524,8 @@ function GroupMembers({
   const [confirmLeave, setConfirmLeave] = useState(false)
   /** the member whose Remove is waiting on a second tap */
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
+  /** the member being reported, from inside this group */
+  const [reportingId, setReportingId] = useState<string | null>(null)
 
   // Everyone, me included, in join order: the full thread row has both. The
   // header used to say "You · created this group" to every member, whoever
@@ -551,6 +589,15 @@ function GroupMembers({
                       <strong>{me ? 'You' : u.name}</strong>
                       <span>{role}</span>
                     </span>
+                    {!me && confirmRemove !== id && (
+                      <button
+                        className="btn ghost small members-btn"
+                        onClick={() => setReportingId(id)}
+                        aria-label={`Report or block ${u.name.split(' ')[0]}`}
+                      >
+                        <MoreIcon size={16} />
+                      </button>
+                    )}
                     {iAmAdmin && !me && confirmRemove !== id && (
                       <button className="btn ghost small danger-text" onClick={() => setConfirmRemove(id)}>
                         Remove
@@ -647,6 +694,13 @@ function GroupMembers({
           )}
         </footer>
       </div>
+      {reportingId && userById(reportingId) && (
+        <ReportSheet
+          user={userById(reportingId)!}
+          threadId={group.id}
+          onClose={() => setReportingId(null)}
+        />
+      )}
     </div>
   )
 }

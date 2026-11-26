@@ -17,6 +17,16 @@ type Sql = ReturnType<typeof neon<false, false>>
 
 const RULES: { rule: string; sql: string }[] = [
   {
+    // block() deletes these in the same transaction, and both endpoints
+    // refuse new ones; one surviving would keep the pair in front of each other
+    rule: 'no pending invite or request between two people with a block',
+    sql: `select r.id as request
+            from join_requests r join teams t on t.id = r.team_id
+            join blocks b on (b.blocker_id = r.user_id and b.blocked_id = t.owner_id)
+                          or (b.blocked_id = r.user_id and b.blocker_id = t.owner_id)
+           where r.status = 'pending'`,
+  },
+  {
     // the owner's seat is implicit (filledCount = 1 + rows), so a row for them
     // double-counts and makes a full team look like it has a free seat
     rule: 'a team owner never has a roster row on their own team',

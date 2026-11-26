@@ -1,5 +1,6 @@
 import { one, sql } from './_lib/db.js'
 import { ApiError, badRequest, readBody, route, str } from './_lib/http.js'
+import { assertClean } from './_lib/filter.js'
 import { clientIp, enforce } from './_lib/ratelimit.js'
 import {
   clearSessionCookie,
@@ -82,6 +83,8 @@ export default route({
 
     // ------------------------------------------- step 2: sign in with a code
     const name = str(body, 'name', { max: 60, required: true })!
+    // the name only: an email address is what the registrar issued
+    assertClean({ name }, 'public')
     const code = str(body, 'code', { max: 10, required: true })!
     const totp = str(body, 'totp', { max: 10 })
 

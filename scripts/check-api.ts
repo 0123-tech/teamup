@@ -896,6 +896,169 @@ chk(
     reread.threads.some((t) => t.id === threadId),
 )
 
+// ---------------------------------------------------------- push devices
+//
+// A device belongs to whoever signed in on it last, and signing out frees it.
+{
+  const token = 'f'.repeat(56) + tag.padEnd(8, '0').replace(/[^0-9a-f]/g, '0')
+  const reg = (p: Person, t = token) => api(p, '/activity?kind=push', { method: 'PUT', body: JSON.stringify({ token: t }) })
+  const forget = (p: Person) => api(p, '/activity?kind=push', { method: 'DELETE', body: JSON.stringify({ token }) })
+  const owner = async () =>
+    ((await db.query(`select user_id::text as id from push_tokens where token = $1`, [token])) as { id: string }[])[0]?.id
+  chk('something that isn’t a device token is refused', (await statusOf(() => reg(alice, 'not-a-token'))) === 400)
+  await reg(alice)
+  chk('a device registers to the account signed in on it', (await owner()) === alice.id)
+  await reg(bob)
+  chk('signing in as someone else on the same phone moves the device to them', (await owner()) === bob.id)
+  await forget(alice)
+  chk('someone else can’t unregister your device', (await owner()) === bob.id)
+  await forget(bob)
+  chk('signing out unregisters it', (await owner()) === undefined)
+}
+
+// ---------------------------------------------------------- content filter
+//
+// Enforced on the server: the client's warning is only courtesy, and
+// anyone can POST. Chat allows swearing and refuses slurs; anything the
+// whole campus reads refuses both.
+{
+  const patch = (body: object) => api(dave, '/profile', { method: 'PATCH', body: JSON.stringify(body) })
+  const dm = (await stateOf(alice)).threads.find((t) => t.kind === 'match')!
+  const sender = dm.memberIds.includes(alice.id) ? alice : bob
+  const say = (text: string) =>
+    api(sender, '/activity?kind=message', { method: 'POST', body: JSON.stringify({ threadId: dm.id, text }) })
+  const refused = await Promise.all([
+    statusOf(() => say('you f4gg0t')),
+    statusOf(() => patch({ bio: 'fuck this class' })),
+    statusOf(() => patch({ skills: [{ name: 'Design', level: 2, evidence: 'made a sh1tty logo' }] })),
+    statusOf(() =>
+      api(dave, '/teams', { method: 'POST', body: JSON.stringify({ name: 'Bitch Squad', type: 'sideproject', size: 3, roles: ['Code'], visibility: 'open' }) }),
+    ),
+  ])
+  chk('slurs in chat, and profanity on a profile, skill or team, are refused', refused.every((s) => s === 400), refused.join(' '))
+  chk('ordinary swearing in a chat goes through', (await statusOf(() => say('ugh, shit, the build broke'))) === 0)
+  chk(
+    'words that only contain a bad one are fine (Scunthorpe, cocktail, assassin)',
+    (await statusOf(() => patch({ bio: 'From Scunthorpe. Cocktail menus and assassin-themed games.' }))) === 0,
+  )
+}
+
+// ------------------------------------------------------- report and block
+//
+// A block is one row and a two-way wall: neither side can find, swipe,
+// invite, ask or message the other, and the blocked side is never told.
+{
+  const put = (p: Person, kind: string, body: object) =>
+    api<State & { blocked?: string[] }>(p, `/activity?kind=${kind}`, { method: 'PUT', body: JSON.stringify(body) })
+  await put(carol, 'interest', { userId: dave.id, choice: 'yes' })
+  await put(dave, 'interest', { userId: carol.id, choice: 'yes' })
+  const pair = (s: State) => s.threads.find((t) => t.kind === 'match' && t.memberIds.includes(carol.id) && t.memberIds.includes(dave.id))
+  const thread = pair(await stateOf(carol))!
+  await api(dave, '/activity?kind=message', { method: 'POST', body: JSON.stringify({ threadId: thread.id, text: 'you up?' }) })
+  const court = await api<State & { id: string }>(carol, '/teams', {
+    method: 'POST',
+    body: JSON.stringify({ name: `Walled ${tag}`, type: 'sideproject', size: 3, roles: ['Code', 'Art'], visibility: 'open' }),
+  })
+  await api(dave, '/requests', { method: 'POST', body: JSON.stringify({ teamId: court.id, roleLabel: 'Code' }) })
+
+  // reporting from the chat files the conversation with it, and blocks
+  const filed = await api<State & { reportId: string; blocked: string[] }>(carol, '/activity?kind=report', {
+    method: 'POST',
+    body: JSON.stringify({ userId: dave.id, reason: 'harassment', details: 'check', threadId: thread.id, block: true }),
+  })
+  const row = ((await db.query(`select reason, reported_name, evidence from reports where id = $1`, [filed.reportId])) as {
+    reason: string
+    reported_name: string
+    evidence: { text: string }[]
+  }[])[0]
+  chk(
+    'a report is stored with the chat it came from as evidence',
+    row?.reason === 'harassment' && row.reported_name === dave.name && row.evidence.some((e) => e.text === 'you up?'),
+    JSON.stringify(row),
+  )
+  chk('reporting with "also block" blocks them', filed.blocked.includes(dave.id))
+
+  const [cs, ds] = await Promise.all([stateOf(carol), stateOf(dave)])
+  chk('the 1:1 is gone for BOTH sides', !pair(cs) && !pair(ds))
+  chk('their match is gone for both sides', ![...cs.interests, ...ds.interests].some((i) => [i.fromId, i.toId].includes(carol.id) && [i.fromId, i.toId].includes(dave.id)))
+  chk('the pending request between them is withdrawn', !cs.requests.some((r) => r.teamId === court.id && r.userId === dave.id))
+  chk('the blocked person is not told', !((ds as { blocked?: string[] }).blocked ?? []).includes(carol.id))
+  const shown = (list: { id: string; openToJoin?: boolean }[], id: string) =>
+    list.some((u) => u.id === id && u.openToJoin !== false)
+  const [cu, du] = await Promise.all([
+    api<{ users: { id: string; openToJoin?: boolean }[] }>(carol, '/users'),
+    api<{ users: { id: string; openToJoin?: boolean }[] }>(dave, '/users'),
+  ])
+  chk('neither can find the other in Find', !shown(cu.users, dave.id) && !shown(du.users, carol.id))
+  chk('the blocker can still name them, to unblock', cu.users.some((u) => u.id === dave.id))
+  chk('the blocked side no longer sees their open team', !ds.teams.some((t) => t.id === court.id))
+
+  const refused = await Promise.all([
+    statusOf(() => api(dave, '/activity?kind=message', { method: 'POST', body: JSON.stringify({ threadId: thread.id, text: 'hello?' }) })),
+    statusOf(() => put(dave, 'interest', { userId: carol.id, choice: 'yes' })),
+    statusOf(() => api(dave, '/requests', { method: 'POST', body: JSON.stringify({ teamId: court.id, roleLabel: 'Code' }) })),
+    statusOf(() => api(carol, '/requests', { method: 'POST', body: JSON.stringify({ teamId: court.id, userId: dave.id, roleLabel: 'Code' }) })),
+    statusOf(() => put(carol, 'interest', { userId: dave.id, choice: 'yes' })),
+  ])
+  chk('messaging, swiping, asking and inviting across a block are all refused', refused.every((s) => s === 403), refused.join(' '))
+  chk(
+    'reports are validated',
+    (await statusOf(() =>
+      api(carol, '/activity?kind=report', { method: 'POST', body: JSON.stringify({ userId: dave.id, reason: 'boring' }) }),
+    )) === 400,
+  )
+
+  await put(carol, 'block', { userId: dave.id, blocked: false })
+  const [cs2, ds2] = await Promise.all([stateOf(carol), stateOf(dave)])
+  chk(
+    'unblocking puts the chat and the match back as they were',
+    !!pair(cs2) && !!pair(ds2) && cs2.messages.some((m) => m.text === 'you up?'),
+  )
+  await api(carol, `/teams?id=${court.id}`, { method: 'DELETE' })
+}
+
+// ------------------------------------------------------- deleting an account
+//
+// From inside the app (App Store 5.1.1(v)). The cascades do the erasing; the
+// API makes sure nobody is left wondering where a team went.
+{
+  const court = await api<State & { id: string }>(dave, '/teams', {
+    method: 'POST',
+    body: JSON.stringify({ name: `Dave's Last ${tag}`, type: 'sideproject', size: 3, roles: ['Code', 'Art'], visibility: 'open' }),
+  })
+  const inv = await api<State & { id: string }>(dave, '/requests', {
+    method: 'POST',
+    body: JSON.stringify({ teamId: court.id, userId: carol.id, roleLabel: 'Code' }),
+  })
+  await api(carol, `/requests?id=${inv.id}`, { method: 'PATCH', body: JSON.stringify({ accept: true }) })
+  const dm = (await stateOf(carol)).threads.find((t) => t.kind === 'match' && t.memberIds.includes(dave.id))!
+  await api(dave, '/activity?kind=message', { method: 'POST', body: JSON.stringify({ threadId: dm.id, text: 'last words' }) })
+
+  const del = (body: object) => api(dave, '/profile', { method: 'DELETE', body: JSON.stringify(body) })
+  chk('deleting needs the word typed', (await statusOf(() => del({}))) === 400)
+  const enrol = await api<{ secret: string }>(dave, '/profile?step=totp-begin', { method: 'POST', body: '{}' })
+  await api(dave, '/profile?step=totp-confirm', { method: 'POST', body: JSON.stringify({ code: totpNow(enrol.secret) }) })
+  chk(
+    'with an authenticator, deleting needs a current code (a stolen session can’t do it)',
+    (await statusOf(() => del({ confirm: 'DELETE', totp: '000000' }))) === 403,
+  )
+  chk('with the code, the account is deleted', (await statusOf(() => del({ confirm: 'DELETE', totp: totpNow(enrol.secret) }))) === 0)
+
+  chk('its session no longer works', (await statusOf(() => stateOf(dave))) === 401)
+  const after = await stateOf(carol)
+  chk('the team it ran is gone', !after.teams.some((t) => t.id === court.id))
+  chk(
+    'and the people on it were told, by the bell',
+    !!after.logged?.some((n) => n.kind === 'disbanded' && n.teamId === court.id),
+    JSON.stringify(after.logged?.map((n) => n.kind)),
+  )
+  chk('its messages left the other person’s chat', !after.messages.some((m) => m.text === 'last words'))
+  const kept = (await db.query(`select reported_id from reports where reported_name = $1`, [dave.name])) as { reported_id: string | null }[]
+  chk('reports about it are kept, detached from the account', kept.length > 0 && kept.every((r) => r.reported_id === null), `${kept.length}`)
+  const [{ n }] = (await db.query(`select count(*)::int as n from users where id = $1`, [dave.id])) as { n: number }[]
+  chk('the account row is gone', n === 0)
+}
+
 // ----------------------------------------------------------------- cleanup
 
 /**
@@ -905,6 +1068,11 @@ chk(
  * is tidying up.
  */
 await db.query(`delete from email_codes where email like $1`, [`teamup-check-${tag}-%@uci.edu`])
+// reports deliberately outlive the accounts they're about (set null), so a
+// test's own have to be removed by hand
+await db.query(`delete from reports where reporter_id in (select id from users where email like $1)`, [
+  `teamup-check-${tag}-%@uci.edu`,
+])
 // notice_log's recipients are an array, which no foreign key can cascade
 await db.query(
   `delete from notice_log where actor_id in (select id from users where email like $1)
