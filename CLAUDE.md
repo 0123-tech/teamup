@@ -26,6 +26,8 @@ npm run check:crowd # a crowd acting at once via the API; views vs DB each round
 npm run check:visual   # screenshots every screen, 2 phones × 2 themes, and audits them
 npm run check:monkey   # random taps; fails on page errors, 5xx, frozen tabs
 npm run check:invariants  # read-only: states the team model says can't exist
+npm run check:push     # the APNs sender + every push trigger, against a fake Apple
+npm run reports        # open reports (add -- --prod for production)
 ```
 
 Prefix the browser and crowd checks with `OWN_SERVER=1` and they start their
@@ -456,6 +458,79 @@ referential integrity is the database's job again. Two triggers back it up:
 `db/migrate.ts` now understands `$tag$` bodies. Adding a function or trigger
 without that would silently split the body on its semicolons.
 
+## Report and block
+
+The App Store requires both for an app where strangers message each other
+(guideline 1.2), and TeamUp needs them regardless.
+
+- **A block is one row, a two-way wall** (`api/_lib/blocks.ts`). Neither side
+  finds, swipes on, invites, asks, messages or group-adds the other; their
+  1:1 disappears for both; pending invites/requests between them are deleted
+  in the block's transaction. Swipes are hidden, not deleted, so unblocking
+  restores things as they were.
+- **Filtered once, in `loadTeamState` and `GET /api/users`**, not per screen.
+  A screen that forgot would show the person again.
+- **Shared teams and groups are left alone.** Leaving is the way out of
+  those. The person stays drawable (sent with `openToJoin: false`, which every
+  discovery screen already filters on) and their group messages are hidden
+  from the blocker only.
+- **The blocked side is never told.** `state.blocked` lists only YOUR blocks;
+  refusals say "This person isn't available."
+- **Reports** live in `reports` with the chat they came from copied in as
+  evidence. Both user columns are `set null`, not cascade: a report outlives
+  the account it's about, so **test scripts delete their own reports**. Read
+  them with `npm run reports`; set `REPORTS_TO` on Vercel to be emailed each
+  one. Apple expects reports to be acted on promptly; there is no admin
+  screen on purpose (it would be a 13th function and one more thing to secure).
+- `ReportSheet` opens over other sheets, so it captures Escape and stops the
+  backdrop click bubbling. A report that blocks holds its state change until
+  the sheet closes: applying it at once removed the chat the sheet was open
+  over, and the "Report sent" confirmation with it.
+
+### The content filter (`src/logic/content-filter.ts`)
+
+Apple's guideline 1.2 asks for a filter alongside report and block. Two
+tiers: **chat** refuses slurs and "kill yourself" only (students swear, and a
+DM filter that blocks "fuck" teaches misspelling); **public** (names, bios,
+skills, team and group names) refuses strong profanity too.
+
+- **Per word, not per substring.** Scunthorpe, cocktail, assassin, Pornchai,
+  "pros and cons", Niger all pass, and `npm run check` (check-filter.ts)
+  asserts every one. Only terms that occur in no ordinary word are matched
+  anywhere (`anywhere: true`), which is what catches compounds.
+- **Each letter may repeat, but a doubled letter must stay doubled.** That's
+  what keeps "coon" off "con" and the slur off "Niger".
+- **No regex lookbehind.** The module runs on the phone too, and lookbehind is
+  a syntax error on iOS before 16.4: the whole app would fail to load.
+- **The server walks every string in a body** (`api/_lib/filter.ts`), so a new
+  free-text field is covered without being listed. Photos are skipped: 100k
+  characters of base64 spell short words by chance.
+- The client checks first and says so in place (composer, team name, group
+  name), because team creation is fire-and-forget: a server refusal would
+  make the court silently not exist.
+
+### Policies, and deleting an account
+
+`public/legal/` holds the privacy policy, terms and support pages: plain HTML,
+one copy each. The same file is the App Store's privacy URL
+(`/legal/privacy.html`), the link under the sign-in button, and the in-app
+`LegalSheet` (an iframe, because in the iOS app a link would navigate the web
+view away with no way back; `?theme=` carries the app's own dark mode in).
+
+- **`npm run check` fails when the policy goes stale**: `check-legal.ts` maps
+  every table in `db/schema.sql` to the sentence in the policy that discloses
+  it. Add a table and it fails until someone decides what the policy says.
+  It also fails while the contact address is the `CONTACT_EMAIL_NOT_SET`
+  placeholder, so the pages can't ship without one.
+- **The terms are agreed at sign-in** and say zero tolerance for abuse: App
+  Review asks that of apps where strangers message each other.
+- **Account deletion is `DELETE /api/profile`** (App Store 5.1.1(v)). Typed
+  confirmation, plus a current authenticator code when one is enrolled.
+  Cascades erase the data; the API logs a disband/leave notice for every team
+  the account ran or sat on first, so nobody's team vanishes unexplained. A
+  `left` notice there has NO `subjectId`, because subject_id cascades and would
+  delete the notice along with the account. Reports are kept (`set null`).
+
 ## Dark mode is one scoped layer
 
 `src/theme-court.css` is MyCourt's arena look applied to the whole app, and
@@ -601,6 +676,38 @@ an optimistic change on screen. `syncState` keeps your own unsent messages
 (`status: 'sending' | 'failed'`), which aren't server rows yet. Messages are
 named by the client (`msg_…`) and inserted `on conflict do nothing`, so a
 retry after a lost response can't post twice.
+
+## Push notifications (iOS)
+
+Polling only works while the app is open; iOS suspends it in the background,
+so without push an invite or message sat unseen. `api/_lib/push.ts` talks to
+APNs directly (HTTP/2 + an ES256 token, both Node built-ins, no SDK).
+
+- **Off until configured.** `APNS_KEY` (the .p8), `APNS_KEY_ID`,
+  `APNS_TEAM_ID` on Vercel, from Apple Developer → Keys. Without them every
+  send is a no-op, logged once. A push never fails the request that caused
+  it, and it's awaited with a 4s cap, because a serverless function can be
+  frozen the moment it responds.
+- **What sends one:** a swipe (to the other side), a match, every chat message
+  (not to people across a block), an invite (opens the chat with the card), a
+  request, an accept, being added to a group, being removed, a leave, a
+  hand-over, a disband. Not: role changes, withdrawn invites, declines.
+- **A device belongs to whoever signed in on it last** (`push_tokens` upsert
+  moves it) and **signing out deletes it**, so a shared phone never shows one
+  student another's chats. `signOut` forgets the device BEFORE ending the
+  session, because forgetting needs the session.
+- **Sandbox vs production tokens.** Xcode builds get sandbox tokens; TestFlight
+  and the App Store, production. The sender tries production, retries
+  sandbox on `BadDeviceToken`, and remembers which took it. A 410 deletes it.
+- **No banner while the app is open** (`presentationOptions: []` in
+  capacitor.config.ts): it's already showing the message.
+- `npm run check:push` runs a fake APNs (two local HTTP/2 servers), verifies
+  the JWT signature, every answer Apple can give, and calls the real API
+  handlers in-process to check who gets buzzed for what. `APNS_HOST_*` exist
+  only for that.
+- The iOS side: `App.entitlements` (aps-environment) and the two token
+  forwarders in `AppDelegate.swift`. Real devices also need the Push
+  Notifications capability on the App ID in the developer account.
 
 ## The render-loop trap (this froze the app once)
 

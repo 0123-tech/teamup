@@ -5,6 +5,7 @@ import { useStore } from '../state/store'
 import { Avatar } from './Avatar'
 import { ChevronIcon, XIcon } from './Icons'
 import { ProfileSetup } from './ProfileSetup'
+import { LegalSheet } from './LegalSheet'
 import { SecuritySheet } from './SecuritySheet'
 import { useFocusTrap } from './useFocusTrap'
 
@@ -15,7 +16,7 @@ import { useFocusTrap } from './useFocusTrap'
  * quick toggles and account security sit inline.
  */
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
-  const { state, matches, toggleOpenToJoin, updateMe, signOut } = useStore()
+  const { state, matches, toggleOpenToJoin, updateMe, signOut, setBlocked, userById } = useStore()
   const me = state.me
   const [editingProfile, setEditingProfile] = useState<number | null>(null)
   const [securityOpen, setSecurityOpen] = useState(false)
@@ -139,6 +140,29 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             </button>
           </div>
 
+          {/* Only shown once there's someone in it. Blocking happens on a
+              person (their profile, a chat); this is just the way back. */}
+          {state.blocked.length > 0 && (
+            <div className="blocked-list">
+              <strong>Blocked</strong>
+              <span>They can’t find or message you, and weren’t told.</span>
+              <ul>
+                {state.blocked.map((id) => {
+                  const u = userById(id)
+                  return (
+                    <li key={id}>
+                      <Avatar name={u?.name ?? '?'} photoUrl={u?.photoUrl ?? ''} size={32} />
+                      <span className="blocked-name">{u?.name ?? 'Someone you blocked'}</span>
+                      <button className="btn ghost small" onClick={() => setBlocked(id, false)}>
+                        Unblock
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+
           <div className="sec-row">
             <div className="sec-row-text">
               <strong>Sign out</strong>
@@ -148,12 +172,106 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
               Sign out
             </button>
           </div>
+
+          <LegalLinks />
+          <DeleteAccount />
         </div>
 
         {editingProfile !== null && (
           <ProfileSetup editMode startStep={editingProfile} onDone={() => setEditingProfile(null)} />
         )}
         {securityOpen && <SecuritySheet onClose={() => setSecurityOpen(false)} />}
+      </div>
+    </div>
+  )
+}
+
+/** the policy, the terms and a way to reach a person (App Store 1.2, 5.1.1) */
+function LegalLinks() {
+  const [open, setOpen] = useState<null | 'privacy' | 'terms' | 'support'>(null)
+  return (
+    <div className="legal-links">
+      <button className="btn ghost small" onClick={() => setOpen('privacy')}>
+        Privacy policy
+      </button>
+      <button className="btn ghost small" onClick={() => setOpen('terms')}>
+        Terms
+      </button>
+      <button className="btn ghost small" onClick={() => setOpen('support')}>
+        Contact &amp; support
+      </button>
+      {open && <LegalSheet page={open} onClose={() => setOpen(null)} />}
+    </div>
+  )
+}
+
+/**
+ * Deleting the account. Two steps, the second asking you to type DELETE,
+ * because it's the one action in the app that can't be undone or asked
+ * back: the teams you run go with it, and your messages leave other
+ * people's chats.
+ */
+function DeleteAccount() {
+  const { state, deleteAccount } = useStore()
+  const [armed, setArmed] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const needsCode = !!state.me.totpEnabled
+
+  if (!armed) {
+    return (
+      <div className="sec-row">
+        <div className="sec-row-text">
+          <strong>Delete account</strong>
+          <span>Your profile, teams you run, and your messages. Permanent.</span>
+        </div>
+        <button className="btn ghost small danger-text" onClick={() => setArmed(true)}>
+          Delete
+        </button>
+      </div>
+    )
+  }
+  const ready = typed.trim() === 'DELETE' && (!needsCode || code.trim().length === 6)
+  return (
+    <div className="delete-account" role="group" aria-label="Delete account">
+      <strong>Delete your account?</strong>
+      <ul>
+        <li>Your profile, swipes, saved people and blocks are erased.</li>
+        <li>Teams you run are disbanded, and everyone on them is told.</li>
+        <li>Messages you sent disappear from other people’s chats.</li>
+        <li>Reports you made or that were made about you are kept for safety.</li>
+      </ul>
+      <label>
+        Type DELETE to confirm
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="characters" autoComplete="off" />
+      </label>
+      {needsCode && (
+        <label>
+          Code from your authenticator app
+          <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
+        </label>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="delete-account-actions">
+        <button className="btn ghost small" onClick={() => setArmed(false)} disabled={busy}>
+          Cancel
+        </button>
+        <button
+          className="btn primary small danger"
+          disabled={!ready || busy}
+          onClick={() => {
+            setBusy(true)
+            setError('')
+            deleteAccount(needsCode ? code.trim() : undefined).catch((err: unknown) => {
+              setError((err as Error).message || 'That didn’t work. Try again.')
+              setBusy(false)
+            })
+          }}
+        >
+          {busy ? 'Deleting…' : 'Delete my account'}
+        </button>
       </div>
     </div>
   )

@@ -1,3 +1,4 @@
+import { BLOCKED_MESSAGE, findBlocked } from '../logic/content-filter'
 import { useMemo, useState } from 'react'
 import { clusterOf, DOMAINS, domainFor } from '../data/domains'
 import { PROJECT_TEMPLATES } from '../data/seed'
@@ -104,8 +105,12 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
   )
 
   const [finale, setFinale] = useState(false)
+  // said here, before a fire-and-forget create the server would refuse and
+  // the court would silently not exist
+  const nameBlocked = !!findBlocked(name, 'public')
+  const blurbBlocked = !!findBlocked(blurb, 'public')
   const finish = () => {
-    if (finale) return
+    if (finale || nameBlocked || blurbBlocked) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (!reduced) {
       // spec'd closing beat: YOU settles to center, brief court glow, then
@@ -170,7 +175,11 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
             placeholder={fromEvent ? `${fromEvent.name} team` : 'e.g. Comeback Season'}
             aria-label="Project name"
           />
-          <p className="panel-hint">Watch the scoreboard.</p>
+          {nameBlocked ? (
+            <p className="panel-hint flow-blocked" role="alert">{BLOCKED_MESSAGE}</p>
+          ) : (
+            <p className="panel-hint">Watch the scoreboard.</p>
+          )}
         </>
       ),
     },
@@ -327,6 +336,7 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
               placeholder="One line about it (optional)"
               aria-label="One-line description"
             />
+            {blurbBlocked && <p className="panel-hint flow-blocked" role="alert">{BLOCKED_MESSAGE}</p>}
           </div>
         </>
       ),
@@ -403,11 +413,11 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
                 Back
               </button>
               {last ? (
-                <button className="flow-cta gold" onClick={finish} disabled={finale}>
+                <button className="flow-cta gold" onClick={finish} disabled={finale || nameBlocked || blurbBlocked}>
                   {finale ? 'Lights up…' : 'Take the court'}
                 </button>
               ) : (
-                <button className="flow-cta" onClick={() => setStep(step + 1)}>
+                <button className="flow-cta" onClick={() => setStep(step + 1)} disabled={nameBlocked}>
                   Next
                 </button>
               )}

@@ -1,5 +1,6 @@
 import { sql } from './_lib/db.js'
 import { notFound, route } from './_lib/http.js'
+import { hiddenFrom } from './_lib/blocks.js'
 import { requireUserId } from './_lib/session.js'
 import { loadUsers, publicUser } from './_lib/users.js'
 
@@ -76,25 +77,42 @@ export default route({
      * Discovery screens filter on `openToJoin` themselves.
      */
     const known = (await db`
-      select tm.user_id as id from thread_members tm
+      select tm.user_id as id, th.kind = 'group' as shared from thread_members tm
         join thread_members mine on mine.thread_id = tm.thread_id and mine.user_id = ${me}
+        join threads th on th.id = tm.thread_id
       union
-      select t.owner_id from teams t
+      select t.owner_id, t.owner_id = ${me}
+          or exists (select 1 from team_members m where m.team_id = t.id and m.user_id = ${me})
+        from teams t
        where t.visibility = 'open' or t.owner_id = ${me}
           or exists (select 1 from team_members m where m.team_id = t.id and m.user_id = ${me})
           or exists (select 1 from join_requests r where r.team_id = t.id and r.user_id = ${me})
       union
-      select m.user_id from team_members m join teams t on t.id = m.team_id
+      select m.user_id, t.owner_id = ${me}
+          or exists (select 1 from team_members x where x.team_id = t.id and x.user_id = ${me})
+        from team_members m join teams t on t.id = m.team_id
        where t.visibility = 'open' or t.owner_id = ${me}
           or exists (select 1 from team_members x where x.team_id = t.id and x.user_id = ${me})
       union
-      select r.user_id from join_requests r join teams t on t.id = r.team_id
+      select r.user_id, false from join_requests r join teams t on t.id = r.team_id
        where t.owner_id = ${me}
-    `) as { id: string }[]
+      union
+      -- the people I blocked, so Settings can name them to unblock
+      select blocked_id, true from blocks where blocker_id = ${me}
+    `) as { id: string; shared: boolean }[]
 
-    const ids = new Set((rows as { id: string }[]).map((r) => r.id))
-    for (const k of known) if (k.id !== me) ids.add(k.id)
+    // Blocked, either way: out of discovery entirely, and out of the "known"
+    // list too unless you still share a team or a group with them, where
+    // the court and the chat need their name to draw at all.
+    const hidden = await hiddenFrom(me)
+    const ids = new Set((rows as { id: string }[]).map((r) => r.id).filter((id) => !hidden.has(id)))
+    for (const k of known) if (k.id !== me && (k.shared || !hidden.has(k.id))) ids.add(k.id)
     const users = await loadUsers([...ids])
-    return { users: users.map(publicUser) }
+    // and someone kept only for a shared team or group is sent as not open
+    // to join, which is what every discovery screen filters on, so they draw
+    // on the court and in the group but never come up to swipe on
+    return {
+      users: users.map(publicUser).map((u) => (hidden.has(u.id) ? { ...u, openToJoin: false } : u)),
+    }
   },
 })

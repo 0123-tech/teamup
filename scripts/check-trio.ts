@@ -76,6 +76,8 @@ async function cleanup() {
   if (ids.length) {
     // notice_log's recipients are an array, which no foreign key can cascade
     await db`delete from notice_log where recipients && ${ids}::uuid[] or actor_id = any(${ids})`.catch(() => {})
+    // reports outlive their accounts on purpose (set null), so delete ours
+    await db`delete from reports where reporter_id = any(${ids})`.catch(() => {})
     await db`delete from users where id = any(${ids})`.catch(() => {})
     await db`delete from email_codes where email = any(${people.map((p) => p.email)})`.catch(() => {})
   }
@@ -482,6 +484,36 @@ try {
   chk(
     'and Ava’s MyCourt no longer shows it',
     await eventually(async () => !((await ava.page.locator('.screen').first().textContent()) ?? '').includes(court)),
+  )
+
+  // ---- report and block, from a real chat, seen from both phones
+  await tab(ava, 'Chat')
+  await ava.page.locator('.thread-item', { hasText: ben.name }).click()
+  await ava.page.getByRole('button', { name: `Report or block ${ben.first}` }).click()
+  const sheet = ava.page.getByRole('dialog', { name: `Report or block ${ben.first}` })
+  await sheet.getByRole('radio', { name: /Harassment/ }).click()
+  const filed = responseTo(ava.page, 'POST', '/api/activity')
+  await sheet.getByRole('button', { name: 'Send report' }).click()
+  chk('Ava can report Ben from their chat', ((await filed)?.status() ?? 0) === 200)
+  await sheet.getByRole('button', { name: 'Done' }).click()
+  const [rep] = (await db`
+    select jsonb_array_length(evidence) as n from reports where reporter_id = ${ava.id} and reported_id = ${ben.id}
+  `) as { n: number }[]
+  const [blk] = (await db`select 1 as y from blocks where blocker_id = ${ava.id} and blocked_id = ${ben.id}`) as unknown[]
+  chk('Postgres has the report, with their chat attached, and the block', !!rep && rep.n > 0 && !!blk, `${rep?.n} messages`)
+  chk(
+    'Ava is back on her chats, and Ben is gone from them',
+    await eventually(
+      async () =>
+        (await ava.page.locator('.thread-item').first().isVisible()) &&
+        !(await ava.page.locator('.thread-item', { hasText: ben.name }).count()),
+      10_000,
+    ),
+  )
+  await tab(ben, 'Chat')
+  chk(
+    'without reloading, Ava disappears from Ben’s chats',
+    await eventually(async () => !(await ben.page.locator('.thread-item', { hasText: ava.name }).count())),
   )
 
   for (const p of people) chk(`no page errors or 5xx on ${p.first}’s phone`, p.errors.length === 0, p.errors.join(' | '))

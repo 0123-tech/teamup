@@ -1,6 +1,7 @@
 import { sql } from './_lib/db.js'
 import { ApiError, badRequest, readBody, route, str } from './_lib/http.js'
 import { logNotice } from './_lib/notices.js'
+import { firstName, nameOf, push } from './_lib/push.js'
 import { requireUserId } from './_lib/session.js'
 import { getTeam, loadTeamState, membersOf, requireOwner } from './_lib/teams.js'
 import { spotsOf } from '../src/logic/teams.js'
@@ -96,6 +97,14 @@ export default route({
           ]
         : []),
     ])
+    if (wasOn) {
+      const name = firstName(await nameOf(me))
+      if (userId === me) {
+        await push([team.ownerId], { title: team.name, body: `${name} left the team.`, link: { kind: 'myCourt', teamId: id } })
+      } else {
+        await push([userId], { title: team.name, body: `${name} took you off the team.`, link: { kind: 'home' } })
+      }
+    }
     return loadTeamState(me)
   },
 
@@ -134,6 +143,11 @@ export default route({
         on conflict (team_id, user_id) do update set status = 'confirmed'
       `,
     ])
+    await push([userId], {
+      title: team.name,
+      body: `${firstName(await nameOf(me))} handed the team to you. You run it now.`,
+      link: { kind: 'myCourt', teamId: id },
+    })
     return loadTeamState(me)
   },
 })

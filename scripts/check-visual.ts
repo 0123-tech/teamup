@@ -117,6 +117,8 @@ async function seed() {
     ['eli', `Eli Park${tag}`, 'Computer Science', 'Firmware', 'MAE 151'],
     ['fay', `Fay Chen${tag}`, 'Psychology', 'User research', 'PSYCH 9A'],
     ['gus', `Gus Adeyemi${tag}`, 'Economics', 'Pitching', 'DANCE 120'],
+    // blocked by Maya, so Settings has someone to unblock
+    ['hal', `Hal Brennan${tag}`, 'Business', 'Sales', 'PSYCH 9A'],
     // the name a layout meets in real life, eventually
     ['alex', `Alexandria Montgomery-Vasquez${tag}`, 'Drama', 'Stage management', 'DANCE 120'],
   ]
@@ -152,6 +154,7 @@ async function seed() {
   }
   await api(fay, '/activity?kind=interest', 'PUT', { userId: maya.id, choice: 'yes' })
   await api(maya, '/activity?kind=saved', 'PUT', { userId: alex.id, saved: true })
+  await api(maya, '/activity?kind=block', 'PUT', { userId: by.hal.id, blocked: true })
 
   // Maya's court: two teammates, a role change, a leaver, an invite out, a request in
   const court = (await api(maya, '/teams', 'POST', {
@@ -387,6 +390,13 @@ function audit(): { level: 'fail' | 'warn'; kind: string; what: string }[] {
     const yCut = cs.overflowY !== 'visible' && cs.overflowY !== 'auto' && cs.overflowY !== 'scroll' &&
       el.scrollHeight > el.clientHeight + 1 && (!clamp || clamp === 'none')
     if (xCut || yCut) out.push({ level: 'fail', kind: 'text cut off', what: `${name(el)} (${xCut ? 'width' : 'height'})` })
+    // or spilling out of its own box: overflow visible, so nothing clips it
+    // here, but a scrolling parent does (a URL in a chat bubble ran past the
+    // bubble and was cut by the message list, which the edge check skips
+    // because the list scrolls)
+    if (cs.overflowX === 'visible' && cs.display !== 'inline' && el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 0) {
+      out.push({ level: 'fail', kind: 'text spills out', what: name(el) })
+    }
     // or by a parent that hides overflow
     const c = clipper(el)
     if (c && c.cs.overflowX !== 'auto' && c.cs.overflowX !== 'scroll' && c.cs.overflowY !== 'auto' && c.cs.overflowY !== 'scroll') {
@@ -397,7 +407,9 @@ function audit(): { level: 'fail' | 'warn'; kind: string; what: string }[] {
         if (!ellipsis) out.push({ level: 'fail', kind: 'text cut off', what: `${name(el)} by ${name(c.el).slice(0, 40)}` })
       }
     }
-    // contrast against what's really behind it
+    // contrast against what's really behind it. A disabled control is
+    // exempt (WCAG 1.4.3 excludes inactive components): it's faded on purpose
+    if (el.closest(':disabled, [aria-disabled="true"]')) continue
     const fg = parse(cs.color)
     const bg = behind(el)
     if (!fg || !bg) continue
@@ -543,10 +555,26 @@ async function walk(device: string, theme: 'light' | 'dark', maya: Person, ben: 
     await page.getByRole('button', { name: 'Open settings' }).click()
     await page.waitForTimeout(500)
   })
+  await step('3b-delete-account', async () => {
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.locator('.delete-account').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(300)
+  })
+  await step('3c-privacy', async () => {
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('button', { name: 'Privacy policy' }).click()
+    await page.frameLocator('.legal-frame').locator('h1').waitFor()
+    await page.waitForTimeout(400)
+  })
   await step('4-find-people', () => tab(page, 'Find'))
   await step('5-profile', async () => {
     await page.locator('button.card').first().click()
     await page.waitForTimeout(600)
+  })
+  await step('5b-report', async () => {
+    await page.getByRole('button', { name: /^Report or block/ }).click()
+    await page.getByRole('radio', { name: /Harassment/ }).click()
+    await page.waitForTimeout(300)
   })
   await step('6-find-courts', async () => {
     await closeSheets(page)
@@ -567,6 +595,15 @@ async function walk(device: string, theme: 'light' | 'dark', maya: Person, ben: 
   await step('9-chat-ben', async () => {
     await page.locator('.thread-item', { hasText: ben.name.split(' ')[0] }).first().click()
     await page.waitForTimeout(600)
+  })
+  await step('9b-chat-report', async () => {
+    await page.getByRole('button', { name: /^Report or block/ }).click()
+    await page.waitForTimeout(400)
+  })
+  await step('9c-chat-filtered', async () => {
+    await page.keyboard.press('Escape') // the report sheet, not the chat
+    await page.getByRole('textbox', { name: /^Message / }).fill('just kys')
+    await page.waitForTimeout(300)
   })
   await step('10-chat-group', async () => {
     await closeSheets(page)

@@ -59,6 +59,11 @@ const TABLES = [
   'thread_reads',
   // the bell's record of departures, disbands and hand-overs; read on every sync
   'notice_log',
+  // blocking is read on every sync, Find and chat send
+  'blocks',
+  'reports',
+  // every chat message, match and invite looks its recipients' devices up here
+  'push_tokens',
 ]
 
 const present = new Set(
@@ -88,6 +93,9 @@ const ID_COLUMNS: [string, string][] = [
   ['saved_people', 'saved_user_id'],
   ['messages', 'from_id'],
   ['thread_members', 'user_id'],
+  ['blocks', 'blocker_id'],
+  ['blocks', 'blocked_id'],
+  ['push_tokens', 'user_id'],
 ]
 
 const columnTypes = new Map(
