@@ -13,7 +13,10 @@
   --bg-elevated: #ffffff;
   --label: #17243b;
   --secondary: rgba(23, 36, 59, 0.64);
-  --tertiary: rgba(23, 36, 59, 0.4);
+  /* 0.4 was 2.4:1 on white: timestamps and section headers ("Skills") were
+     below even the 3:1 large-text bar. 0.55 clears it and stays a step
+     fainter than --secondary. */
+  --tertiary: rgba(23, 36, 59, 0.55);
   --separator: rgba(23, 53, 107, 0.14);
   --fill: rgba(23, 53, 107, 0.07);
   --fill-strong: rgba(23, 53, 107, 0.15);
@@ -754,18 +757,20 @@ fieldset.field legend {
 .grid {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(2, 1fr);
+  /* minmax(0, …), not plain 1fr: a 1fr track never shrinks below its longest
+     word, so one long name pushed a column off the side of a phone */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @media (min-width: 640px) {
   .grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 960px) {
   .grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -858,6 +863,7 @@ fieldset.field legend {
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.3px;
+  overflow-wrap: anywhere;
 }
 
 .card-meta {
@@ -2981,6 +2987,23 @@ fieldset.field legend {
 /* overlay hosts the shell — keep it flush */
 .court-overlay .arena-shell {
   margin-top: 0;
+}
+
+/* A phone-width court puts the players ~100px apart, and a plate reading
+   "BEN CHOREOGRAPHER" on one line is ~150px: on an iPhone SE the plates ran
+   into each other and the owner's ran under a player (check:visual). Stack
+   the role under the name there; the plate halves in width. */
+@media (max-width: 380px) {
+  .flat-spot .plate-name {
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.2;
+    padding: 3px 7px 2px;
+  }
+
+  .flat-spot .plate-name em {
+    margin-left: 0;
+  }
 }
 
 /* keep rating plates inside the sidelines on edge positions */
@@ -7198,6 +7221,12 @@ button.bento-card.toggle-cell {
   color: #b9c4d6;
 }
 
+/* …but not the initials, which sit on their own coloured tile: grey-blue on
+   a green tile was 1.5:1 */
+.surface-home .discover-zone .person-mini .avatar-fallback {
+  color: #fff;
+}
+
 .surface-home .discover-zone .person-mini.more {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -8222,6 +8251,10 @@ button.bento-card.toggle-cell {
 
 /* unread count on a chat row — sits where the NEW/Group pill would */
 .thread-badge {
+  /* .badge is the tab bar's corner dot, absolutely positioned. A chat row
+     isn't a positioned box, so every row's count floated up to the corner of
+     the screen, stacked on top of each other. In a row it's a flex item. */
+  position: static;
   flex-shrink: 0;
   min-width: 20px;
   height: 20px;
@@ -10348,7 +10381,8 @@ select.flow-field {
   gap: 8px;
   margin: 28px 0 8px;
 }
-.confirm-inline.court-exit {
+.confirm-inline.court-exit,
+.handover.court-exit {
   margin: 28px 0 8px;
 }
 .confirm-inline.court-exit .project-select {
@@ -10356,13 +10390,107 @@ select.flow-field {
   max-width: 100%;
 }
 
-/* an opportunity has no person or photo: a gold mark in the avatar's place */
+/* an opportunity has no person or photo: a tile coloured by what kind it is */
 .notice-opp {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  color: var(--gold-ink);
-  background: color-mix(in srgb, var(--gold-ink) 14%, transparent);
+  color: #fff;
+  background: linear-gradient(145deg, var(--opp-a), var(--opp-b));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.notice-opp.type-perk { --opp-a: #18a08f; --opp-b: #0b6d64; }
+.notice-opp.type-club { --opp-a: #8467e8; --opp-b: #5537c4; }
+.notice-opp.type-workshop { --opp-a: #3d82e6; --opp-b: #1f55b3; }
+.notice-opp.type-competition { --opp-a: #e3a224; --opp-b: #b0700b; }
+.notice-opp.type-info { --opp-a: #5e7092; --opp-b: #3a4864; }
+
+/* an event: a calendar page with its real day */
+.notice-pic:has(.notice-cal),
+.notice-pic:has(.notice-opp) {
+  border-radius: 12px;
+}
+.notice-cal {
+  display: flex;
+  flex-direction: column;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid rgba(23, 36, 59, 0.12);
+  text-align: center;
+}
+.notice-cal-month {
+  background: var(--red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 15px;
+}
+.notice-cal-day {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: #17243b;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* hand over: pick a face, then confirm */
+.handover {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--separator);
+  background: var(--fill);
+}
+.handover-title {
+  margin: 0;
+  font-weight: 700;
+}
+.handover-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.handover-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  border: 1.5px solid var(--separator);
+  background: var(--bg-elevated, #fff);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.handover-person span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.handover-person.on {
+  border-color: var(--gold-ink);
+  background: color-mix(in srgb, var(--gold-ink) 12%, transparent);
+}
+.handover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.handover-person .avatar,
+.handover-person .avatar-fallback,
+.handover-person .avatar img {
+  border-radius: 999px;
+  flex-shrink: 0;
 }

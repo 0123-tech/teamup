@@ -97,6 +97,7 @@ export function Home({
     dismissProfilePrompt,
     userById,
     setActiveTeam,
+    availableTeams,
   } = useStore()
   const openProfile = useOpenProfile()
   const openCourt = useOpenCourt()
@@ -326,15 +327,17 @@ export function Home({
       )}
 
       {/* Every figure here is counted, not written down: events and people
-          are row counts, teamsForming is summed from the rosters the API
-          returns. A stat strip is exactly where an invented number would
-          never be questioned, so none of them are. */}
+          are row counts, and teams forming is the same list Find's Courts tab
+          counts (listed, with a seat free). It used to sum only teams tied to
+          an event, so a campus full of class courts read "0 teams forming"
+          next to Find's "6 courts looking for people". A stat strip is
+          exactly where a wrong number would never be questioned. */}
       <div className="stat-row" aria-label="This week at a glance">
         <span className="stat-block">
           <strong>{state.events.length}</strong> events
         </span>
         <span className="stat-block">
-          <strong>{state.events.reduce((s, e) => s + e.teamsForming, 0)}</strong> teams forming
+          <strong>{availableTeams().length}</strong> teams forming
         </span>
         <span className="stat-block">
           <strong>{state.users.filter((u) => u.openToJoin !== false).length}</strong> people scouting
