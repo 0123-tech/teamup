@@ -454,9 +454,10 @@ try {
 
   await tab(ava, 'MyCourt')
   await ava.page.getByRole('button', { name: 'Hand over team' }).click()
-  await ava.page.getByLabel('New owner').selectOption({ label: ben.name })
+  const panel = ava.page.getByRole('dialog', { name: /^Hand over/ })
+  await panel.getByRole('radio', { name: ben.name }).click()
   const handed = responseTo(ava.page, 'POST', '/api/members')
-  await ava.page.getByRole('alertdialog').getByRole('button', { name: 'Hand over' }).click()
+  await panel.getByRole('button', { name: 'Hand over', exact: true }).click()
   chk('Ava can hand the court to Ben', ((await handed)?.status() ?? 0) === 200)
   chk(
     'Postgres makes Ben the owner and keeps Ava on it',
