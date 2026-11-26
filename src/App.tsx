@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import { ChatIcon, CourtIcon, FindIcon, HomeIcon } from './components/Icons'
+import { LegalSheet } from './components/LegalSheet'
 import { MatchCelebration } from './components/MatchCelebration'
 import { CourtCreation } from './components/CourtCreation'
 import { Onboarding } from './components/Onboarding'
@@ -11,6 +12,7 @@ import { Find } from './screens/Find'
 import { Home } from './screens/Home'
 import { MyCourt } from './screens/MyCourt'
 import { needsTotp } from './api/client'
+import { startPush } from './push'
 import { StoreProvider, useStore } from './state/store'
 import type { Match } from './types'
 
@@ -76,6 +78,7 @@ function Gate({
   onEnter: (name: string, email: string, code: string, totp?: string) => Promise<void>
 }) {
   const [step, setStep] = useState<'identify' | 'code'>('identify')
+  const [legal, setLegal] = useState<null | 'terms' | 'privacy'>(null)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -300,6 +303,19 @@ function Gate({
             We&apos;ll email you a 6-digit code to confirm the address is yours. One account per
             @uci.edu address.
           </p>
+          {/* Agreeing to the terms before an account exists is what App Review
+              asks of an app where strangers message each other (1.2). */}
+          <p className="gate-note gate-legal">
+            By continuing you agree to the{' '}
+            <button type="button" className="link-btn" onClick={() => setLegal('terms')}>
+              Terms
+            </button>
+            , including zero tolerance for abuse, and the{' '}
+            <button type="button" className="link-btn" onClick={() => setLegal('privacy')}>
+              Privacy Policy
+            </button>
+            .
+          </p>
           <div className="gate-divider" aria-hidden="true">
             <span>or</span>
           </div>
@@ -315,12 +331,13 @@ function Gate({
           </p>
         </form>
       </div>
+      {legal && <LegalSheet page={legal} onClose={() => setLegal(null)} />}
     </div>
   )
 }
 
 function Shell() {
-  const { state, matches, unreadTotal, requestCode, signIn, toggleOpenToJoin, markMatchSeen } =
+  const { state, matches, unreadTotal, requestCode, signIn, toggleOpenToJoin, markMatchSeen, setActiveTeam } =
     useStore()
   /**
    * 'boot' until the session check comes back.
@@ -342,6 +359,22 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [tab])
+
+  // Notifications start once someone is in the app (src/push.ts says why
+  // not sooner). A tap lands where the bell's version of it would.
+  const inApp = phase === 'app'
+  useEffect(() => {
+    if (!inApp) return
+    return startPush((link) => {
+      if (link.kind === 'chat') {
+        setChatThread(link.threadId)
+        setTab('chat')
+      } else if (link.kind === 'myCourt') {
+        setActiveTeam(link.teamId)
+        setTab('court')
+      } else setTab('home')
+    })
+  }, [inApp, setActiveTeam])
 
   // An email on `me` only ever comes from the server, so it's the signal that
   // a session was restored.

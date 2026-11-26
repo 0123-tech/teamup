@@ -1,7 +1,9 @@
 import { groupAdmin, matchThreadId } from '../../src/logic/team-rules.js'
+import { hiddenFrom } from './blocks.js'
 import { sql } from './db.js'
 import { ApiError, badRequest } from './http.js'
 import { logNotice } from './notices.js'
+import { firstName, nameOf, push } from './push.js'
 
 /**
  * Chat threads, and who is allowed in them.
@@ -128,9 +130,12 @@ export async function connectionsOf(userId: string): Promise<Set<string>> {
       select user_id as id from team_members where team_id in (select id from mine)
     `,
   ])
+  // a block in either direction ends the connection for group-adding, even
+  // with a team still shared
+  const hidden = await hiddenFrom(userId)
   const ids = new Set<string>()
   for (const row of [...(matched as { id: string }[]), ...(teammates as { id: string }[])]) {
-    if (row.id !== userId) ids.add(row.id)
+    if (row.id !== userId && !hidden.has(row.id)) ids.add(row.id)
   }
   return ids
 }
@@ -179,6 +184,7 @@ export async function createGroupThread(
     // a group appearing in your chats unannounced reads like a mistake
     logNotice(db, { kind: 'group-added', label: name, actorId: creatorId, threadId: id, recipients: invited }),
   ])
+  await pushAdded(creatorId, invited, name, id)
   return id
 }
 
@@ -218,6 +224,16 @@ export async function addToGroupThread(
       recipients: invited.filter((id) => !already.has(id)),
     }),
   ])
+  await pushAdded(userId, invited.filter((id) => !already.has(id)), name, threadId)
+}
+
+async function pushAdded(actorId: string, to: string[], name: string, threadId: string) {
+  await push(to, {
+    title: name,
+    body: `${firstName(await nameOf(actorId))} added you to the group.`,
+    link: { kind: 'chat', threadId },
+    group: threadId,
+  })
 }
 
 /**
