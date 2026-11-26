@@ -5,6 +5,11 @@ const HUES = [212, 28, 158, 262, 92, 340, 190]
 const hueFor = (name: string) =>
   HUES[[...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % HUES.length]
 
+/** Greens, yellows and cyans are far brighter than blues and reds at the same
+ *  HSL lightness: at 45% the green tile put white initials at 2.6:1. Darken
+ *  just that band so every hue clears 3:1 (the bar for large bold text). */
+const tileLightness = (hue: number) => (((hue % 360) + 360) % 360 >= 40 && ((hue % 360) + 360) % 360 <= 200 ? 36 : 45)
+
 const initialsOf = (name: string) =>
   name
     .split(' ')
@@ -47,7 +52,7 @@ export function Avatar({
       aria-hidden="true"
     >
       {generated || failed ? (
-        <span className="avatar-fallback" style={{ background: `hsl(${hue} 55% 45%)` }}>
+        <span className="avatar-fallback" style={{ background: `hsl(${hue} 55% ${tileLightness(hue)}%)` }}>
           {initialsOf(name)}
         </span>
       ) : (
@@ -57,4 +62,4 @@ export function Avatar({
   )
 }
 
-export { hueFor as avatarHueFor, HUES as AVATAR_HUES }
+export { hueFor as avatarHueFor, HUES as AVATAR_HUES, tileLightness as avatarTileLightness }

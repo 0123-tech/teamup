@@ -23,6 +23,7 @@ npm run check:ui    # clicks Home's controls in a real browser, same server
 npm run check:setup # drives PROFILE SETUP in a browser, same server
 npm run check:trio  # THREE phones: match, chat, invite, request, accept, group
 npm run check:crowd # a crowd acting at once via the API; views vs DB each round
+npm run check:visual   # screenshots every screen, 2 phones × 2 themes, and audits them
 npm run check:monkey   # random taps; fails on page errors, 5xx, frozen tabs
 npm run check:invariants  # read-only: states the team model says can't exist
 ```
@@ -334,7 +335,16 @@ Rules live in `src/logic/teams.ts`, verified by `scripts/check-teams.ts`:
   out, or three unlucky declines would permanently block a team from recruiting
   a person it later wants.
 - **Dragging on the court reassigns ROLES** among existing members. It cannot
-  add or remove anyone.
+  add or remove anyone, and only onto a seat the court has (`PATCH
+  /api/members` refuses any other label).
+- **Two people never share a seat.** The API seats the asked-for role if it's
+  free, but that's read-then-write: a dozen accepts landing together all read
+  "Builder is free" and a three-seat court ended up three Builders. The
+  roster trigger now picks the seat too, under the same row lock as the size
+  check, moving a join to the first seat with room. Insert only, because a
+  court drag swaps two roles as two updates and is briefly a duplicate on
+  purpose. `check:crowd`'s stampede (a dozen people, one seat, every
+  `STAMPEDE`th round) is what found it.
 
 **All of it persists** to Postgres via `GET /api/state` (one round trip at
 boot) plus write-through on every mutation. `syncState` takes the server's rows
@@ -465,6 +475,33 @@ labels in capitals, which is why `check:ui` reads labels with `textContent`
 `.switch` had shrunk to a 12×12 corner under the knob, so every switch in
 Settings ignored taps while tests that called `.check()` on the input still
 passed. `check:ui` now taps the Dark mode switch by coordinates.
+
+## Looking at it: `check:visual`
+
+Every other check reads rows or DOM text, and none of them would see a card
+off the side of the phone, a label cut in half, or navy on navy.
+`check:visual` seeds a believable group around one viewer, walks every screen
+on an iPhone 14 Pro and an iPhone SE in both themes, saves a screenshot at
+each scroll stop to `test-results/visual/` (look at them), and audits what is
+actually on screen. It fails on sideways scroll, anything past the edge, text
+clipped without an ellipsis or partly covered by another element, text under
+3:1, broken images and page errors. It warns on text under 4.5:1 and on
+controls under 24×24.
+
+What it has caught, all invisible to the other checks:
+
+- `grid-template-columns: repeat(2, 1fr)`: a `1fr` track never shrinks below
+  its longest word, so one long name pushed Find's grid off a phone. Use
+  `minmax(0, 1fr)`.
+- `.thread-badge` inherited `.badge`'s `position: absolute`, so every chat
+  row's unread count stacked in the screen's top-right corner.
+- the court's nameplates overlapping each other on a 320pt phone.
+- vacant seats showing the template's code (ANA) over a renamed role (SOUND).
+- `--tertiary` text at 2.4:1, and green avatar tiles under white initials.
+
+It hit-tests before judging, so a sheet's backdrop doesn't count the page
+behind it. Things that scroll sideways on purpose (event rails, the LED
+ticker) are left alone. Accounts are made in the database, as in check:crowd.
 
 ## Testing on a phone
 

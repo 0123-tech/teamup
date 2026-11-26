@@ -4,7 +4,7 @@ import { fetchCourses, photoSrc, uploadPhoto } from '../api/client'
 import { MAJORS, SKILL_CLUSTERS, clusterOf } from '../data/domains'
 import { CLUB_LIST } from '../data/seed'
 import type { ClassRef, Skill, SkillLevel } from '../types'
-import { avatarHueFor, AVATAR_HUES } from './Avatar'
+import { avatarHueFor, AVATAR_HUES, avatarTileLightness } from './Avatar'
 import { useTheme } from '../theme'
 import './ProfileSetupFigma.css'
 
@@ -175,7 +175,7 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
   const hue = photo.startsWith('gen:')
     ? Number(photo.slice(4)) || avatarHueFor(name)
     : avatarHueFor(name)
-  const cssHue = (h: number) => `hsl(${h} 55% 45%)`
+  const cssHue = (h: number) => `hsl(${h} 55% ${avatarTileLightness(h)}%)`
 
   useEffect(() => {
     const q = classQuery.trim()
