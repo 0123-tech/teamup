@@ -27,6 +27,8 @@ npm run check:visual   # screenshots every screen, 2 phones × 2 themes, and aud
 npm run check:monkey   # random taps; fails on page errors, 5xx, frozen tabs
 npm run check:invariants  # read-only: states the team model says can't exist
 npm run check:push     # the APNs sender + every push trigger, against a fake Apple
+npm run check:review   # App Review's sign-in, and that its sandbox is sealed both ways
+npm run review:seed    # rebuild App Review's demo campus (-- --prod for production)
 npm run reports        # open reports (add -- --prod for production)
 ```
 
@@ -166,6 +168,32 @@ secret becomes live only once a code from the app proves the app has it;
 writing it at generation time locks out anyone who doesn't finish scanning.
 Turning the factor off needs a current code too — otherwise a stolen session
 could strip it.
+
+### The one exception: App Review's account, in a sealed sandbox
+
+Apple's reviewer can't receive a code at an @uci.edu inbox. Rather than a
+bypass, there is one configured account (`api/_lib/review.ts`):
+`APP_REVIEW_EMAIL` (must end in `@teamup.invalid`, a reserved TLD that can't
+be anyone's mailbox) and `APP_REVIEW_CODE` (6 digits) on Vercel. Unset
+either and it can't sign in. Rate limits still apply.
+
+**What makes it safe to hand to Apple is the cohort, not the code.** The
+account is created with `users.cohort = 'review'`, and cohorts never meet:
+discovery, open-team browse, and `isHiddenPair` (swipes, invites, requests,
+1:1 messages) all check it, and group adds follow connections, which can't
+cross. Whoever holds the credentials sees six demo students and reaches no
+one real. It can't enrol an authenticator (that would lock out the next
+reviewer).
+
+`npm run review:seed` (add `-- --prod`, with `APP_REVIEW_EMAIL` exported)
+deletes the review cohort and rebuilds it through the real API handlers:
+matches with a chat, someone who wants to team up, an invite card, a team
+with a request, an open team, a group. Rerun it before every submission.
+`npm run check:review` proves the seal both ways.
+
+The demo students are the only seeded people anywhere, and they exist only
+inside that cohort; "there is no sample data" still holds for every real
+student.
 
 ### Email needs `RESEND_API_KEY`, and fails loudly without it
 

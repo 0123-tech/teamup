@@ -777,3 +777,13 @@ create table if not exists push_tokens (
 );
 
 create index if not exists push_tokens_user_idx on push_tokens (user_id);
+
+-- Which campus a person is on. 'campus' is everyone; 'review' is the App
+-- Review sandbox (api/_lib/review.ts): Apple's reviewer and the demo students
+-- seeded for them by `npm run review:seed`. The two never see each other:
+-- discovery, browse and every person-to-person action check it, so the
+-- reviewer's credentials, which leave our hands, unlock nobody real.
+alter table users add column if not exists cohort text not null default 'campus';
+alter table users drop constraint if exists users_cohort_check;
+alter table users add constraint users_cohort_check check (cohort in ('campus', 'review'));
+create index if not exists users_cohort_idx on users (cohort) where cohort <> 'campus';

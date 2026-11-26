@@ -105,6 +105,10 @@ const columnTypes = new Map(
   )).map((r) => [`${r.table_name}.${r.column_name}`, r.data_type]),
 )
 
+// read by discovery, browse and every person-to-person action: without it
+// every one of those queries fails, and App Review's sandbox isn't sealed
+chk('users.cohort exists (App Review sandbox)', columnTypes.has('users.cohort'))
+
 for (const [table, column] of ID_COLUMNS) {
   const type = columnTypes.get(`${table}.${column}`)
   chk(`${table}.${column} is uuid`, type === 'uuid', type ?? 'column missing')
