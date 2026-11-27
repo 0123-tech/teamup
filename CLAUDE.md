@@ -618,6 +618,8 @@ npm run phone -- "iPhone SE"       # small screen — breaks layouts first
 npm run phone -- --as me@uci.edu   # open it already signed in
 npm run dev:lan                    # serve on the LAN for a real device
 npm run ios                        # the real iOS Simulator (needs Xcode)
+npm run ios:release                # TestFlight/App Store build against production
+npm run ios:assets                 # redraw the app icon + launch screen from the mark
 ```
 
 `--as` mints a session row and seeds the bearer token the Capacitor build
