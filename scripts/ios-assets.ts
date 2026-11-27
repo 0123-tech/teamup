@@ -14,9 +14,12 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { webkit } from 'playwright'
 
+const GOLD = '#e8b23a'
+const BLUE = '#3d82e6'
+
+/** two people, gold and blue, side by side: different people, one team */
 const MARK = `
-  <circle cx="50" cy="50" r="30" fill="none" stroke="#e8b23a" stroke-width="6"/>
-  <path d="M20 50h60M50 20a41 41 0 0 1 0 60M50 20a41 41 0 0 0 0 60" fill="none" stroke="#e8b23a" stroke-width="6"/>`
+  <circle cx="40" cy="36" r="9" fill="${GOLD}"/><circle cx="62" cy="36" r="9" fill="${BLUE}"/><path d="M22 76c0-14 8-22 18-22s18 8 18 22z" fill="${GOLD}"/><path d="M44 76c0-14 8-22 18-22s18 8 18 22z" fill="${BLUE}"/>`
 
 const NAVY = '#101a38'
 /** the app's light ground (index.css --bg), so launch hands off without a flash */
@@ -24,7 +27,7 @@ const PAPER = '#eef3fb'
 
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
   <rect width="100" height="100" fill="${NAVY}"/>
-  <g transform="translate(50 50) scale(0.86) translate(-50 -50)">${MARK}</g>
+  ${MARK}
 </svg>`
 
 // 2732 square, shown aspect-fill: a phone sees the middle, so the mark is

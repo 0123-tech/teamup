@@ -437,6 +437,9 @@ export const answerRequest = async (id: string, accept: boolean, leaveTeamId?: s
     }),
   )
 
+/** the asker takes back their own pending request (same route as rescinding an invite) */
+export const withdrawRequest = async (id: string): Promise<TeamState> => rescindInvite(id)
+
 /** owner withdraws an unanswered invite; inviting again later is a new invite */
 export const rescindInvite = async (id: string): Promise<TeamState> =>
   localizeState(

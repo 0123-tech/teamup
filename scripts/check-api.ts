@@ -896,6 +896,24 @@ chk(
     reread.threads.some((t) => t.id === threadId),
 )
 
+// ------------------------------------------------------ withdrawing a request
+{
+  const t = await api<State & { id: string }>(alice, '/teams', {
+    method: 'POST',
+    body: JSON.stringify({ name: `Undo ${tag}`, type: 'sideproject', size: 3, roles: ['Code', 'Art'], visibility: 'open' }),
+  })
+  const asked = await api<State & { id: string }>(carol, '/requests', { method: 'POST', body: JSON.stringify({ teamId: t.id, roleLabel: 'Code' }) })
+  chk('someone else can’t withdraw your request', (await statusOf(() => api(bob, `/requests?id=${asked.id}`, { method: 'DELETE' }))) === 403)
+  chk('the owner can’t withdraw it either (they decline)', (await statusOf(() => api(alice, `/requests?id=${asked.id}`, { method: 'DELETE' }))) === 403)
+  await api(carol, `/requests?id=${asked.id}`, { method: 'DELETE' })
+  const owner = await stateOf(alice)
+  chk('the asker can withdraw their pending request', !owner.requests.some((r) => r.id === asked.id && r.status === 'pending'))
+  const again = await api<State & { id: string }>(carol, '/requests', { method: 'POST', body: JSON.stringify({ teamId: t.id, roleLabel: 'Code' }) })
+  const second = (await stateOf(carol)).requests.find((r) => r.id === again.id) as { attempts?: number } | undefined
+  chk('they can ask again, and the withdrawn one still counts as a try', second?.attempts === 2, `attempts ${second?.attempts}`)
+  await api(alice, `/teams?id=${t.id}`, { method: 'DELETE' })
+}
+
 // ---------------------------------------------------------- push devices
 //
 // A device belongs to whoever signed in on it last, and signing out frees it.

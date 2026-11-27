@@ -29,11 +29,11 @@ const readDismissed = (): string[] => {
  * stands. Lives on MyCourt so the whole team picture is one screen.
  */
 function MyAsks() {
-  const { state, userById, teamById } = useStore()
+  const { state, userById, teamById, withdrawRequest } = useStore()
   // An accepted ask is finished business: you're on the team, and it's in
   // the team switcher. It used to stay here as "you're on" indefinitely.
   const mine = state.requests.filter(
-    (r) => r.userId === 'me' && r.direction === 'request' && r.status !== 'accepted',
+    (r) => r.userId === 'me' && r.direction === 'request' && (r.status === 'pending' || r.status === 'declined'),
   )
   if (mine.length === 0) return null
   return (
@@ -60,6 +60,11 @@ function MyAsks() {
                         } left`)}
                 </em>
               </span>
+              {r.status === 'pending' && !/^jr_\d+$/.test(r.id) && (
+                <button className="btn ghost small" onClick={() => withdrawRequest(r.id)}>
+                  Withdraw
+                </button>
+              )}
             </div>
           )
         })}
