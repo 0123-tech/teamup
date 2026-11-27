@@ -201,11 +201,15 @@ student.
 `?step=request-code` answers **503** and says so. Do not add a fallback that
 logs the code, returns it, or skips the step.
 
-`MAIL_FROM` defaults to Resend's shared `onboarding@resend.dev`, which **only
-delivers to the address that owns the Resend account**. Reaching real students
-needs a verified domain with `MAIL_FROM` pointed at it; until then every other
-address gets a 403 from Resend, which `api/_lib/mail.ts` logs in full and
-reports to the user as "couldn't send".
+**Mail goes out from `no-reply@teamup.scrivia.health`**, a domain verified in
+Resend (`RESEND_EMAIL_DOMAIN`; `MAIL_FROM` is set on Vercel for every
+environment). So codes reach any address. Check before assuming otherwise:
+the Resend dashboard, or `GET https://api.resend.com/domains` with the key.
+
+If `MAIL_FROM` were ever unset it falls back to Resend's shared
+`onboarding@resend.dev`, which **only delivers to the address that owns the
+Resend account**: every other address gets a 403, which `api/_lib/mail.ts`
+logs in full and reports to the user as "couldn't send".
 
 `npm run check:api` signs in without any of this: it writes its own rows into
 `email_codes` using the same hash, because it has database access and an
