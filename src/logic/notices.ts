@@ -117,7 +117,7 @@ export function buildNotices(input: NoticeInput): Notice[] {
         text: `asked to join ${t.name}`,
         action: { kind: 'myCourt', teamId: t.id },
       })
-    } else if (r.direction === 'request' && r.userId === ME_ID && r.status !== 'pending') {
+    } else if (r.direction === 'request' && r.userId === ME_ID && (r.status === 'accepted' || r.status === 'declined')) {
       const accepted = r.status === 'accepted'
       add({
         id: `request-answer:${r.id}`,

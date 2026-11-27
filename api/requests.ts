@@ -256,14 +256,26 @@ export default route({
     if (typeof id !== 'string' || !id) throw badRequest('Missing request id.')
 
     const request = await getRequest(id)
-    if (request.direction !== 'invite') throw badRequest('Only an invite can be withdrawn.')
+    const db = sql()
+
+    // The asker takes back their own request. Marked, not deleted: the row's
+    // `attempts` is what the throttle counts (see the schema note).
+    if (request.direction === 'request') {
+      if (request.userId !== me) throw new ApiError(403, 'Only the person who asked can withdraw a request.')
+      if (request.status !== 'pending') throw badRequest('That request was already answered.')
+      await db`
+        update join_requests set status = 'withdrawn', answered_at = now()
+         where id = ${id} and status = 'pending'
+      `
+      return loadTeamState(me)
+    }
+
     if (request.status !== 'pending') throw badRequest('They already answered that invite.')
     const team = await getTeam(request.teamId)
     if (team.ownerId !== me) throw new ApiError(403, 'Only the owner can withdraw an invite.')
 
     // `status = 'pending'` again in the delete itself: an accept landing
     // between the read above and this statement must win, not be erased
-    const db = sql()
     const gone = (await db`delete from join_requests where id = ${id} and status = 'pending' returning id`) as unknown[]
     // The invite's notice was read off this row, so it would just vanish.
     // Say so instead: the chat card already reads "Invite withdrawn".

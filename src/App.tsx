@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
-import { ChatIcon, CourtIcon, FindIcon, HomeIcon } from './components/Icons'
+import { ChatIcon, CourtIcon, FindIcon, HomeIcon, LogoMark } from './components/Icons'
 import { LegalSheet } from './components/LegalSheet'
 import { MatchCelebration } from './components/MatchCelebration'
 import { CourtCreation } from './components/CourtCreation'
@@ -158,7 +158,7 @@ function Gate({
       <div className="gate">
         <div className="gate-card">
           <span className="gate-mark" aria-hidden="true">
-            <CourtIcon size={30} />
+            <LogoMark size={38} />
           </span>
           <h1 className="logo big">TeamUp</h1>
           <p className="gate-sub">
@@ -259,7 +259,7 @@ function Gate({
     <div className="gate">
       <div className="gate-card">
         <span className="gate-mark" aria-hidden="true">
-          <CourtIcon size={30} />
+          <LogoMark size={38} />
         </span>
         <h1 className="logo big">TeamUp</h1>
         <p className="gate-sub">Build your project team at UC Irvine.</p>
@@ -411,7 +411,7 @@ function Shell() {
       <div className="gate">
         <div className="gate-card boot">
           <span className="gate-mark" aria-hidden="true">
-            <CourtIcon size={30} />
+            <LogoMark size={38} />
           </span>
           <h1 className="logo big">TeamUp</h1>
           <p className="gate-sub" role="status">
@@ -435,7 +435,7 @@ function Shell() {
       <div className="gate">
         <div className="gate-card boot">
           <span className="gate-mark" aria-hidden="true">
-            <CourtIcon size={30} />
+            <LogoMark size={38} />
           </span>
           <h1 className="logo big">TeamUp</h1>
           <p className="gate-sub" role="status">

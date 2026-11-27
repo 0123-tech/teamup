@@ -27,6 +27,19 @@ export function FindIcon({ size = 26 }: { size?: number }) {
   )
 }
 
+/** TeamUp's mark: two people, gold and blue, side by side. Same shapes as
+ *  the app icon (scripts/ios-assets.ts) and public/icon.svg. */
+export function LogoMark({ size = 30 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="14 20 72 64" aria-hidden="true">
+      <circle cx="40" cy="36" r="9" fill="#e8b23a" />
+      <circle cx="62" cy="36" r="9" fill="#3d82e6" />
+      <path d="M22 76c0-14 8-22 18-22s18 8 18 22z" fill="#e8b23a" />
+      <path d="M44 76c0-14 8-22 18-22s18 8 18 22z" fill="#3d82e6" />
+    </svg>
+  )
+}
+
 export function CourtIcon({ size = 26 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base} aria-hidden="true">

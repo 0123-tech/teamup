@@ -210,6 +210,7 @@ type Action =
   | { type: 'openRequest'; request: JoinRequest }
   | { type: 'answerRequest'; id: string; accept: boolean }
   | { type: 'rescindInvite'; id: string }
+  | { type: 'withdrawRequest'; id: string }
   | { type: 'assignSpot'; teamId: string; userId: string; roleLabel: string }
   | { type: 'removeMember'; teamId: string; userId: string }
   | { type: 'setActiveTeam'; id: string }
@@ -346,6 +347,14 @@ function reducer(state: State, action: Action): State {
 
     case 'rescindInvite':
       return { ...state, requests: state.requests.filter((r) => r.id !== action.id) }
+
+    case 'withdrawRequest':
+      return {
+        ...state,
+        requests: state.requests.map((r) =>
+          r.id === action.id && r.status === 'pending' ? { ...r, status: 'withdrawn' as const } : r,
+        ),
+      }
 
     case 'answerRequest': {
       const request = state.requests.find((r) => r.id === action.id)
@@ -630,6 +639,8 @@ interface StoreApi {
   answerRequest: (id: string, accept: boolean, leaveTeamId?: string) => void
   /** owner takes back an unanswered invite */
   rescindInvite: (id: string) => void
+  /** take back my own pending request to join */
+  withdrawRequest: (id: string) => void
   /** may this person ask this team right now, and why not */
   requestGate: (teamId: string) => RequestGate
   /** my outstanding ask for a team, if any */
@@ -1228,6 +1239,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       requestJoin: (teamId, roleLabel) => {
         const gate = canRequest(stateRef.current.requests, teamId, ME_ID)
         if (!gate.allowed) return
+        // a local id until the server answers (its ids are jr_<base36>_<rand>);
+        // Withdraw is hidden while it has this shape, the server would 404 it
         const id = `jr_${Date.now()}`
         dispatch({
           type: 'openRequest',
@@ -1268,6 +1281,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       answerRequest: (id, accept, leaveTeamId) => {
         dispatch({ type: 'answerRequest', id, accept })
         void persist(() => backend.answerRequest(id, accept, leaveTeamId), 'answerRequest')
+      },
+      withdrawRequest: (id) => {
+        dispatch({ type: 'withdrawRequest', id })
+        void persist(() => backend.withdrawRequest(id), 'withdrawRequest')
       },
       rescindInvite: (id) => {
         dispatch({ type: 'rescindInvite', id })
