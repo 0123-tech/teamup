@@ -787,3 +787,10 @@ alter table users add column if not exists cohort text not null default 'campus'
 alter table users drop constraint if exists users_cohort_check;
 alter table users add constraint users_cohort_check check (cohort in ('campus', 'review'));
 create index if not exists users_cohort_idx on users (cohort) where cohort <> 'campus';
+
+-- A request its sender took back. Kept as a row, not deleted, because the
+-- throttle reads `attempts` off these rows: deleting would let someone ask,
+-- withdraw and ask again forever, buzzing the owner each time.
+alter table join_requests drop constraint if exists join_requests_status_check;
+alter table join_requests add constraint join_requests_status_check
+  check (status in ('pending', 'accepted', 'declined', 'withdrawn'));

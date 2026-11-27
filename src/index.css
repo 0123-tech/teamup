@@ -10699,3 +10699,11 @@ select.flow-field {
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* "Withdraw" sits at the end of the waiting line on a team card */
+.team-ask-state {
+  flex-wrap: wrap;
+}
+.team-ask-withdraw {
+  margin-left: auto;
+}

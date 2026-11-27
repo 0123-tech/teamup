@@ -237,7 +237,8 @@ export interface JoinRequest {
   userId: string
   roleLabel: string
   direction: 'request' | 'invite'
-  status: 'pending' | 'accepted' | 'declined'
+  /** 'withdrawn': the sender took their request back (it still counts toward the throttle) */
+  status: 'pending' | 'accepted' | 'declined' | 'withdrawn'
   /** requests this person has made to this team, declines included */
   attempts: number
   /** epoch ms; set when a cooldown starts */
