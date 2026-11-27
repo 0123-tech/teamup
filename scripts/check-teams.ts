@@ -293,6 +293,18 @@ chk(
     closing.join() === ['other-field-my-team', 'tomorrow'].join(),
     closing.join(),
   )
+
+  // 30 days on the bell for everything, read or not: a stored notice (a
+  // teammate left) 10 days ago stays, one 40 days ago is gone
+  const logged = (id: number, ago: number) => ({
+    id: String(id), kind: 'left' as const, label: 'Bots', actorId: 'u2', teamId: 't9', ts: now - ago * day,
+  })
+  const kept = buildNotices({
+    teams: [], members: [], requests: [], interests: [], events: [], matches: [],
+    interestedInYou: [], userById: () => undefined, clusterId: 'code', now,
+    logged: [logged(1, 10), logged(2, 40)],
+  }).map((n) => n.id)
+  chk('notices stay on the bell for 30 days, then drop off', kept.join() === 'log:1', kept.join())
 }
 
 let failed = 0
