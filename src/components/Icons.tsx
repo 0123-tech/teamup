@@ -1,3 +1,4 @@
+import { useId } from 'react'
 /** SF-Symbols-style line icons, drawn for the iOS tab bar and controls. */
 
 const base = {
@@ -40,15 +41,23 @@ export function LogoMark({ size = 30 }: { size?: number }) {
   )
 }
 
-/** MyCourt's tab: the three-point arc, the lane and the free-throw half circle,
- *  baseline at the bottom the way MyCourt draws the court, sized to fill the
- *  box like the other tabs. */
+/** MyCourt's tab: a solid basketball whose seams are cut out, so the tab
+ *  bar's own background shows through as the lines. A mask rather than
+ *  background-coloured strokes, so it stays right on any surface and theme.
+ *  The id is per instance: two icons on one page must not share a mask. */
 export function CourtIcon({ size = 26 }: { size?: number }) {
+  const id = `ball-${useId().replace(/:/g, '')}`
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" {...base} aria-hidden="true">
-      <path d="M3 21v-7a9 9 0 0 1 18 0v7" />
-      <path d="M8.5 21v-7h7v7" />
-      <path d="M8.5 14a3.5 3.5 0 0 1 7 0" />
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <mask id={id}>
+        <rect width="24" height="24" fill="#fff" />
+        <g fill="none" stroke="#000" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M12 3v18M3 12h18" />
+          <path d="M5.6 5.7C7.9 7.4 9.2 9.6 9.2 12s-1.3 4.6-3.6 6.3" />
+          <path d="M18.4 5.7c-2.3 1.7-3.6 3.9-3.6 6.3s1.3 4.6 3.6 6.3" />
+        </g>
+      </mask>
+      <circle cx="12" cy="12" r="9.5" fill="currentColor" mask={`url(#${id})`} />
     </svg>
   )
 }
