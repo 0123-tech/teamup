@@ -84,3 +84,5 @@ th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: upp
   color: var(--gold);
 }
 footer { margin-top: 40px; color: var(--muted); font-size: 14px; }
+/* inside the app's sheet (?theme= set) the sheet already clears the notch */
+:root[data-embedded] main { padding-top: 20px; }
