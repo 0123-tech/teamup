@@ -10700,10 +10700,24 @@ select.flow-field {
   cursor: pointer;
 }
 
-/* "Withdraw" sits at the end of the waiting line on a team card */
-.team-ask-state {
-  flex-wrap: wrap;
+/* "Withdraw" on a team card: a quiet text action at the end of the same
+   line as "Waiting on …", not a second button stacked under it. The state
+   box centres its text; with a withdraw beside it, the text leads instead. */
+.court-card .team-ask-state:has(.team-ask-withdraw) {
+  justify-content: space-between;
+  text-align: left;
 }
-.team-ask-withdraw {
-  margin-left: auto;
+.team-ask-state .team-ask-withdraw {
+  flex-shrink: 0;
+  margin: -6px -6px -6px 0;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.85;
+  cursor: pointer;
 }

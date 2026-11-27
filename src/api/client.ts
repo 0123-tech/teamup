@@ -21,8 +21,9 @@ import type { CampusEvent, Interest, JoinRequest, LoggedNotice, Message, Opportu
  * `import.meta.env` only exists under Vite, so this guards for anything that
  * loads the module outside the bundler (scripts, tests).
  */
-const BASE =
+export const API_BASE =
   (import.meta.env?.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
+const BASE = API_BASE
 const TOKEN_KEY = 'teamup.session'
 
 export type BackendState = 'ready' | 'no-database' | 'offline'
