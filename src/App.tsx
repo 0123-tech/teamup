@@ -318,19 +318,11 @@ function Gate({
             </button>
             .
           </p>
-          <div className="gate-divider" aria-hidden="true">
-            <span>or</span>
-          </div>
-          <button className="btn ghost wide" type="button" disabled>
-            Verify with UCI login
-          </button>
-          {/* Real enrollment verification requires UCI OIT (SAML/Shibboleth
-              or OAuth) via an official university partnership. Deliberately
-              not mocked — a fake Duo screen would be dishonest. */}
-          <p className="gate-note">
-            Coming soon. Needs a university partnership with UCI OIT, so it stays off until
-            that's real.
-          </p>
+          {/* "Verify with UCI login" used to sit here, permanently disabled.
+              Real enrolment checks need UCI OIT (SAML/Shibboleth) and a
+              university partnership; until that exists the row is left out
+              entirely, because App Review treats a control that does nothing
+              as an unfinished app (2.1). Faking it would be worse. */}
         </form>
       </div>
       {legal && <LegalSheet page={legal} onClose={() => setLegal(null)} />}

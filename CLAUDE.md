@@ -666,6 +666,26 @@ Playwright also makes it possible to drive the app for real: sign in, click
 through, and assert the page is still responsive. Prefer that over "it
 typechecks" for anything interaction-shaped.
 
+### What only the Simulator caught (first run on iOS 27)
+
+None of these show in a browser, `npm run phone` or `check:visual`, because
+`env(safe-area-inset-*)` is 0 there and the keyboard isn't real:
+
+- **The app wouldn't launch at all.** iOS 27 requires the UIScene life cycle
+  and Capacitor's template predates it: "UIScene life cycle is required".
+  `SceneDelegate.swift` + `UIApplicationSceneManifest` in Info.plist fix it.
+- **The keyboard covered the chat composer.** `@capacitor/keyboard` with
+  `resize: 'native'` shrinks the web view above the keyboard, so every
+  `100dvh` layout fits without per-screen fixes.
+- **Anything at the very top sat under the status bar**, and iOS keeps that
+  strip for its own gestures, so a button there can't be tapped: the tour's
+  Skip, the top bar, every sheet's close button. `.tour`, `.topbar` and
+  `.setup-backdrop` pad by `env(safe-area-inset-top)`.
+- A white flash at launch: `backgroundColor` in capacitor.config.ts.
+
+Anything new pinned to the top or bottom edge needs the matching
+`env(safe-area-inset-*)`, and needs looking at in the Simulator.
+
 ## There is no sample cohort — and two accounts is the test
 
 14 seeded students used to top the pool up (`mergePool`, `isSample`, a visible
