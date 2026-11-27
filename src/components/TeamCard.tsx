@@ -243,12 +243,12 @@ export function TeamCard({
           </div>
         ) : ask && (ask.status === 'pending' || ask.status === 'accepted') ? (
           <div className={`team-ask-state ${ask.status}`}>
-            {ask.status === 'pending' && `Asked to join. Waiting on ${first}.`}
+            {ask.status === 'pending' && <span>Asked · waiting on {first}</span>}
             {ask.status === 'accepted' && "You're on this team."}
             {/* changed your mind: take it back. Still counts as one of your
                 tries, so asking and withdrawing can't be used to spam */}
             {ask.status === 'pending' && !/^jr_\d+$/.test(ask.id) && (
-              <button className="btn ghost small team-ask-withdraw" onClick={() => withdrawRequest(ask.id)}>
+              <button className="team-ask-withdraw" onClick={() => withdrawRequest(ask.id)}>
                 Withdraw
               </button>
             )}
