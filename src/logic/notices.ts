@@ -71,6 +71,8 @@ export interface NoticeInput {
 /** how long a newly listed event stays on the bell */
 const EVENT_WINDOW = 30 * 24 * 60 * 60 * 1000
 const LIMIT = 40
+/** how long any notice stays on the bell */
+export const KEEP_MS = 30 * 24 * 60 * 60 * 1000
 /** how far ahead a registration deadline shows in the bell */
 const CLOSING_DAYS = 3
 
@@ -289,7 +291,13 @@ export function buildNotices(input: NoticeInput): Notice[] {
     })
   }
 
-  return out.sort((a, b) => b.ts - a.ts).slice(0, LIMIT)
+  // Everything stays on the bell for 30 days, read or not; opening the bell
+  // only stops it counting as new. A notice with no known time (ts 0) is
+  // kept: it's usually something still waiting on you.
+  return out
+    .filter((n) => !n.ts || input.now - n.ts <= KEEP_MS)
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, LIMIT)
 }
 
 /** a local `Date` for an ISO day, at midnight: never parse these as UTC */
