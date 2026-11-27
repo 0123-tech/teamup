@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { API_BASE } from '../api/client'
 
 /**
  * The feed's description arrives cut at a fixed length, usually mid-word
@@ -29,8 +30,11 @@ export function NewsBlock() {
     // Headlines come from our own /api/news proxy (see api/news.ts) —
     // news.uci.edu blocks browser CORS, so the server fetches the RSS.
     const ctrl = new AbortController()
-    const timer = window.setTimeout(() => ctrl.abort(), 4000)
-    fetch('/api/news', { signal: ctrl.signal })
+    // 8s: the first request to a cold function plus a slow RSS host ran past 4
+    const timer = window.setTimeout(() => ctrl.abort(), 8000)
+    // API_BASE, not a bare '/api/news': in the iOS app a relative URL resolves
+    // against the app bundle (capacitor://localhost) and never reaches us
+    fetch(`${API_BASE}/api/news`, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('no proxy'))))
       .then((data: { items: NewsItem[] }) => {
         if (data.items?.length > 0 && data.items[0].title) setItems(data.items)
