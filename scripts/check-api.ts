@@ -139,6 +139,22 @@ if (health.database !== 'ready') {
 }
 console.log(`server: ${BASE}\ndatabase: ${health.host}\n`)
 
+// The iOS app is the only cross-origin client, so a method missing from the
+// CORS list breaks the phone and nothing else. PUT was missing: the bell,
+// read marks, swipes and saves all silently failed on iOS.
+{
+  const pre = await fetch(`${BASE}/api/activity?kind=notices`, {
+    method: 'OPTIONS',
+    headers: { origin: 'capacitor://localhost', 'access-control-request-method': 'PUT' },
+  })
+  const allowed = (pre.headers.get('access-control-allow-methods') ?? '').split(/,\s*/)
+  chk(
+    'the iOS app may use every method the API takes (GET POST PUT PATCH DELETE)',
+    ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].every((m) => allowed.includes(m)),
+    allowed.join(' '),
+  )
+}
+
 const alice = await signUp('alice')
 const bob = await signUp('bob')
 const carol = await signUp('carol')

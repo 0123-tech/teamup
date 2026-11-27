@@ -89,7 +89,10 @@ function applyCors(req: VercelRequest, res: VercelResponse) {
     res.setHeader('access-control-allow-origin', origin)
     res.setHeader('access-control-allow-credentials', 'true')
     res.setHeader('access-control-allow-headers', 'content-type, authorization')
-    res.setHeader('access-control-allow-methods', 'GET, POST, PATCH, DELETE, OPTIONS')
+    // PUT was missing, and only the iOS app is cross-origin, so only it
+    // noticed: every PUT (bell seen, read marks, swipes, saves, blocks, the
+    // push token) was refused at preflight while the website worked
+    res.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
     res.setHeader('vary', 'origin')
   }
 }
