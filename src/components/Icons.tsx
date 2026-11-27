@@ -40,13 +40,15 @@ export function LogoMark({ size = 30 }: { size?: number }) {
   )
 }
 
+/** MyCourt's tab: the three-point arc, the lane and the free-throw circle,
+ *  baseline at the bottom the way MyCourt draws the court, sized to fill the
+ *  box like the other tabs. */
 export function CourtIcon({ size = 26 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base} aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18" />
-      <path d="M12 3a12.5 12.5 0 0 1 0 18" />
-      <path d="M12 3a12.5 12.5 0 0 0 0 18" />
+      <path d="M3 21v-7a9 9 0 0 1 18 0v7" />
+      <path d="M8.5 21v-7h7v7" />
+      <circle cx="12" cy="14" r="3.5" />
     </svg>
   )
 }
