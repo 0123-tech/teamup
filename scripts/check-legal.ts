@@ -46,6 +46,7 @@ const DISCLOSED: Record<string, string | null> = {
   blocks: 'People you block',
   reports: 'reports you send',
   push_tokens: 'a device token from Apple',
+  waitlist: 'If you join the waitlist before launch',
 }
 
 const schema = readFileSync('db/schema.sql', 'utf8')

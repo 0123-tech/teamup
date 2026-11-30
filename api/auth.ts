@@ -67,6 +67,23 @@ export default route({
     const email = readEmail(body)
     const ip = clientIp(req)
 
+    // ------------------------------------------------------- launch waitlist
+    // The poster's QR page (public/join). No account and no code: a name and
+    // a UCI address on a list for the launch email. The same answer whether
+    // or not the address was already on it, so it can't be used to check who
+    // signed up.
+    if (req.query.step === 'waitlist') {
+      await enforce([{ key: `waitlist-ip:${ip}`, max: 10, windowSeconds: 3600 }])
+      const name = str(body, 'name', { max: 60, required: true })!
+      assertClean({ name }, 'public')
+      const source = str(body, 'source', { max: 40 })
+      await sql()`
+        insert into waitlist (email, name, source) values (${email}, ${name}, ${source ?? null})
+        on conflict (email) do nothing
+      `
+      return { joined: true }
+    }
+
     // ---------------------------------------------------- step 1: send a code
     if (req.query.step === 'request-code') {
       // Tighter than the sign-in limit: each of these sends a real email, so
