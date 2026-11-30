@@ -68,6 +68,9 @@
   @media (prefers-reduced-motion: reduce) { .marquee span { animation: none; padding-left: 16px; } }
 
   /* ---- nav ---- */
+  /* one centred column on a laptop: the poster stays poster-shaped
+     instead of stretching to the window */
+  .wrap { max-width: 1240px; margin: 0 auto; }
   nav {
     display: flex; align-items: center; justify-content: space-between;
     padding: 14px 18px 0;
@@ -88,11 +91,15 @@
 
   /* ---- hero band ---- */
   .hero { position: relative; padding: 30px 18px 40px; overflow: hidden; }
+  .hero-inner { position: relative; }
+  /* the headline and its stickers move as one: sticker sizes and places are
+     in em and %, so they stay stuck to the same letters at any width */
+  .word { position: relative; display: inline-block; font: 400 clamp(84px, 27vw, 220px)/0.8 var(--display); }
   .ribbon { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .display {
     position: relative;
     margin: 0;
-    font: 400 clamp(84px, 27vw, 220px)/0.8 var(--display);
+    font: inherit;
     text-transform: uppercase;
     letter-spacing: 0;
   }
@@ -108,18 +115,20 @@
 
   /* stickers: flat, black-outlined, tilted, never on a grid */
   .sticker { position: absolute; z-index: 2; border: 1px solid var(--carbon); }
-  .s-ball { width: 74px; height: 74px; border-radius: 50%; background: var(--ember); top: 214px; right: 10px; transform: rotate(-12deg); }
-  .s-ball svg { width: 100%; height: 100%; }
   .s-team {
-    top: 26px; right: 16px; transform: rotate(9deg);
-    width: 62px; height: 62px; border-radius: 16px; background: var(--lavender);
+    top: -0.04em; right: -0.12em; transform: rotate(9deg);
+    width: 0.6em; height: 0.6em; border-radius: 0.16em; background: var(--lavender);
     display: grid; place-items: center;
   }
+  .s-team svg { width: 70%; height: 70%; }
+  .s-ball { width: 0.72em; height: 0.72em; border-radius: 50%; background: var(--ember); top: 1.78em; right: -0.18em; transform: rotate(-12deg); }
+  .s-ball svg { width: 100%; height: 100%; }
   .s-coin {
-    width: 46px; height: 46px; border-radius: 50%; background: var(--sun);
-    top: 178px; left: 12px; transform: rotate(-6deg);
-    display: grid; place-items: center; font: 400 22px/1 var(--display);
+    width: 0.44em; height: 0.44em; border-radius: 50%; background: var(--sun);
+    top: 0.95em; left: -0.06em; transform: rotate(-6deg);
+    display: grid; place-items: center; line-height: 1;
   }
+  .s-coin span { font-size: 0.22em; }
 
   /* ---- form card ---- */
   .card {
@@ -179,18 +188,32 @@
   }
   footer a { color: var(--carbon); }
 
-  @media (min-width: 760px) {
-    .hero, .why, footer, nav { padding-left: 48px; padding-right: 48px; }
-    .card { max-width: 460px; }
-    .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .s-ball { width: 120px; height: 120px; top: 150px; right: 8%; }
+  @media (min-width: 900px) {
+    nav { padding: 22px 40px 0; }
+    .hero { padding: 40px 40px 72px; }
+    /* headline left, form right, both above the fold */
+    .hero-inner {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+      gap: 56px;
+      align-items: center;
+      min-height: min(720px, calc(100dvh - 140px));
+    }
+    .word { font-size: clamp(130px, 13vw, 200px); }
+    .tagline { font-size: 26px; max-width: 26ch; }
+    .card { margin-top: 0; }
+    .why { padding: 80px 40px; }
+    .why h3 { font-size: clamp(90px, 9vw, 130px); }
+    .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .tile { padding: 26px 26px 30px; font-size: 22px; }
+    footer { padding-left: 40px; padding-right: 40px; }
   }
 </style>
 </head>
 <body>
 <div class="marquee" aria-hidden="true"><span>Find your team ✦ Built for UC Irvine ✦ Launching winter quarter ✦ Find your team ✦ Built for UC Irvine ✦ Launching winter quarter ✦</span></div>
 
-<nav>
+<nav class="wrap">
   <span class="logo">
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <rect width="100" height="100" fill="#101a38"/>
@@ -206,7 +229,7 @@
   <section class="hero">
     <!-- the inflated blue ribbon: one thick tube behind the type, its only
          shading a highlight and a grain, so the flat sticker rule holds -->
-    <svg class="ribbon" viewBox="0 0 400 520" preserveAspectRatio="none" aria-hidden="true">
+    <svg class="ribbon" viewBox="0 0 400 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
         <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
       </defs>
@@ -215,17 +238,20 @@
       <path d="M-40 300 C 60 120, 200 420, 300 230 S 470 120, 450 40" fill="none" stroke="#000" stroke-width="58" stroke-linecap="round" filter="url(#grain)"/>
     </svg>
 
-    <span class="sticker s-team" aria-hidden="true">
-      <svg viewBox="0 0 100 100" width="44" height="44"><circle cx="40" cy="36" r="9" fill="#5c4ade" stroke="#000" stroke-width="2"/><circle cx="62" cy="36" r="9" fill="#fff" stroke="#000" stroke-width="2"/><path d="M22 76c0-14 8-22 18-22s18 8 18 22z" fill="#5c4ade" stroke="#000" stroke-width="2"/><path d="M44 76c0-14 8-22 18-22s18 8 18 22z" fill="#fff" stroke="#000" stroke-width="2"/></svg>
-    </span>
-    <span class="sticker s-ball" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.1"><path d="M12 2.5v19M2.5 12h19"/><path d="M5.6 5.7C7.9 7.4 9.2 9.6 9.2 12s-1.3 4.6-3.6 6.3M18.4 5.7c-2.3 1.7-3.6 3.9-3.6 6.3s1.3 4.6 3.6 6.3"/></svg>
-    </span>
-    <span class="sticker s-coin" aria-hidden="true">✦</span>
-
-    <h1 class="display"><span>Find</span><span class="r">your</span><span>team</span></h1>
-    <p class="tagline">Stop getting stuck with randoms. Match with UCI students who have the skills you don't.</p>
-
+    <div class="hero-inner wrap">
+      <div>
+        <div class="word">
+          <h1 class="display"><span>Find</span><span class="r">your</span><span>team</span></h1>
+        <span class="sticker s-team" aria-hidden="true">
+          <svg viewBox="0 0 100 100" width="44" height="44"><circle cx="40" cy="36" r="9" fill="#5c4ade" stroke="#000" stroke-width="2"/><circle cx="62" cy="36" r="9" fill="#fff" stroke="#000" stroke-width="2"/><path d="M22 76c0-14 8-22 18-22s18 8 18 22z" fill="#5c4ade" stroke="#000" stroke-width="2"/><path d="M44 76c0-14 8-22 18-22s18 8 18 22z" fill="#fff" stroke="#000" stroke-width="2"/></svg>
+        </span>
+        <span class="sticker s-ball" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.1"><path d="M12 2.5v19M2.5 12h19"/><path d="M5.6 5.7C7.9 7.4 9.2 9.6 9.2 12s-1.3 4.6-3.6 6.3M18.4 5.7c-2.3 1.7-3.6 3.9-3.6 6.3s1.3 4.6 3.6 6.3"/></svg>
+        </span>
+        <span class="sticker s-coin" aria-hidden="true"><span>✦</span></span>
+        </div>
+        <p class="tagline">Stop getting stuck with randoms. Match with UCI students who have the skills you don't.</p>
+      </div>
     <div class="card" id="join">
       <form id="form" novalidate>
         <h2>Get on the list.</h2>
@@ -246,22 +272,23 @@
         <p>We'll email <strong id="done-email"></strong> the moment TeamUp opens. Tell your project partners.</p>
       </div>
     </div>
+    </div>
   </section>
 
-  <section class="why">
+  <section class="why"><div class="wrap">
     <h3>Why TeamUp</h3>
     <div class="tiles">
       <div class="tile t1">Match by skills<small>Not just who you already know. It ranks people by what they bring that you don't.</small></div>
       <div class="tile t2">Any team, any major<small>Class projects, hackathons, research, clubs, film crews, study groups.</small></div>
       <div class="tile t3">Lock in your roster<small>Chat, invite, and build your court. Nobody joins without both sides saying yes.</small></div>
     </div>
-  </section>
+  </div></section>
 </main>
 
-<footer>
+<footer><div class="wrap">
   Made by UCI students · not affiliated with UC Irvine ·
   <a href="/legal/privacy.html">Privacy</a> · <a href="/legal/support.html">Contact</a>
-</footer>
+</div></footer>
 
 <script>
   var form = document.getElementById('form')
