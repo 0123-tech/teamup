@@ -878,3 +878,14 @@ html[data-theme='dark'] .composer-blocked,
 html[data-theme='dark'] .flow-blocked {
   color: #ff8d7f;
 }
+
+/* the creation flow's fields stay white in dark mode, so their text must
+   stay dark: the global dark input colour made the event picker invisible */
+html[data-theme='dark'] .flow-field {
+  color: #10243e;
+}
+
+/* "You're on this team.": the light theme's forest green is 2:1 on navy */
+html[data-theme='dark'] .team-ask-state.accepted {
+  color: #5fd38d;
+}

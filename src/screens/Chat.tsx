@@ -61,7 +61,11 @@ export function Chat({
   const [text, setText] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
 
-  const thread = directs.find((m) => m.id === openId)
+  // While the report sheet is open over a 1:1, hold on to that thread: a
+  // report that blocks makes the next poll drop the chat, which unmounted
+  // the sheet before its "Report sent" could be seen. It closes after.
+  const held = useRef<{ thread: (typeof directs)[number]; other: User } | null>(null)
+  const thread = directs.find((m) => m.id === openId) ?? (reporting ? held.current?.thread : undefined)
   const isMatch = !!thread && matches.some((m) => m.id === thread.id)
   // what each of you is already on: the thing you'd actually talk about
   const theirTeams = thread
@@ -75,7 +79,8 @@ export function Chat({
     (t) => t.ownerId === ME_ID || state.members.some((m) => m.teamId === t.id && m.userId === ME_ID),
   )
   const group = state.groups.find((g) => g.id === openId)
-  const other = thread ? userById(thread.userId) : undefined
+  const other = thread ? (userById(thread.userId) ?? (reporting ? held.current?.other : undefined)) : undefined
+  if (thread && other && !reporting) held.current = { thread, other }
   const messages = state.messages.filter((m) => m.matchId === openId)
 
   useEffect(() => {

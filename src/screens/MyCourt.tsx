@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Avatar, avatarHueFor } from '../components/Avatar'
 import { PersonAvatar } from '../components/PersonAvatar'
 import { CourtManager } from '../components/CourtManager'
@@ -338,6 +338,11 @@ export function MyCourt({
 function CourtExit({ team, isOwner }: { team: Team; isOwner: boolean }) {
   const { leaveTeam, disbandTeam, transferOwnership, rosterOf, userById } = useStore()
   const [arming, setArming] = useState<null | 'leave' | 'disband' | 'handover'>(null)
+  // The confirm opens at the very bottom of the page, under the floating tab
+  // bar on a phone: bring it up to where its buttons can be reached.
+  useEffect(() => {
+    if (arming) document.querySelector('.court-exit')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [arming])
   const [heir, setHeir] = useState('')
   const others = rosterOf(team.id)
     .filter((m) => m.status === 'confirmed' && m.userId !== ME_ID)
