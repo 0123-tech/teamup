@@ -64,6 +64,8 @@ const TABLES = [
   'reports',
   // every chat message, match and invite looks its recipients' devices up here
   'push_tokens',
+  // the poster QR page writes here
+  'waitlist',
 ]
 
 const present = new Set(

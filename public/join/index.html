@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>TeamUp · Get on the list</title>
+<meta name="description" content="TeamUp matches UCI students with teammates who have the skills they don't. Get on the list for launch.">
+<link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<!--
+  The poster's QR code lands here. Standalone on purpose: no app bundle, so
+  it loads fast on a phone over campus wifi, and it works before the App
+  Store listing exists. Posts to /api/auth?step=waitlist (api/auth.ts).
+  Add ?src=library (any short tag) to a poster's QR link to see which
+  placements bring people in: `npm run waitlist` counts by source.
+
+  Look: the Slush sticker-book style in full (the app itself uses a
+  toned-down version, see "PAPER BANDS PASS" in src/index.css). Pastel
+  paper bands, crushed display type, black hand-cut outlines, a shared
+  six-colour sticker set, one inflated blue ribbon. Black is the only
+  action colour; no gradients and no shadows outside the ribbon.
+-->
+<style>
+  :root {
+    --carbon: #000000;
+    --paper: #ffffff;
+    --sky: #dceeff;
+    --concrete: #cccccc;
+    --mist: #e9e9e9;
+    --blue: #4da2ff;
+    --mint: #55db9c;
+    --lavender: #e9ccff;
+    --ember: #fb4903;
+    --sun: #ffd731;
+    --violet: #5c4ade;
+    --display: 'Bowlby One', 'Arial Black', Impact, sans-serif;
+    --ui: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--carbon); }
+  body {
+    margin: 0;
+    background: var(--sky);
+    color: var(--carbon);
+    font: 500 15px/1.39 var(--ui);
+    letter-spacing: -0.01em;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  /* ---- marquee: the one thing that moves ---- */
+  .marquee {
+    background: var(--carbon);
+    color: var(--paper);
+    overflow: hidden;
+    white-space: nowrap;
+    padding: calc(9px + env(safe-area-inset-top)) 0 9px;
+    font: 700 12px/1 var(--ui);
+    letter-spacing: 0.032em;
+    text-transform: uppercase;
+  }
+  .marquee span { display: inline-block; padding-left: 100%; animation: roll 22s linear infinite; }
+  @keyframes roll { to { transform: translateX(-100%); } }
+  @media (prefers-reduced-motion: reduce) { .marquee span { animation: none; padding-left: 16px; } }
+
+  /* ---- nav ---- */
+  nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px 0;
+  }
+  .logo {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 4px 14px 4px 4px;
+    background: var(--paper); border: 1px solid var(--carbon); border-radius: 1600px;
+    font: 700 14px/1 var(--ui); letter-spacing: 0.032em; text-transform: uppercase;
+  }
+  .logo svg { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--carbon); }
+  .pill {
+    display: inline-block; padding: 10px 14px;
+    border: 1px solid var(--carbon); border-radius: 1600px; background: var(--paper);
+    color: var(--carbon); text-decoration: none;
+    font: 700 12px/1 var(--ui); letter-spacing: 0.032em; text-transform: uppercase;
+  }
+
+  /* ---- hero band ---- */
+  .hero { position: relative; padding: 30px 18px 40px; overflow: hidden; }
+  .ribbon { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .display {
+    position: relative;
+    margin: 0;
+    font: 400 clamp(84px, 27vw, 220px)/0.8 var(--display);
+    text-transform: uppercase;
+    letter-spacing: 0;
+  }
+  .display span { display: block; }
+  .display .r { text-align: right; }
+  .tagline {
+    position: relative;
+    max-width: 30ch;
+    margin: 22px 0 0;
+    font: 500 clamp(19px, 5.4vw, 26px)/1.2 var(--ui);
+    letter-spacing: -0.01em;
+  }
+
+  /* stickers: flat, black-outlined, tilted, never on a grid */
+  .sticker { position: absolute; z-index: 2; border: 1px solid var(--carbon); }
+  .s-ball { width: 74px; height: 74px; border-radius: 50%; background: var(--ember); top: 214px; right: 10px; transform: rotate(-12deg); }
+  .s-ball svg { width: 100%; height: 100%; }
+  .s-team {
+    top: 26px; right: 16px; transform: rotate(9deg);
+    width: 62px; height: 62px; border-radius: 16px; background: var(--lavender);
+    display: grid; place-items: center;
+  }
+  .s-coin {
+    width: 46px; height: 46px; border-radius: 50%; background: var(--sun);
+    top: 178px; left: 12px; transform: rotate(-6deg);
+    display: grid; place-items: center; font: 400 22px/1 var(--display);
+  }
+
+  /* ---- form card ---- */
+  .card {
+    position: relative;
+    margin-top: 28px;
+    background: var(--paper);
+    border: 1px solid var(--carbon);
+    border-radius: 30px;
+    padding: 24px;
+  }
+  .card h2 { margin: 0 0 16px; font: 700 24px/1.2 var(--ui); letter-spacing: -0.01em; }
+  label { display: block; margin: 0 0 6px; font: 700 12px/1 var(--ui); letter-spacing: 0.032em; text-transform: uppercase; }
+  input {
+    width: 100%; margin: 0 0 16px; padding: 14px 18px;
+    border: 1px solid var(--carbon); border-radius: 1600px;
+    background: var(--paper); color: var(--carbon);
+    font: 500 17px/1.2 var(--ui); /* 16px+ keeps iOS from zooming the field */
+  }
+  input:focus { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .cta {
+    width: 100%; padding: 16px;
+    border: 1px solid var(--carbon); border-radius: 1600px;
+    background: var(--carbon); color: var(--paper);
+    font: 700 14px/1 var(--ui); letter-spacing: 0.032em; text-transform: uppercase;
+    cursor: pointer; transition: transform 0.12s ease;
+  }
+  .cta:active { transform: scale(0.98); }
+  .cta:disabled { background: var(--mist); color: #555; cursor: default; }
+  .error { margin: -6px 0 14px; color: #c43400; font-weight: 700; font-size: 14px; }
+  .fine { margin: 14px 0 0; font-size: 12px; line-height: 1.56; }
+  .fine a { color: var(--carbon); }
+  .done { text-align: left; }
+  .done .tick {
+    width: 56px; height: 56px; border-radius: 20px; background: var(--mint);
+    border: 1px solid var(--carbon); display: grid; place-items: center; transform: rotate(-8deg);
+    margin-bottom: 14px;
+  }
+
+  /* ---- second band: why ---- */
+  .why { background: var(--paper); padding: 48px 18px; }
+  .why h3 { margin: 0 0 22px; font: 400 clamp(52px, 16vw, 110px)/0.8 var(--display); text-transform: uppercase; }
+  .tiles { display: grid; gap: 12px; }
+  .tile {
+    border: 1px solid var(--carbon); border-radius: 20px; padding: 20px 22px;
+    font: 700 19px/1.25 var(--ui); letter-spacing: -0.01em;
+  }
+  .tile small { display: block; margin-top: 6px; font: 500 15px/1.39 var(--ui); }
+  .t1 { background: var(--lavender); transform: rotate(-1.2deg); }
+  .t2 { background: var(--mint); transform: rotate(0.8deg); }
+  .t3 { background: var(--sun); transform: rotate(-0.6deg); }
+
+  /* ---- footer band ---- */
+  footer {
+    background: var(--concrete);
+    padding: 28px 18px calc(28px + env(safe-area-inset-bottom));
+    font: 500 12px/1.56 var(--ui);
+  }
+  footer a { color: var(--carbon); }
+
+  @media (min-width: 760px) {
+    .hero, .why, footer, nav { padding-left: 48px; padding-right: 48px; }
+    .card { max-width: 460px; }
+    .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .s-ball { width: 120px; height: 120px; top: 150px; right: 8%; }
+  }
+</style>
+</head>
+<body>
+<div class="marquee" aria-hidden="true"><span>Find your team ✦ Built for UC Irvine ✦ Launching winter quarter ✦ Find your team ✦ Built for UC Irvine ✦ Launching winter quarter ✦</span></div>
+
+<nav>
+  <span class="logo">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" fill="#101a38"/>
+      <circle cx="40" cy="36" r="9" fill="#e8b23a"/><circle cx="62" cy="36" r="9" fill="#3d82e6"/>
+      <path d="M22 76c0-14 8-22 18-22s18 8 18 22z" fill="#e8b23a"/><path d="M44 76c0-14 8-22 18-22s18 8 18 22z" fill="#3d82e6"/>
+    </svg>
+    TeamUp
+  </span>
+  <a class="pill" href="#join">Join</a>
+</nav>
+
+<main>
+  <section class="hero">
+    <!-- the inflated blue ribbon: one thick tube behind the type, its only
+         shading a highlight and a grain, so the flat sticker rule holds -->
+    <svg class="ribbon" viewBox="0 0 400 520" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+      </defs>
+      <path id="tube" d="M-40 300 C 60 120, 200 420, 300 230 S 470 120, 450 40" fill="none" stroke="#4da2ff" stroke-width="58" stroke-linecap="round"/>
+      <path d="M-40 300 C 60 120, 200 420, 300 230 S 470 120, 450 40" fill="none" stroke="#9cc9ff" stroke-width="12" stroke-linecap="round" transform="translate(-6 -12)" opacity="0.9"/>
+      <path d="M-40 300 C 60 120, 200 420, 300 230 S 470 120, 450 40" fill="none" stroke="#000" stroke-width="58" stroke-linecap="round" filter="url(#grain)"/>
+    </svg>
+
+    <span class="sticker s-team" aria-hidden="true">
+      <svg viewBox="0 0 100 100" width="44" height="44"><circle cx="40" cy="36" r="9" fill="#5c4ade" stroke="#000" stroke-width="2"/><circle cx="62" cy="36" r="9" fill="#fff" stroke="#000" stroke-width="2"/><path d="M22 76c0-14 8-22 18-22s18 8 18 22z" fill="#5c4ade" stroke="#000" stroke-width="2"/><path d="M44 76c0-14 8-22 18-22s18 8 18 22z" fill="#fff" stroke="#000" stroke-width="2"/></svg>
+    </span>
+    <span class="sticker s-ball" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.1"><path d="M12 2.5v19M2.5 12h19"/><path d="M5.6 5.7C7.9 7.4 9.2 9.6 9.2 12s-1.3 4.6-3.6 6.3M18.4 5.7c-2.3 1.7-3.6 3.9-3.6 6.3s1.3 4.6 3.6 6.3"/></svg>
+    </span>
+    <span class="sticker s-coin" aria-hidden="true">✦</span>
+
+    <h1 class="display"><span>Find</span><span class="r">your</span><span>team</span></h1>
+    <p class="tagline">Stop getting stuck with randoms. Match with UCI students who have the skills you don't.</p>
+
+    <div class="card" id="join">
+      <form id="form" novalidate>
+        <h2>Get on the list.</h2>
+        <label for="name">Your name</label>
+        <input id="name" name="name" autocomplete="name" maxlength="60" placeholder="Peter Anteater" required>
+        <label for="email">UCI email</label>
+        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="panteater@uci.edu" required>
+        <p class="error" id="error" role="alert" hidden></p>
+        <button class="cta" type="submit" id="submit">Get on the list</button>
+        <p class="fine">Free. We'll email you once, when TeamUp launches. By joining you agree to our
+          <a href="/legal/privacy.html">Privacy Policy</a>.</p>
+      </form>
+      <div class="done" id="done" hidden>
+        <div class="tick" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+        </div>
+        <h2>You're on the list.</h2>
+        <p>We'll email <strong id="done-email"></strong> the moment TeamUp opens. Tell your project partners.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="why">
+    <h3>Why TeamUp</h3>
+    <div class="tiles">
+      <div class="tile t1">Match by skills<small>Not just who you already know. It ranks people by what they bring that you don't.</small></div>
+      <div class="tile t2">Any team, any major<small>Class projects, hackathons, research, clubs, film crews, study groups.</small></div>
+      <div class="tile t3">Lock in your roster<small>Chat, invite, and build your court. Nobody joins without both sides saying yes.</small></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Made by UCI students · not affiliated with UC Irvine ·
+  <a href="/legal/privacy.html">Privacy</a> · <a href="/legal/support.html">Contact</a>
+</footer>
+
+<script>
+  var form = document.getElementById('form')
+  var err = document.getElementById('error')
+  var btn = document.getElementById('submit')
+  var source = new URLSearchParams(location.search).get('src') || undefined
+  function fail(msg) { err.textContent = msg; err.hidden = false }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault()
+    err.hidden = true
+    var name = form.name.value.trim()
+    var email = form.email.value.trim().toLowerCase()
+    if (!name) return fail('Please add your name.')
+    if (!/^[^\s@]+@uci\.edu$/.test(email)) return fail('Use your @uci.edu email address.')
+    btn.disabled = true
+    btn.textContent = 'Adding you…'
+    fetch('/api/auth?step=waitlist', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name, email: email, source: source })
+    })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b } }) })
+      .then(function (res) {
+        if (!res.ok) throw new Error((res.body && res.body.error) || 'That didn’t go through. Try again.')
+        document.getElementById('done-email').textContent = email
+        form.hidden = true
+        document.getElementById('done').hidden = false
+      })
+      .catch(function (e2) {
+        fail(e2.message || 'That didn’t go through. Try again.')
+        btn.disabled = false
+        btn.textContent = 'Get on the list'
+      })
+  })
+</script>
+</body>
+</html>
