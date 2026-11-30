@@ -123,6 +123,9 @@ async function signUp(n: number): Promise<string> {
   })
   if (!res.ok) throw new Error(`sign-up failed: ${res.status} ${await res.text()}`)
   const { user, token } = (await res.json()) as { user: { id: string }; token: string }
+  // the sealed test cohort: a monkey taps whatever it sees, and must never
+  // see (and swipe on, or ask to join) a real student
+  await db.query(`update users set cohort = 'test' where id = $1`, [user.id])
   made.push({ id: user.id, email })
   return token
 }
