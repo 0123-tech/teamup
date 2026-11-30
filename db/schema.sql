@@ -794,3 +794,15 @@ create index if not exists users_cohort_idx on users (cohort) where cohort <> 'c
 alter table join_requests drop constraint if exists join_requests_status_check;
 alter table join_requests add constraint join_requests_status_check
   check (status in ('pending', 'accepted', 'declined', 'withdrawn'));
+
+-- The launch waitlist: name and UCI email from the poster's QR code
+-- (public/join/index.html). Separate from `users` on purpose: joining the list
+-- makes no account and proves nothing about the address; the launch email
+-- invites them to sign up properly. `source` is which poster or channel sent
+-- them (?src= on the QR link), so placements can be compared.
+create table if not exists waitlist (
+  email      text        primary key,
+  name       text        not null,
+  source     text,
+  created_at timestamptz not null default now()
+);
