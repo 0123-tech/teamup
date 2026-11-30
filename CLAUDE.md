@@ -195,6 +195,22 @@ The demo students are the only seeded people anywhere, and they exist only
 inside that cohort; "there is no sample data" still holds for every real
 student.
 
+### Automated test accounts live in a sealed cohort too
+
+`check:crowd` and `check:monkey` put their accounts in `users.cohort =
+'test'`, the same seal as App Review's sandbox: they can't see, swipe on,
+invite, request or accept a real student, and real students never see them.
+This was a real leak, not a theory: during a crowd run a real account asked to
+join a crowd team, a crowd owner accepted, later handed the team over, and
+"T16-2" outlived the run as theirs.
+
+The crowd test's bystander proves it each run: a real-campus account that
+browses (must see no crowd accounts or teams) and reaches for a crowd team
+and member (must be refused), and that nothing the crowd did touched it.
+Run the crowd with the cohort set to 'campus' and it fails; that is the
+control. Any new long-running check that acts on whatever it can see belongs
+in this cohort.
+
 ### Email needs `RESEND_API_KEY`, and fails loudly without it
 
 `vercel integration add resend/resend-email` provisions it. With no key,

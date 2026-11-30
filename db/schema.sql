@@ -785,7 +785,11 @@ create index if not exists push_tokens_user_idx on push_tokens (user_id);
 -- reviewer's credentials, which leave our hands, unlock nobody real.
 alter table users add column if not exists cohort text not null default 'campus';
 alter table users drop constraint if exists users_cohort_check;
-alter table users add constraint users_cohort_check check (cohort in ('campus', 'review'));
+alter table users add constraint users_cohort_check check (cohort in ('campus', 'review', 'test'));
+-- 'test': accounts made by the long-running automated checks (check:crowd,
+-- check:monkey). Same seal as 'review': they act on each other and never on
+-- a real student. Before this, a crowd owner accepted a real account's
+-- request to join its team and then handed that team to them (T16-2).
 create index if not exists users_cohort_idx on users (cohort) where cohort <> 'campus';
 
 -- A request its sender took back. Kept as a row, not deleted, because the
