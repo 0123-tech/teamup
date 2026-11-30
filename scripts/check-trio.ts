@@ -353,8 +353,13 @@ try {
     askedRes ? `${askedRes.status()} ${(await askedRes.text().catch(() => '')).slice(0, 120)}` : 'no response within 30s',
   )
   chk(
-    'Cal’s card shows the request waiting',
-    await eventually(() => listed.locator('.team-ask-state', { hasText: 'Asked to join' }).isVisible(), 10_000),
+    'Cal’s card shows the request waiting, with a way to withdraw it',
+    await eventually(
+      async () =>
+        (await listed.locator('.team-ask-state', { hasText: 'waiting on' }).isVisible()) &&
+        (await listed.getByRole('button', { name: 'Withdraw' }).isVisible()),
+      10_000,
+    ),
   )
 
   await tab(ava, 'MyCourt')

@@ -43,7 +43,9 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
   const [step, setStep] = useState(0)
   const [name, setName] = useState('')
   const [type, setType] = useState<ProjectType>(
-    fromEvent ? EVENT_TYPE_MAP[fromEvent.type] ?? 'club' : 'hackathon',
+    // Class project, not hackathon: it's the one type every major has
+    // (CLAUDE.md, "The app is for every major")
+    fromEvent ? EVENT_TYPE_MAP[fromEvent.type] ?? 'club' : 'class',
   )
   const [teamSize, setTeamSize] = useState(4)
   const [roles, setRoles] = useState<string[]>([])
@@ -64,8 +66,9 @@ export function CourtCreation({ onDone }: { onDone: (fromEventId?: string) => vo
    * and the only way to make one private was to find "Who can join?" in the
    * edit sheet afterwards — by which time it had already been listed.
    */
-  // private unless you choose otherwise: a court goes public on purpose
-  const [visibility, setVisibility] = useState<TeamVisibility>('invite')
+  // public unless you choose otherwise: at launch the point is for teams to
+  // be found, and a private default left new courts invisible in Find
+  const [visibility, setVisibility] = useState<TeamVisibility>('open')
 
   const roleOptions = useMemo(() => {
     const domain = domainFor(type)
