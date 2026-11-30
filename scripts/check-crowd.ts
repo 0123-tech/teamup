@@ -153,7 +153,7 @@ async function signUp(n: number): Promise<Person> {
   const email = `teamup-crowd-${tag}-${n}@uci.edu`
   const name = `Crowd ${n} ${tag}`
   const [row] = (await db`
-    insert into users (email, name, email_verified_at) values (${email}, ${name}, now())
+    insert into users (email, name, email_verified_at, cohort) values (${email}, ${name}, now(), 'test')
     returning id::text as id`) as { id: string }[]
   const token = randomBytes(32).toString('base64url')
   await db`
@@ -163,7 +163,74 @@ async function signUp(n: number): Promise<Person> {
   return { n, name, email, id: row.id, token }
 }
 
+/**
+ * A real-campus bystander with an open team, made before the crowd starts.
+ * The crowd lives in the sealed 'test' cohort, so nothing it does may ever
+ * reach this account: checked at the end. It used to: a real student asked
+ * to join a crowd team mid-run, a crowd owner accepted and later handed the
+ * team over, and it outlived the run as theirs.
+ */
+let bystander: (Person & { teamId: string }) | undefined
+async function makeBystander() {
+  const email = `teamup-crowd-${tag}-bystander@uci.edu`
+  const [row] = (await db`
+    insert into users (email, name, email_verified_at) values (${email}, ${`Bystander ${tag}`}, now())
+    returning id::text as id`) as { id: string }[]
+  const teamId = `t_bystander_${tag}`
+  await db`insert into teams (id, owner_id, name, type, size, visibility) values (${teamId}, ${row.id}, ${`Real Team ${tag}`}, 'sideproject', 4, 'open')`
+  await db`insert into team_roles (team_id, idx, role_label) values (${teamId}, 0, 'Builder'), (${teamId}, 1, 'Designer')`
+  const token = randomBytes(32).toString('base64url')
+  await db`
+    insert into sessions (token_hash, user_id, expires_at, user_agent)
+    values (${createHash('sha256').update(token).digest('hex')}, ${row.id},
+            ${new Date(Date.now() + 86_400_000).toISOString()}, 'check:crowd')`
+  bystander = { n: -1, name: `Bystander ${tag}`, email, id: row.id, token, teamId }
+}
+
+/**
+ * The bystander does what the real student did: browses, then reaches for
+ * a crowd team and a crowd member. Across the seal none of it may land.
+ */
+async function bystanderReaches(round: number) {
+  const b = bystander
+  if (!b) return
+  const crowd = new Set(people.map((p) => p.id))
+  const [users, state] = await Promise.all([call(b, '/users'), call(b, '/state')])
+  const seen = ((users.body.users ?? []) as { id: string }[]).filter((u) => crowd.has(u.id)).length
+  const teams = ((state.body.teams ?? []) as { id: string; ownerId: string; visibility: string }[]).filter(
+    (t) => crowd.has(t.ownerId),
+  )
+  if (seen) fail(round, `a real student can see ${seen} crowd accounts in Find`)
+  if (teams.length) fail(round, `a real student can browse ${teams.length} crowd teams`)
+  // and reaching anyway, with ids it shouldn't have: refused, not just hidden
+  const [target] = (await db`
+    select t.id, (select role_label from team_roles where team_id = t.id order by idx limit 1) as role
+      from teams t where t.owner_id = any(${[...crowd]}) and t.visibility = 'open' limit 1`) as { id: string; role: string }[]
+  if (target) {
+    const r = await call(b, '/requests', 'POST', { teamId: target.id, roleLabel: target.role ?? 'Builder' })
+    if (r.status < 400) fail(round, `a real student could ask to join a crowd team (${r.status})`)
+  }
+  const swipe = await call(b, '/activity?kind=interest', 'PUT', { userId: people[0].id, choice: 'yes' })
+  if (swipe.status < 400) fail(round, `a real student could swipe on a crowd member (${swipe.status})`)
+}
+
+async function bystanderUntouched(): Promise<string | null> {
+  if (!bystander) return null
+  const b = bystander
+  const [row] = (await db`
+    select
+      (select count(*) from interests where from_id = ${b.id} or to_id = ${b.id})::int as swipes,
+      (select count(*) from join_requests where team_id = ${b.teamId} or user_id = ${b.id})::int as requests,
+      (select count(*) from team_members where team_id = ${b.teamId} or user_id = ${b.id})::int as seats,
+      (select count(*) from thread_members where user_id = ${b.id})::int as threads,
+      (select count(*) from saved_people where saved_user_id = ${b.id})::int as saves,
+      (select count(*) from teams where owner_id = ${b.id})::int as owned`) as Record<string, number>[]
+  const bad = Object.entries(row).filter(([k, n]) => (k === 'owned' ? n !== 1 : n !== 0))
+  return bad.length ? `the crowd reached a real account: ${JSON.stringify(row)}` : null
+}
+
 async function cleanup() {
+  if (bystander) await db`delete from users where id = ${bystander.id}`.catch(() => {})
   const ids = people.map((p) => p.id)
   if (!ids.length) return
   // notice_log's recipients are an array, which no foreign key can cascade
@@ -691,6 +758,7 @@ await bootServer(dbUrl, 'crowd')
 console.log(`seed ${SEED} · ${PEOPLE} people · ${ROUNDS} rounds\n`)
 
 try {
+  await makeBystander()
   for (let i = 0; i < PEOPLE; i++) people.push(await signUp(i))
   // give everyone a profile so they're a real, visible person to each other
   await Promise.all(
@@ -748,6 +816,7 @@ try {
     const after = new Map<string, State>()
     await Promise.all(people.map(async (p) => after.set(p.id, await stateOf(p))))
     await checkViews(round, after)
+    if (round === 1 || round === ROUNDS) await bystanderReaches(round)
     const broken = await checkInvariants(db)
     for (const b of broken) fail(round, `invariant broken: ${b.rule} ${JSON.stringify(b.rows[0])}`)
 
@@ -757,6 +826,10 @@ try {
       await restartServer()
     }
   }
+
+  const leak = await bystanderUntouched()
+  if (leak) fail(round, leak)
+  else console.log('sealed: nothing the crowd did reached the real-campus bystander')
 
   console.log(`\n${ROUNDS} rounds in ${((Date.now() - started) / 60_000).toFixed(1)} min. What the crowd did:`)
   for (const [k, n] of [...tally.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(4)}  ${k}`)
