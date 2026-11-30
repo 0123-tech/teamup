@@ -155,6 +155,19 @@ console.log(`server: ${BASE}\ndatabase: ${health.host}\n`)
   )
 }
 
+// The poster's waitlist: UCI only, filtered, and the same answer on a repeat
+{
+  const wl = `teamup-check-${tag}-waitlist@uci.edu`
+  const join = (body: object) => api(null, '/auth?step=waitlist', { method: 'POST', body: JSON.stringify(body) })
+  chk('the waitlist refuses a non-UCI address', (await statusOf(() => join({ name: 'X', email: 'x@gmail.com' }))) === 400)
+  chk('the waitlist refuses a slur as a name', (await statusOf(() => join({ name: 'f4gg0t', email: wl }))) === 400)
+  const first = await statusOf(() => join({ name: 'Wait Lister', email: wl, source: 'library' }))
+  const again = await statusOf(() => join({ name: 'Someone Else', email: wl }))
+  const [row] = (await db.query(`select name, source from waitlist where email = $1`, [wl])) as { name: string; source: string }[]
+  chk('joining the waitlist stores name and source, and a repeat changes nothing', first === 0 && again === 0 && row?.name === 'Wait Lister' && row.source === 'library', JSON.stringify(row))
+  await db.query(`delete from waitlist where email = $1`, [wl])
+}
+
 const alice = await signUp('alice')
 const bob = await signUp('bob')
 const carol = await signUp('carol')
