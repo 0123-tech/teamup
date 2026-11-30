@@ -132,7 +132,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
               <strong>Account &amp; security</strong>
               <span>
                 {me.email ?? 'UCI email'} · 2FA {me.totpEnabled ? 'on' : 'off'} ·{' '}
-                {matches.length} teammates
+                {matches.length} {matches.length === 1 ? 'match' : 'matches'}
               </span>
             </div>
             <button className="btn ghost small" onClick={() => setSecurityOpen(true)}>
