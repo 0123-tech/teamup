@@ -735,7 +735,7 @@ screen rather than an empty app.
 
 There's no push channel (Neon's http driver can't `LISTEN`; a realtime
 service is another vendor), so the store re-fetches `GET /api/state`: every
-4s while a chat is open (`setLiveFast`), every 15s otherwise, at once on
+4s while a chat is open (`setLiveFast`), every 30s otherwise, at once on
 returning to the tab or coming back online, never while hidden. People are
 re-fetched once a minute and **merged**, not replaced, so a class scope's
 extra people (`?class=`) survive it.

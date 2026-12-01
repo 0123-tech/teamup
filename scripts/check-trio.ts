@@ -40,7 +40,7 @@ import { checkInvariants, printInvariants } from './invariants.ts'
 import { BASE, bootServer, onInterrupt, stopServer } from './lib/server.ts'
 
 const OUT = 'test-results/trio'
-const SYNC = 45_000 // the app polls every 15s; give it three chances
+const SYNC = 75_000 // the app polls every 30s when idle; give it two and a half chances
 
 const host = new URL(BASE).hostname
 if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
