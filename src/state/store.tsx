@@ -859,7 +859,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const tick = () => {
       if (document.hidden) return
-      const every = liveFast.current > 0 ? 4_000 : 15_000
+      // 30s idle, not 15: the idle poll was over half of all function calls,
+      // and Vercel Hobby caps those at 1M a month (scripts/load-test.ts).
+      // Chat keeps 4s because a reply arriving late is what people notice.
+      const every = liveFast.current > 0 ? 4_000 : 30_000
       // new accounts appear in the people list once a minute
       if (Date.now() - lastPoll.current >= every) void refresh(Date.now() - lastUsers.current >= 60_000)
     }
