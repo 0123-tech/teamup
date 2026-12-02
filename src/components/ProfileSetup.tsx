@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent
 import { useStore } from '../state/store'
 import { fetchCourses, photoSrc, uploadPhoto } from '../api/client'
 import { MAJORS, SKILL_CLUSTERS, clusterOf } from '../data/domains'
-import { CLUB_LIST } from '../data/seed'
+import { searchClubs } from '../logic/clubs'
 import type { ClassRef, Skill, SkillLevel } from '../types'
 import { avatarHueFor, AVATAR_HUES, avatarTileLightness } from './Avatar'
 import { useTheme } from '../theme'
@@ -154,6 +154,9 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
   const [clubs, setClubs] = useState<string[]>(me.clubs ?? [])
   const [classQuery, setClassQuery] = useState('')
   const [clubQuery, setClubQuery] = useState('')
+  // ~800 names from ZotSpot: loaded on first use, not shipped in the main bundle
+  const [clubList, setClubList] = useState<string[]>([])
+  useEffect(() => { if (clubQuery && !clubList.length) import('../data/clubs').then(m => setClubList(m.CLUBS)) }, [clubQuery, clubList.length])
   const [courseHits, setCourseHits] = useState<{code:string;title:string}[]>([])
   const [searching, setSearching] = useState(false)
   const [showCompletion, setShowCompletion] = useState(false)
@@ -315,7 +318,7 @@ export function ProfileSetup({ editMode = false, startStep = 0, onDone }: { edit
             </div>
             <div className="campus-card"><div className="section-heading"><div><span className="section-kicker">Your community</span><h2>Clubs & organizations</h2></div></div>
               <div className="search-input"><Icon name="search" size={18}/><input value={clubQuery} onChange={e=>setClubQuery(e.target.value)} placeholder="Find a club…" aria-label="Search clubs"/></div>
-              {clubQuery.trim() && <div className="campus-suggestions">{CLUB_LIST.filter(c=>c.toLowerCase().includes(clubQuery.toLowerCase())&&!clubs.includes(c)).slice(0,5).map(c=><button key={c} onClick={()=>{if(clubs.length<8)setClubs(prev=>[...prev,c]);setClubQuery('')}}>{c}<Icon name="plus" size={17}/></button>)}<button onClick={()=>{const club=clubQuery.trim().slice(0,40);if(club && clubs.length<8 && !clubs.includes(club))setClubs(prev=>[...prev,club]);setClubQuery('')}}>Add "{clubQuery.trim().slice(0,40)}"</button></div>}
+              {clubQuery.trim() && <div className="campus-suggestions">{searchClubs(clubList,clubQuery,clubs).map(c=><button key={c} onClick={()=>{if(clubs.length<8)setClubs(prev=>[...prev,c]);setClubQuery('')}}>{c}<Icon name="plus" size={17}/></button>)}<button onClick={()=>{const club=clubQuery.trim().slice(0,40);if(club && clubs.length<8 && !clubs.includes(club))setClubs(prev=>[...prev,club]);setClubQuery('')}}>Add "{clubQuery.trim().slice(0,40)}"</button></div>}
               <div className="campus-chips">{clubs.map(c=><button key={c} onClick={()=>setClubs(prev=>prev.filter(x=>x!==c))}>{c} ×</button>)}</div>
             </div>
             {/* Asked here so everyone sees it once on the way in, not only the
@@ -382,14 +385,19 @@ function SkillsStage(props: any) {
   const q = customSkill.trim().toLowerCase()
   const hits = q ? allSkills.filter(sk => sk.toLowerCase().includes(q)).slice(0, 12) : []
   const exact = allSkills.some(sk => sk.toLowerCase() === q) || Object.keys(skills).some(sk => sk.toLowerCase() === q)
-  const customs = Object.keys(skills).filter(sk => !allSkills.includes(sk))
+  // every pick that isn't already on screen: ones you typed, and ones from an
+  // area that's folded away under "More areas" (found through search)
+  const onScreen = new Set([...(home?.skills ?? []), ...generalSkills])
+  const pinned = Object.keys(skills).filter(sk => !onScreen.has(sk))
   const chip = (skill: string) => <button key={skill} className={skills[skill] ? 'selected' : ''} aria-pressed={!!skills[skill]} onClick={() => skills[skill] ? removeSkill(skill) : addSkill(skill)}><Icon name={skills[skill] ? 'check' : 'plus'} size={14}/>{skill}</button>
   return <section className="skills-layout">
     <div className="search-input skill-search"><Icon name="search" size={18}/><input value={customSkill} onChange={(e) => setCustomSkill(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCustomSkill()} placeholder="Search skills, or type your own" aria-label="Search skills"/>{customSkill && <button aria-label="Clear search" onClick={() => setCustomSkill('')}><Icon name="close" size={16}/></button>}</div>
-    {/* Skills you typed yourself belong to no area, so after "Add" they only
-        appeared in the list at the very bottom — off screen, so it looked
-        like nothing happened. They get their own panel, right here. */}
-    {customs.length > 0 && <div className="skill-panel own-skills"><span className="section-kicker">Added by you</span><div className="skill-options">{customs.map(chip)}</div></div>}
+    {/* A skill you typed belongs to no area, and one found by search usually
+        sits in a folded area, so either one only showed in the list at the
+        very bottom: off screen, so it looked like nothing happened. This
+        panel has every pick that isn't already visible. It once held typed
+        skills only, and "Lab Research" (from search) vanished again. */}
+    {pinned.length > 0 && <div className="skill-panel own-skills"><span className="section-kicker">Your picks</span><div className="skill-options">{pinned.map(chip)}</div></div>}
     {q ? <div className="skill-panel">
       <div className="skill-options">{hits.map(chip)}{!exact && <button className="add-custom" onClick={addCustomSkill}><Icon name="plus" size={14}/>Add “{customSkill.trim().slice(0, 45)}”</button>}</div>
     </div> : <>
