@@ -24,6 +24,7 @@
     "ios:release": "tsx scripts/ios-release.ts",
     "ios:assets": "tsx scripts/ios-assets.ts",
     "review:seed": "tsx --env-file-if-exists=.env.local scripts/review-seed.ts",
+    "clubs": "tsx scripts/import-clubs.ts",
     "waitlist": "tsx --env-file-if-exists=.env.local scripts/waitlist.ts",
     "reports": "tsx --env-file-if-exists=.env.local scripts/reports.ts",
     "check:api": "tsx --env-file-if-exists=.env.local scripts/check-api.ts",

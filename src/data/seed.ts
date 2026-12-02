@@ -45,29 +45,6 @@ export const BLANK_ME: User = {
   preferredTypes: [],
 }
 
-/** common UCI clubs for the searchable picker — SAMPLE list, self-reported,
- * free-text "other" always allowed */
-export const CLUB_LIST = [
-  'Hack at UCI',
-  'ICS Student Council',
-  'WICS',
-  'Video Game Development Club',
-  'Design at UCI',
-  'ACM at UCI',
-  'Merage Consulting Group',
-  'Undergrad Finance Association',
-  'Mock Trial at UCI',
-  'Circle K International',
-  'Campuswide Honors Collegium',
-  'Club Running',
-  'KASA',
-  'Society of Women Engineers',
-  'AMSA Pre-Med',
-  'Film & Media Society',
-  'A Cappella at UCI',
-  'Habitat for Humanity UCI',
-]
-
 /**
  * Fallback class chips on Home for a user with no classes of their own.
  * Deliberately one per school so a blank profile sees a cross-campus spread,
