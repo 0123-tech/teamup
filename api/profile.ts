@@ -27,6 +27,8 @@ import { loadUser } from './_lib/users.js'
  */
 
 const MAX = { name: 60, major: 40, bio: 160, lookingFor: 80, skills: 40, classes: 12, clubs: 8, roles: 7 }
+// club names come from ZotSpot (src/data/clubs.ts) and run to ~110 characters
+const CLUB_MAX = 120
 
 /**
  * `photo_url` holds either a URL, a `gen:<hue>` tile, or a small data URL from
@@ -310,7 +312,7 @@ export default route({
 
     const clubs = arr(body, 'clubs')
     if (clubs) {
-      const names = dedupe(clubs.map((c) => text(c, 'clubs', 60))).slice(0, MAX.clubs)
+      const names = dedupe(clubs.map((c) => text(c, 'clubs', CLUB_MAX))).slice(0, MAX.clubs)
       await db`delete from user_clubs where user_id = ${userId}`
       for (const club of names) {
         await db`insert into user_clubs (user_id, club) values (${userId}, ${club})

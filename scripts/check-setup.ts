@@ -110,6 +110,16 @@ const skillNames = await all('.skill-row > div > b')
 chk('skills read back', skillNames.includes('CAD') && skillNames.includes('Statics'), skillNames.join(','))
 chk('skill LEVEL reads back (CAD=3)',
   (await page.locator('.skill-row', {hasText:'CAD'}).first().locator('.levels button.filled').count()) === 3)
+// A skill found by search usually lives in an area folded away under "More
+// areas", so once the search clears it was only in the list at the very
+// bottom and looked like it hadn't been added. This came back once already.
+const skillSearch = page.getByLabel('Search skills')
+await skillSearch.fill('lab res')
+await page.locator('.skill-options button', {hasText:'Lab Research'}).first().click()
+await skillSearch.fill('')
+chk('a skill picked through search stays in view after the search clears',
+  (await page.locator('.own-skills').innerText().catch(() => '')).includes('Lab Research'))
+await page.locator('.own-skills button', {hasText:'Lab Research'}).click()  // undo: the save below expects two
 
 // ---- stage 2
 await next()
@@ -132,6 +142,13 @@ const cls = await all('.campus-class b')
 chk('current classes read back', cls.includes('ICS 162'), cls.join(','))
 const pageText = await page.locator('.campus-layout').innerText()
 chk('clubs read back', pageText.includes('Hack at UCI'))
+// the picker searches UCI's registry (src/data/clubs.ts), and by the name
+// students actually use, not only the registered one
+await page.getByLabel('Search clubs').fill('AI@UCI')
+const clubHit = page.locator('.campus-suggestions button', {hasText:'Artificial Intelligence at UCI'})
+await clubHit.first().waitFor({timeout:5000}).catch(() => {})
+chk('club search finds AI@UCI by its nickname', (await clubHit.count()) > 0)
+await page.getByLabel('Search clubs').fill('')
 
 // ---- appearance: applies on tap, and survives a reload (it's per device)
 await page.locator('.appearance button.dark').click()
