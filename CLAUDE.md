@@ -314,6 +314,18 @@ for your dance class, get nothing, and reasonably conclude the app only knew
 about CS. The picker lets you add a code as typed instead, which is the honest
 version of the same escape hatch.
 
+### Clubs come from UCI's registry
+
+`src/data/clubs.ts` is generated (`npm run clubs`) from ZotSpot's public
+list of student organizations, plus the engineering project teams the OEL
+lists, which aren't on ZotSpot. About 800 names, small enough to bundle, so
+it's loaded with `import()` when setup's club search is first used, not shipped
+up front. It replaced 18 hand-typed names, some of them invented, with no
+AI@UCI. Students search by nickname ("WICS", "AI@UCI"), so `ALIASES` in
+`src/logic/clubs.ts` maps those to registry names; `check:setup` asserts one.
+Registry names run to ~110 characters, so `PATCH /api/profile` keeps clubs up
+to 120 (other fields are capped lower).
+
 ### Opportunities are a curated catalog, like events
 
 `db/opportunities.ts` is the source for the `opportunities` table, the way

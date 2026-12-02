@@ -146,7 +146,7 @@ const STEPS = [
   {
     label: 'Step one',
     title: 'Scout the campus.',
-    body: 'Find puts the people who fit you first: skills you don’t have, habits like yours. Browse by class or event and open anyone.',
+    body: 'Browse students by class or event. The ones who’d round out your team come first: skills you don’t have, habits like yours. Tap anyone to see their profile.',
     cta: 'Show me the court',
   },
   {

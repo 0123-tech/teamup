@@ -43,7 +43,7 @@ export const SKILL_CLUSTERS: SkillCluster[] = [
   {
     id: 'making',
     label: 'Engineering & making',
-    skills: ['Hardware', 'CAD & 3D modeling', 'Robotics', 'Circuits & electronics', 'Prototyping', 'Testing & measurement'],
+    skills: ['Hardware', 'CAD & 3D modeling', 'Robotics', 'Circuits & electronics', 'Prototyping', 'Testing & measurement', 'MATLAB'],
     majors: ['mechanical', 'aerospace', 'materials science', 'biomedical', 'chemical engineering', 'electrical'],
   },
   {
@@ -67,13 +67,19 @@ export const SKILL_CLUSTERS: SkillCluster[] = [
   {
     id: 'science',
     label: 'Science & research',
-    skills: ['Lab Research', 'Data Analysis', 'Statistics', 'Literature Review', 'Field Work'],
+    skills: ['Lab Research', 'Data Analysis', 'Statistics', 'Literature Review', 'Field Work', 'R', 'Python'],
     majors: ['bio', 'chem', 'physics', 'neuro', 'earth', 'math', 'ecology'],
   },
   {
     id: 'code',
     label: 'Software & data',
-    skills: ['Backend dev', 'Frontend dev', 'Mobile dev', 'Machine learning', 'Data engineering'],
+    // roles first, then the languages and frameworks people actually list on
+    // a resume, so "I know React" doesn't have to be typed in by hand
+    skills: [
+      'Backend dev', 'Frontend dev', 'Mobile dev', 'Machine learning', 'Data engineering',
+      'Python', 'Java', 'C++', 'C', 'JavaScript', 'TypeScript', 'React', 'Node.js',
+      'SQL', 'HTML & CSS', 'Swift', 'Kotlin', 'C#', 'Go', 'Rust',
+    ],
     // NOT a general 'engineering' keyword. This cluster used to swallow every
     // engineering discipline, so a mechanical engineer was offered Backend dev
     // and Machine learning as their home skills — the single biggest piece of
