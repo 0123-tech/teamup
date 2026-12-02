@@ -69,7 +69,7 @@ already in it and costs nothing extra.
 
 | Branch | Used by |
 | --- | --- |
-| `main` | production only (teamup-delta.vercel.app) |
+| `main` | production only (teamup.college) |
 | `dev-caiden` | Caiden's local `vercel dev` |
 | `dev-arnav` | Arnav's local `vercel dev` |
 
