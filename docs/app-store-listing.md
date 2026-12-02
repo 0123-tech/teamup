@@ -81,11 +81,12 @@ Apple already indexes the name and subtitle, so "team", "teammates",
 
 | Field | URL |
 | --- | --- |
-| Privacy policy | `https://teamup-delta.vercel.app/legal/privacy.html` |
-| Support | `https://teamup-delta.vercel.app/legal/support.html` |
-| Marketing (optional) | `https://teamup-delta.vercel.app/join/` |
+| Privacy policy | `https://teamup.college/legal/privacy.html` |
+| Support | `https://teamup.college/legal/support.html` |
+| Marketing (optional) | `https://teamup.college/join/` |
 
-Swap the host once the custom domain is connected.
+The old `teamup-delta.vercel.app` pages redirect here (`vercel.json`); its
+`/api` still answers, for builds that shipped pointing at it.
 
 ## Category
 
@@ -160,7 +161,7 @@ Vercel. Run `npm run review:seed -- --prod` right before submitting.
 > names and bios), reports are emailed to the developer and acted on within
 > 24 hours, and blocking someone hides them both ways immediately.
 
-**Contact:** your name, phone and `caidenlkatz@gmail.com`.
+**Contact:** your name, phone and `support@teamup.college`.
 
 ## Screenshots
 

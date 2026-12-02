@@ -6,7 +6,7 @@
  * bundle against PRODUCTION's API, syncs it into the native project, gives
  * the build a fresh number, and opens Xcode for the archive.
  *
- *   npm run ios:release                     against teamup-delta.vercel.app
+ *   npm run ios:release                     against teamup.college
  *   VITE_API_BASE=https://… npm run ios:release   a different deployment
  *
  * WHY THE API BASE: the app serves its own files from capacitor://localhost,
@@ -20,7 +20,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
-const API = (process.env.VITE_API_BASE ?? 'https://teamup-delta.vercel.app').replace(/\/$/, '')
+const API = (process.env.VITE_API_BASE ?? 'https://teamup.college').replace(/\/$/, '')
 const PBX = 'ios/App/App.xcodeproj/project.pbxproj'
 
 function fail(message: string): never {

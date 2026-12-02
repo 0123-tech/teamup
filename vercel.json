@@ -1,0 +1,10 @@
+{
+  "redirects": [
+    {
+      "source": "/((?!api/).*)",
+      "has": [{ "type": "host", "value": "teamup-delta.vercel.app" }],
+      "destination": "https://teamup.college/$1",
+      "permanent": true
+    }
+  ]
+}
