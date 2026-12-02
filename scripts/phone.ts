@@ -15,7 +15,7 @@
  *
  *   npm run phone                          iPhone 15 Pro, 127.0.0.1:3000
  *   npm run phone -- "iPhone SE"           a small screen, which breaks layouts first
- *   npm run phone -- "iPhone 15 Pro Max" https://teamup-delta.vercel.app
+ *   npm run phone -- "iPhone 15 Pro Max" https://teamup.college
  *   npm run phone -- --as me@uci.edu       open already signed in as that account
  *
  * 127.0.0.1 rather than localhost on purpose: on macOS `localhost` resolves

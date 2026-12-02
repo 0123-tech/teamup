@@ -217,9 +217,11 @@ in this cohort.
 `?step=request-code` answers **503** and says so. Do not add a fallback that
 logs the code, returns it, or skips the step.
 
-**Mail goes out from `no-reply@teamup.scrivia.health`**, a domain verified in
-Resend (`RESEND_EMAIL_DOMAIN`; `MAIL_FROM` is set on Vercel for every
-environment). So codes reach any address. Check before assuming otherwise:
+**Mail goes out from `no-reply@teamup.college`**, the app's own domain,
+verified in Resend (`MAIL_FROM` is set on Vercel for every environment; DNS
+is at Namecheap). `RESEND_EMAIL_DOMAIN` is left over from the Resend
+integration and names the old sending domain; nothing reads it.
+So codes reach any address. Check before assuming otherwise:
 the Resend dashboard, or `GET https://api.resend.com/domains` with the key.
 
 If `MAIL_FROM` were ever unset it falls back to Resend's shared
@@ -241,7 +243,7 @@ So each developer's database is set by Vercel env scoping, not by a file:
 
 | Branch | Used by |
 | --- | --- |
-| `main` | production only (teamup-delta.vercel.app) |
+| `main` | production only (teamup.college) |
 | `dev-caiden` | Caiden's local `vercel dev` |
 | `dev-arnav` | Arnav's local `vercel dev` |
 
