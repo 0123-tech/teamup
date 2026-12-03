@@ -1,232 +1,1009 @@
 # Launch outreach: school bulletins and clubs
 
-Who to email before winter quarter, and what to send each of them. Every
-pitch links to `https://teamup.college/join`, tagged `?src=` so `npm run waitlist` shows which
-emails bring people in. For clubs, swap `club` for the club's name
-(`?src=wics`).
+Every email below is filled in and ready to paste. Each has a **Subject**
+block and a **Body** block: use the copy button on each (top right of the
+block on GitHub or in VS Code's preview), paste into Gmail, done. Paragraphs
+are one line each, so Gmail wraps them properly.
+
+Every link carries its own `?src=` tag, so `npm run waitlist` shows which
+emails brought people in. Don't change the tags.
+
+## The plan
 
 **The timeline in every email:** TeamUp launches the first week of winter
-quarter. The office asks and club emails say so outright. The newsletter
+quarter. The asks to offices and clubs say so outright. The newsletter
 blurbs just say "Sign up," because they run in early winter, after launch.
 So by Jan 5, `/join` has to send people into the app, not onto a list.
 
 **Timing.** Send everything, newsletters and clubs, the week of **Dec 7**,
 before offices and officers go quiet for break. Ask for early winter
-quarter, when groups form. On **Jan 5**, send each one a single follow-up:
-"we're live, here's the link." Hack at UCI can go any time, as long as the
-app is live before IrvineHacks teams form (Feb 12–14).
+quarter, when groups form. On **Jan 5**, reply in each thread with the
+follow-up at the bottom. Hack at UCI can go any time, as long as the app
+is live before IrvineHacks teams form (Feb 12–14).
 
 **Rules for every email.** Send from your own @uci.edu address, by hand,
-10–20 a day. Never from the TeamUp domain or Resend (that's the sign-in
-pipeline). One follow-up after a week, then stop. Always say it's
-student-built and not affiliated with UCI.
+one at a time (no BCC), pausing every ten or so so Gmail doesn't flag you.
+Never from the TeamUp domain or Resend (that's the sign-in pipeline). One
+follow-up, then stop.
 
-Contacts marked ✓ were found on UCI's own pages (Dec 2026). Anything else,
-check ZotSpot (`zotspot.uci.edu`, every registered club) or the club's
-Instagram bio for the current officer email: boards change every year.
+**Addresses.** ✓ means the office or club publishes it itself (checked
+Dec 2026). "find" means there was no public address: use the club's
+Instagram bio or its ZotSpot page (zotspot.uci.edu, search the club name).
+Boards change every year, so a club's shared inbox beats an officer's.
+
+Skip UCI Digest: it's for faculty and staff. Biological Sciences, Physical
+Sciences and Public Health are lower priority (lab partners, not projects);
+if you email them, reuse the Social Sciences email with their office's name
+and a new tag.
 
 ---
 
 ## Part 1: school newsletters
 
-Ranked by fit. Ask each office the same thing: "is there a student
-newsletter or announcements list I can submit a short blurb to?" Most of
-these offices run one, but they aren't all published.
+Ranked by fit.
 
-| # | School | Who to email | Their newsletter |
-| --- | --- | --- | --- |
-| 1 | ICS | ✓ `ucounsel@uci.edu` (ICS Undergraduate Student Affairs) | **ICS E-Bulletin**, which ICS says it uses to promote events |
-| 2 | Engineering | ✓ `ugengr@uci.edu` (Undergraduate Student Affairs); ✓ `engcomms@uci.edu` runs the quarterly newsletter | Undergrad Announcements page; also OEL posts project-team recruiting |
-| 3 | Arts | ✓ `artscounselor@uci.edu` (Arts Student Affairs) | ask |
-| 4 | Business (Merage) | Undergraduate Programs Office, via merage.uci.edu | ask; also MUSA, the undergrad association, lists 30+ affiliated clubs |
-| 5 | Social Ecology | student services, students.soceco.uci.edu | "Engaging Events" newsletter |
-| 6 | Social Sciences | undergrad.socsci.uci.edu; `communications@socsci.uci.edu` (2019 listing, confirm) | Monthly eNews |
-| 7 | Humanities | ✓ `humcore@uci.edu` for Humanities Core (every first-year in it) | ask |
-| 8 | Biological / Physical Sciences, Public Health | each school's undergrad office | lower priority: lab partners, not projects |
-| — | Campus Honors (Collegium) | the `chc-news@uci.edu` list is theirs | weekly to every honors student |
+### 1. ICS
 
-Skip UCI Digest: it's for faculty and staff.
+**To:** `ucounsel@uci.edu` ✓
 
-### The base ask (to the office)
+**Subject:**
 
-> Subject: Blurb for the [newsletter name]? Student-built app for finding project teammates
->
-> Hi [office],
->
-> I'm [name], a [year] in [major]. My team and I built TeamUp, a free app that helps UCI
-> students find teammates for class projects, hackathons and club projects,
-> by what each person is good at. It launches the first week of winter quarter, and I'd love to
-> get it in front of [school] students before groups form in week 1.
->
-> Is there a student newsletter or announcements list I could submit a
-> short blurb to? Early winter quarter would be ideal, when groups are
-> forming. I've pasted one below, ready to use as-is or cut down.
-> TeamUp is an independent student project, not affiliated with UCI.
->
-> Thanks,
-> [name]
+```text
+Blurb for the ICS E-Bulletin? Student-built app for finding project teammates
+```
 
-### The blurb, one per school
+**Body:**
 
-Paste the matching one under the ask. Each is short on purpose, because
-editors cut long ones.
+```text
+Hi ICS Student Affairs,
 
-**ICS**
-> **Need a team for [course], [course] or a hackathon?** TeamUp is a free,
-> student-built app that matches you with teammates who are good at what
-> you aren't: designers for developers, backend for frontend. Sign up:
-> teamup.college/join?src=ics
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for class projects, hackathons and club projects, matched by what each person is good at. It launches the first week of winter quarter, and I'd love to get it in front of ICS students before groups form.
 
-(Fill in two group-project courses from this winter's schedule that ICS
-students will recognize.)
+Could I submit a short blurb to the ICS E-Bulletin? Early winter quarter would be ideal, when groups are forming. Here's one ready to use as-is or cut down:
 
-**Engineering**
-> **Senior design, project teams, competitions.** TeamUp is a free,
-> student-built app for finding teammates by skill: CAD, controls,
-> firmware, fabrication, so your team isn't four people who all want to do
-> the same part. Sign up: teamup.college/join?src=eng
+Need a team for a group project or a hackathon? TeamUp is a free, student-built app that matches you with teammates who are good at what you aren't: designers for developers, backend for frontend. Sign up: https://teamup.college/join?src=ics
 
-**Arts**
-> **Crewing a film, a piece, or a show?** TeamUp is a free, student-built
-> app for finding collaborators across campus: cinematographers, editors,
-> composers, dancers, designers. Built for every major, not just tech.
-> Sign up: teamup.college/join?src=arts
+TeamUp is an independent student project, not affiliated with UCI.
 
-**Business**
-> **Case competition or class project coming up?** TeamUp is a free,
-> student-built app that finds you teammates with the skills you're
-> missing: the analyst, the designer, the one who builds the deck. Sign
-> up: teamup.college/join?src=biz
+Thanks,
+Caiden Katz
+```
 
-**Social Ecology / Social Sciences**
-> **Group project this quarter?** TeamUp is a free, student-built app for
-> finding classmates to work with, by what they're good at and how they
-> like to work, so you're not stuck with whoever sat nearest. Sign up:
-> teamup.college/join?src=socsci
+### 2. Engineering
 
-**Humanities Core / Honors (first-years)**
-> **New to UCI and need a group?** TeamUp is a free, student-built app for
-> finding people in your classes to work with: for projects, study groups,
-> or anything that needs more than one person. Sign up:
-> teamup.college/join?src=humcore
+**To:** `ugengr@uci.edu` ✓ (CC `engcomms@uci.edu`, who run the quarterly newsletter)
+
+**Subject:**
+
+```text
+Blurb for an engineering student newsletter? App for finding project teammates
+```
+
+**Body:**
+
+```text
+Hi Engineering Student Affairs,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for class projects, competitions and side builds, matched by what each person is good at. It launches the first week of winter quarter, and I'd love to get it in front of engineering students before groups form.
+
+Is there a student newsletter or announcements list I could submit a short blurb to? Early winter quarter would be ideal, when groups are forming. Here's one ready to use as-is or cut down:
+
+Senior design, project teams, competitions. TeamUp is a free, student-built app for finding teammates by skill: CAD, controls, firmware, fabrication, so your team isn't four people who all want to do the same part. Sign up: https://teamup.college/join?src=eng
+
+TeamUp is an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### 3. Arts
+
+**To:** `artscounselor@uci.edu` ✓
+
+**Subject:**
+
+```text
+Blurb for an arts student newsletter? App for finding collaborators
+```
+
+**Body:**
+
+```text
+Hi Arts Student Affairs,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for films, performances and projects across campus, matched by what each person is good at. It's built for every major, not just tech. It launches the first week of winter quarter, and I'd love to get it in front of arts students before groups form.
+
+Is there a student newsletter or announcements list I could submit a short blurb to? Early winter quarter would be ideal, when groups are forming. Here's one ready to use as-is or cut down:
+
+Crewing a film, a piece, or a show? TeamUp is a free, student-built app for finding collaborators across campus: cinematographers, editors, composers, dancers, designers. Built for every major, not just tech. Sign up: https://teamup.college/join?src=arts
+
+TeamUp is an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### 4. Business (Merage)
+
+**To:** find: the Undergraduate Programs Office, Contact page on merage.uci.edu
+
+**Subject:**
+
+```text
+Blurb for a Merage undergrad newsletter? App for finding project teammates
+```
+
+**Body:**
+
+```text
+Hi Merage Undergraduate Programs,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for case competitions, class projects and startup ideas, matched by what each person is good at. It launches the first week of winter quarter, and I'd love to get it in front of Merage students before groups form.
+
+Is there a student newsletter or announcements list I could submit a short blurb to? Early winter quarter would be ideal, when groups are forming. Here's one ready to use as-is or cut down:
+
+Case competition or class project coming up? TeamUp is a free, student-built app that finds you teammates with the skills you're missing: the analyst, the designer, the one who builds the deck. Sign up: https://teamup.college/join?src=biz
+
+TeamUp is an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### 5. Social Ecology
+
+**To:** find: student services, Contact page on students.soceco.uci.edu
+
+**Subject:**
+
+```text
+Blurb for Engaging Events? App for finding group project partners
+```
+
+**Body:**
+
+```text
+Hi Social Ecology Student Services,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for group and field projects, matched by what each person is good at. It launches the first week of winter quarter, and I'd love to get it in front of Social Ecology students before groups form.
+
+Could I submit a short blurb to Engaging Events? Early winter quarter would be ideal, when groups are forming. Here's one ready to use as-is or cut down:
+
+Group project this quarter? TeamUp is a free, student-built app for finding classmates to work with, by what they're good at and how they like to work, so you're not stuck with whoever sat nearest. Sign up: https://teamup.college/join?src=soceco
+
+TeamUp is an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### 6. Social Sciences
+
+**To:** `communications@socsci.uci.edu` (from a 2019 page; if it bounces, use the undergrad office on undergrad.socsci.uci.edu)
+
+**Subject:**
+
+```text
+Blurb for the Social Sciences eNews? App for finding group project partners
+```
+
+**Body:**
+
+```text
+Hi Social Sciences Communications,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for group projects, matched by what each person is good at. It launches the first week of winter quarter, and I'd love to get it in front of Social Sciences students before groups form.
+
+Could I submit a short blurb to the monthly eNews? Early winter quarter would be ideal, when groups are forming. Here's one ready to use as-is or cut down:
+
+Group project this quarter? TeamUp is a free, student-built app for finding classmates to work with, by what they're good at and how they like to work, so you're not stuck with whoever sat nearest. Sign up: https://teamup.college/join?src=socsci
+
+TeamUp is an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### 7. Humanities Core
+
+**To:** `humcore@uci.edu` ✓
+
+**Subject:**
+
+```text
+A note for Humanities Core students? App for finding study and project partners
+```
+
+**Body:**
+
+```text
+Hi Humanities Core,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for projects, study groups or anything that needs more than one person, matched by what each person is good at. It launches the first week of winter quarter, and I'd love to get it in front of first-year students before groups form.
+
+Is there a student newsletter or announcements list I could submit a short blurb to? Early winter quarter would be ideal, when groups are forming. Here's one ready to use as-is or cut down:
+
+New to UCI and need a group? TeamUp is a free, student-built app for finding people in your classes to work with: for projects, study groups, or anything that needs more than one person. Sign up: https://teamup.college/join?src=humcore
+
+TeamUp is an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### 8. Campus Honors
+
+**To:** find: the Campuswide Honors Collegium office on honors.uci.edu (`chc-news@uci.edu` is their outgoing list, not an inbox)
+
+**Subject:**
+
+```text
+Blurb for the weekly honors email? App for finding project partners
+```
+
+**Body:**
+
+```text
+Hi Honors Collegium,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for class projects, research and side projects, matched by what each person is good at. It launches the first week of winter quarter, and I'd love to get it in front of honors students before groups form.
+
+Could I submit a short blurb to the weekly honors email? Early winter quarter would be ideal, when groups are forming. Here's one ready to use as-is or cut down:
+
+Need a group? TeamUp is a free, student-built app for finding people in your classes to work with: for projects, research, or anything that needs more than one person. Sign up: https://teamup.college/join?src=honors
+
+TeamUp is an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
 
 ---
 
 ## Part 2: clubs
 
 Not a partnership and not a tool for the club to adopt. The ask is just:
-**would you mention it to your members?** Every club already wants its
-members doing hackathons, competitions and side projects. TeamUp helps them
-find people to do those with, and its opportunities list shows what's coming
-up. The officer is passing on something useful, the same way they'd share
-an internship posting.
+would you mention it to your members? Each email has one line specific to
+that club; that line is the difference between a forward and an archive.
 
-Keep the "why it helps your members" line specific to the club. That one
-line is the difference between a forward and an archive.
+Project teams (Anteater Racing, Rocket Project, ZotSun…) are left out on
+purpose: their members already have a team.
 
-### The email
+## Tech clubs
 
-> Subject: Something your members might find useful
->
-> Hi [club] board,
->
-> I'm [name], a [year] in [major]. My team and I built TeamUp, a free app for UCI
-> students to find teammates for hackathons, competitions, class projects
-> and side projects, matched by what each person is good at. It also lists
-> upcoming opportunities worth building a team for.
->
-> [why it helps this club's members, one sentence from the tables below]
->
-> If you think it'd help, I'd really appreciate you mentioning it to your
-> members, in a newsletter, Discord, or wherever fits. It launches the first
-> week of winter quarter; sign up at teamup.college/join?src=club to get
-> it the day it opens. It's an independent student project, not
-> affiliated with UCI.
->
-> Thanks,
-> [name]
+### ICS Student Council
 
-### Hack at UCI: the one exception
+**To:** `icssc@uci.edu` ✓
 
-For IrvineHacks only, ask them to point hackers at TeamUp for forming
-teams. Finding a team is what TeamUp is built for, and it's the first
-problem anyone without a group has. Still optional for their hackers, not
-a replacement for whatever they already do.
+**Subject:**
 
-> Subject: A way for IrvineHacks hackers to find a team
->
-> Hi Hack at UCI team,
->
-> I'm [name], a [year] in [major]. My team and I built TeamUp, a free app for UCI
-> students to find teammates, matched by skill, so a frontend dev finds a
-> backend dev and a designer instead of three more frontend devs.
->
-> With IrvineHacks coming up, I think it could help anyone who doesn't have
-> a group yet. IrvineHacks is already listed in the app, so hackers can
-> start a team for it and name the roles they need, or browse open teams
-> and ask to join one. If it fits, would you mention it to hackers, something like
-> "no team yet? You can find one on TeamUp," in an email, the Discord, or
-> wherever you post team-formation info?
->
-> It's free and an independent student project, not affiliated with UCI.
-> Sign up at teamup.college/join?src=hackuci. Happy to answer any questions.
->
-> Thanks,
-> [name]
+```text
+Something your members might find useful
+```
 
-**Who:** `team@hackuci.com` (the contact in `db/events.ts`).
+**Body:**
 
-**Timing.** IrvineHacks is Feb 12–14, 2027. Send this in early-to-mid
-January, while people are still forming teams, and only once the app is
-actually live (App Store or the web app). A waitlist link is no help to
-someone who needs a team before that weekend. If App Review is slow, point
-the email at the web app instead.
+```text
+Hi ICSSC board,
 
-### Tech clubs
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
 
-| Club | Why it helps their members |
-| --- | --- |
-| **ICS Student Council** | Members who want to do WebJam, a hackathon or a side project can find teammates outside their friend group. |
-| **WICS** | Members can find teammates for VenusHacks and other hackathons, and build projects for their resumes. |
-| **Commit the Change** | Members who want more project experience beyond their nonprofit team can find side projects. |
-| **VGDC** | Members can find artists, audio and writers for game jams and their own games, not only programmers. |
-| **ACM@UCI** | Members can find contest teammates and partners for side projects. |
-| **Design at UCI** | Designers can join real projects for their portfolios: hackathons, startups, class projects across majors. |
-| AI@UCI, Data@UCI, Cyber@UCI, Blockchain at UCI, CareTech, Black in Tech, QC@UCI, AI Safety at UCI | Members can find people to build projects with and turn what they learn in workshops into something for their resumes. |
+I think it could help your members who want to do WebJam, a hackathon or a side project find teammates outside their friend group.
 
-ICS keeps an officer-contact sheet, linked from its clubs page (needs a UCI
-sign-in).
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=icssc to get it the day it opens. It's an independent student project, not affiliated with UCI.
 
-### Engineering
+Thanks,
+Caiden Katz
+```
 
-| Club | Why it helps their members |
-| --- | --- |
-| **Engineering Student Council** | One email that reaches every engineering student leader. Members can find teammates for competitions, hackathons and side builds. |
-| **IEEE, ASME, SWE, SHPE, NSBE, BMES, AIAA, EWB** | Members can find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design. |
-| **Project teams** (Anteater Racing, Rocket Project, ZotSun, HyperXite, UAV Forge, ACE Robotics…) | Lower priority: their members already have a team. If you email them, it's for members who want a side project or a hackathon on top. |
+### WICS
 
-### Business
+**To:** find (Instagram bio or ZotSpot)
 
-| Club | Why it helps their members |
-| --- | --- |
-| **MUSA** and its 30+ affiliated clubs | Members can find teammates for case competitions and pitch competitions, including people outside business: a designer, a developer. |
-| Entrepreneurship clubs | The Beall Center's New Venture Competition is required for the undergraduate entrepreneurship certificate, so members need cofounders every year. |
+**Subject:**
 
-### Arts
+```text
+Something your members might find useful
+```
 
-| Club | Why it helps their members |
-| --- | --- |
-| **Film Arts Drama Alliance (FADA)** | Members can find crew outside the film major for their shoots, Zotfilm and Zotfest included. |
-| CTSA-affiliated dance, drama and music clubs (arts.uci.edu/student-clubs) | Members can find collaborators across majors: composers for dancers, editors for directors. |
+**Body:**
 
-### Campus-wide
+```text
+Hi WICS board,
 
-- **ASUCI**: the largest student organization. Ask whether their student
-  newsletter takes announcements.
-- **Office of Campus Organizations**: ask whether there's a club-officer
-  newsletter. One mention reaches every officer at once.
-- **Humanities, Social Sciences, Biology and Physical Sciences clubs**: each
-  school publishes a list. Use the generic line, lower priority.
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for VenusHacks and other hackathons, and build projects for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=wics to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### Commit the Change
+
+**To:** `ctc@uci.edu` ✓
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi Commit the Change board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help members who want more project experience beyond their nonprofit team find side projects.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=ctc to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### VGDC
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi VGDC board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find artists, audio people and writers for game jams and their own games, not only programmers.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=vgdc to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### ACM@UCI
+
+**To:** `acm@uci.edu` ✓
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi ACM board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find contest teammates and partners for side projects.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=acm to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### Design at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi Design at UCI board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your designers join real projects for their portfolios: hackathons, startups and class projects across majors.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=design to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### AI@UCI
+
+**To:** `aiclub@uci.edu` ✓
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi AI@UCI board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find people to build AI projects with and turn what they learn in workshops into something for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=aiuci to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### Data@UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi Data@UCI board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find people to build projects with and turn what they learn into something for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=datauci to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### Cyber@UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi Cyber@UCI board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for CTFs and security projects, and turn what they learn into something for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=cyberuci to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### Blockchain at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi Blockchain at UCI board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find people to build projects with and turn what they learn into something for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=blockchain to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### Black in Tech
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi Black in Tech board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find people to build projects with and turn what they learn into something for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=blackintech to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### CareTech
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi CareTech board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find people to build projects with and turn what they learn into something for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=caretech to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### QC@UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi QC@UCI board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find people to build projects with and turn what they learn into something for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=qcuci to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### AI Safety at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi AI Safety at UCI board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find people to build projects with and turn what they learn into something for their resumes.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=aisafety to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+## Engineering clubs
+
+### Engineering Student Council
+
+**To:** `esc.uci@gmail.com` ✓
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi Engineering Student Council board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help engineering students find teammates for competitions, hackathons and side builds, and you reach every engineering club.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=esc to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### IEEE at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi IEEE board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=ieee to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### ASME at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi ASME board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=asme to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### SWE at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi SWE board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=swe to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### SHPE at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi SHPE board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=shpe to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### NSBE at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi NSBE board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=nsbe to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### BMES at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi BMES board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=bmes to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### AIAA at UCI
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi AIAA board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=aiaa to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### Engineers Without Borders
+
+**To:** find (Instagram bio or ZotSpot)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi EWB board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for competitions and design challenges, and get hands-on projects onto their resumes before senior design.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=ewb to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+## Business clubs
+
+### 180 Degrees Consulting
+
+**To:** `uci@180dc.org` ✓
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi 180 Degrees Consulting board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for case competitions, including people outside business like a designer or a developer.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=180dc to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+### MUSA
+
+**To:** find (businessuci.com)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi MUSA board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find teammates for case and pitch competitions, including people outside business like a designer or a developer.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=musa to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+## Arts clubs
+
+### FADA
+
+**To:** find (fadauci.org)
+
+**Subject:**
+
+```text
+Something your members might find useful
+```
+
+**Body:**
+
+```text
+Hi FADA board,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates for hackathons, competitions, class projects and side projects, matched by what each person is good at. It also lists upcoming opportunities worth building a team for.
+
+I think it could help your members find crew outside the film major for their shoots, Zotfilm and Zotfest included.
+
+If you think it'd help, I'd really appreciate you mentioning it to your members, in a newsletter, Discord, or wherever fits. It launches the first week of winter quarter; they can sign up at https://teamup.college/join?src=fada to get it the day it opens. It's an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+## Campus-wide
+
+### ASUCI
+
+**To:** find (ZotSpot)
+
+**Subject:**
+
+```text
+Announcement for the ASUCI student newsletter? Student-built app for finding teammates
+```
+
+**Body:**
+
+```text
+Hi ASUCI,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app that helps UCI students find teammates for class projects, hackathons and club projects, matched by what each person is good at. It launches the first week of winter quarter.
+
+Does ASUCI's student newsletter take announcements? I'd love to share it with students early winter quarter. Here's a blurb ready to use as-is or cut down:
+
+Need a group? TeamUp is a free, student-built app for finding people at UCI to work with, by what they're good at and how they like to work. Sign up: https://teamup.college/join?src=asuci
+
+TeamUp is an independent student project, not affiliated with UCI.
+
+Thanks,
+Caiden Katz
+```
+
+---
+
+## Hack at UCI: the one exception
+
+For IrvineHacks only, ask them to point hackers without a team at TeamUp.
+Send it in early-to-mid January, once the app is actually live: a waitlist
+link is no help to someone who needs a team before that weekend.
+
+### Hack at UCI
+
+**To:** `team@hackuci.com` ✓
+
+**Subject:**
+
+```text
+A way for IrvineHacks hackers to find a team
+```
+
+**Body:**
+
+```text
+Hi Hack at UCI team,
+
+I'm Caiden Katz, a second-year software engineering student at UCI. My team and I built TeamUp, a free app for UCI students to find teammates, matched by skill, so a frontend dev finds a backend dev and a designer instead of three more frontend devs.
+
+With IrvineHacks coming up, I think it could help anyone who doesn't have a group yet. IrvineHacks is already listed in the app, so hackers can start a team for it and name the roles they need, or browse open teams and ask to join one. If it fits, would you mention it to hackers, something like "no team yet? You can find one on TeamUp," in an email, the Discord, or wherever you post team-formation info?
+
+It's free and an independent student project, not affiliated with UCI. It launches the first week of winter quarter: https://teamup.college/join?src=hackuci. Happy to answer any questions.
+
+Thanks,
+Caiden Katz
+```
+
+---
+
+## Jan 5 follow-up
+
+Reply in the same thread (so your first email, with its link, is quoted
+below it). Same text for everyone.
+
+```text
+Hi again,
+
+Quick follow-up: TeamUp is live now, just in time for groups forming this quarter. The link in my email below works today if it's still useful.
+
+Thanks either way,
+Caiden
+```
 
 ---
 
