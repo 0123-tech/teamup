@@ -277,6 +277,8 @@ function audit(): { level: 'fail' | 'warn'; kind: string; what: string }[] {
   const animated = (el: Element) => {
     for (let a: Element | null = el; a; a = a.parentElement)
       if (getComputedStyle(a).animationIterationCount === 'infinite' || /ticker|marquee/.test(a.getAttribute('class') ?? '')) return true
+      // mid scroll-reveal: faded on its way IN, measured at 0 opacity it reads 1:1
+      else if (a.classList.contains('reveal') && !a.classList.contains('revealed')) return true
     return false
   }
 
@@ -374,6 +376,19 @@ function audit(): { level: 'fail' | 'warn'; kind: string; what: string }[] {
         if (x < 0 || x > vw || y < 0 || y > vh) continue
         const hit = document.elementFromPoint(x, y)
         if (!hit || el.contains(hit) || hit.contains(el) || pinned(hit) !== pinned(el)) continue
+        // scrolled partly out of its own scroll area (a sheet's rows passing
+        // under its opaque header): that's scrolling, not something on top
+        const scroller = (() => {
+          for (let a = el.parentElement; a; a = a.parentElement) {
+            const o = getComputedStyle(a).overflowY
+            if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight) return a
+          }
+          return null
+        })()
+        if (scroller && scroller !== document.scrollingElement) {
+          const sr = scroller.getBoundingClientRect()
+          if (y < sr.top || y > sr.bottom || x < sr.left || x > sr.right) continue
+        }
         // an empty, see-through box (an icon button's padding) draws nothing there
         const hs = getComputedStyle(hit)
         const clear = (parse(hs.backgroundColor)?.[3] ?? 0) === 0 && hs.backgroundImage === 'none' && parseFloat(hs.borderTopWidth) === 0
@@ -505,7 +520,9 @@ async function closeSheets(page: Page) {
 }
 async function tab(page: Page, name: string) {
   await closeSheets(page)
-  await page.locator('.tabbar .tab-btn', { hasText: name }).first().click()
+  // phones get the bottom tab bar, a tablet or laptop the top nav: use
+  // whichever is showing
+  await page.locator('.tabbar .tab-btn:visible, .topnav .nav-btn:visible', { hasText: name }).first().click()
   await page.waitForTimeout(600)
 }
 
@@ -545,7 +562,7 @@ async function walk(device: string, theme: 'light' | 'dark', maya: Person, ben: 
   }
 
   await page.goto(BASE, { waitUntil: 'domcontentloaded' })
-  await page.waitForSelector('.tabbar', { timeout: 90_000 })
+  await page.locator('nav[aria-label="Primary"]:visible').first().waitFor({ timeout: 90_000 })
   await page.waitForTimeout(1500) // photos and the first sync
 
   await step('1-home', async () => {})
