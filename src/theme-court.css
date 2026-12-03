@@ -24,7 +24,7 @@ html[data-theme='dark'] {
   --bg-elevated: #111b36;
   --label: #f2f5fc;
   --secondary: rgba(226, 234, 250, 0.68);
-  --tertiary: rgba(226, 234, 250, 0.44);
+  --tertiary: rgba(226, 234, 250, 0.58); /* 0.44 was 3.6:1 */
   --separator: rgba(255, 255, 255, 0.1);
   --fill: rgba(255, 255, 255, 0.07);
   --fill-strong: rgba(255, 255, 255, 0.14);
