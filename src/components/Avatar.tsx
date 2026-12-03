@@ -7,8 +7,12 @@ const hueFor = (name: string) =>
 
 /** Greens, yellows and cyans are far brighter than blues and reds at the same
  *  HSL lightness: at 45% the green tile put white initials at 2.6:1. Darken
- *  just that band so every hue clears 3:1 (the bar for large bold text). */
-const tileLightness = (hue: number) => (((hue % 360) + 360) % 360 >= 40 && ((hue % 360) + 360) % 360 <= 200 ? 36 : 45)
+ *  that band hardest, and orange a little, so every hue clears 4.5:1 with
+ *  white (36% / 45% only cleared 3:1, and the visual audit flagged ~4:1). */
+const tileLightness = (hue: number) => {
+  const h = ((hue % 360) + 360) % 360
+  return h >= 40 && h <= 200 ? 32 : h >= 20 && h < 40 ? 40 : 45
+}
 
 const initialsOf = (name: string) =>
   name
