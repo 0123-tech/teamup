@@ -43,12 +43,17 @@ export function Chat({
     unreadByThread,
     markThreadRead,
     setLiveFast,
+    catchUp,
   } = useStore()
   const [openId, setOpenId] = useState<string | null>(openThread ?? null)
   // consume the hand-off once, so leaving the thread doesn't reopen it
   useEffect(() => {
     if (openThread) onOpenedThread?.()
   }, [openThread, onOpenedThread])
+  // arriving on the tab shows what is new now, not at the next slow poll
+  useEffect(() => {
+    catchUp()
+  }, [catchUp])
   // an open conversation polls every 4s, so replies arrive while you look
   useEffect(() => {
     if (!openId) return
