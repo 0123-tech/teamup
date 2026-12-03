@@ -21,10 +21,18 @@ export const BASE = (process.env.BASE ?? `http://127.0.0.1:${OWN_SERVER ? OWN_PO
 export const SERVER_LOG = 'test-results/dev-server.log'
 export const MAX_WORKERS = Number(process.env.MAX_DEV_WORKERS ?? 40)
 
-/** leaked vercel dev workers, machine-wide */
+/**
+ * Leaked vercel dev workers: our own server's when we run one, otherwise
+ * machine-wide. It used to be machine-wide always, so a long-running
+ * `npm run dev:api` with 200 leaked workers kept the count over the limit
+ * however often we restarted ours: the monkey restarted every round and
+ * walked nothing for 50 minutes. A restart can only reap its own workers.
+ */
 export function devWorkers(): number {
+  const own = server?.pid
   try {
-    return execFileSync('pgrep', ['-f', '@vercel/node/dist/dev-server.mjs'], { encoding: 'utf8' })
+    const args = own ? ['-g', String(own), '-f', '@vercel/node/dist/dev-server.mjs'] : ['-f', '@vercel/node/dist/dev-server.mjs']
+    return execFileSync('pgrep', args, { encoding: 'utf8' })
       .trim()
       .split('\n')
       .filter(Boolean).length
