@@ -3985,7 +3985,9 @@ fieldset.field legend {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 24px 24px 0;
+  /* 6px under the title: dark mode's display face hangs its letters a few px
+     below the line box, into the rows scrolling up under the header */
+  padding: 24px 24px 6px;
   /* opaque and above the body, so content scrolling up under a tall
      heading is hidden rather than showing through it */
   position: relative;
@@ -7761,6 +7763,10 @@ button.bento-card.toggle-cell {
    rather than replacing any of it.                                        */
 .surface-home .overline {
   display: block;
+  /* the display headings under it have a tall line box that reaches up
+     over this line on wide screens; keep the label on top */
+  position: relative;
+  z-index: 1;
   color: #4d6a9b;
   font-size: 10px;
   font-weight: 800;
@@ -9960,6 +9966,9 @@ select.flow-field {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  /* a team named "kl" made a 16px-wide button */
+  min-width: 44px;
+  min-height: 24px;
 }
 
 .court-card-open:hover {
