@@ -32,8 +32,9 @@ npm run review:seed    # rebuild App Review's demo campus (-- --prod for product
 npm run reports        # open reports (add -- --prod for production)
 ```
 
-Prefix the browser and crowd checks with `OWN_SERVER=1` and they start their
-own `vercel dev` on :3100 (no `dev:api` needed) and restart it between rounds.
+Prefix any of the server checks (api, ui, setup, trio, crowd, visual, monkey,
+review) with `OWN_SERVER=1` and they start their own `vercel dev` on :3100
+(no `dev:api` needed) and restart it between rounds.
 **That restart is not optional for long runs**: under sustained load vercel
 dev starts a worker process per function and never reaps them. One 300-walk
 monkey run left 516 of them holding ~58 GB and froze the Mac. The checks stop

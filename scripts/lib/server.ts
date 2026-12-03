@@ -127,3 +127,29 @@ export function onInterrupt(cleanup: () => Promise<void>): void {
     process.exit(130)
   })
 }
+
+/**
+ * For checks written against one BASE (api, ui, setup): with OWN_SERVER=1,
+ * start our server, run this same script again as a child pointed at it,
+ * stop the server, and exit with the child's code. Call it before the script
+ * reads BASE. Those three never honoured OWN_SERVER, so they quietly ran
+ * against whatever was on :3000, and crashed when nothing was.
+ */
+export async function selfHost(): Promise<void> {
+  if (!OWN_SERVER || process.env.BASE) return
+  if (await getHealth()) {
+    console.error(`something is already serving :${OWN_PORT}, probably another check. Stop it first.`)
+    process.exit(1)
+  }
+  console.log(`starting vercel dev on :${OWN_PORT}…`)
+  await startServer()
+  // Ctrl+C reaches the child too; wait for it to clean up, then stop ours
+  process.on('SIGINT', () => {})
+  const child = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+    stdio: 'inherit',
+    env: { ...process.env, BASE, OWN_SERVER: '' },
+  })
+  const code = await new Promise<number>((done) => child.on('exit', (c) => done(c ?? 1)))
+  await stopServer()
+  process.exit(code)
+}
