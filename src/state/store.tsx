@@ -679,6 +679,8 @@ interface StoreApi {
   retryMessage: (id: string) => void
   /** ask for 4s live updates while on (an open chat); balanced on/off */
   setLiveFast: (on: boolean) => void
+  /** fetch now instead of at the next 30s tick (opening the Chat tab) */
+  catchUp: () => void
   markMatchSeen: (matchId: string) => void
   unreadByThread: Record<string, number>
   unreadTotal: number
@@ -898,6 +900,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [scopedClass, state.backend])
+
+  // Opening the Chat tab used to show what the last 30s poll knew: a message
+  // sent just after it arrived up to 30s late, list and badge both
+  // (check:trio caught it). One fetch on arrival, not a faster poll.
+  const catchUp = useCallback(() => void refresh(false), [refresh])
 
   /** a screen that wants faster updates while it's open (an open chat) */
   const setLiveFast = useCallback((on: boolean) => {
@@ -1347,6 +1354,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sendMessage,
       retryMessage,
       setLiveFast,
+      catchUp,
       markMatchSeen,
       unreadByThread,
       unreadTotal: Object.values(unreadByThread).reduce((sum, n) => sum + n, 0),
@@ -1378,6 +1386,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     sendMessage,
     retryMessage,
     setLiveFast,
+    catchUp,
     connections,
     requestCode,
     signIn,
