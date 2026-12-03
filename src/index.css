@@ -1517,8 +1517,9 @@ fieldset.field legend {
   position: absolute;
   top: -4px;
   right: calc(50% - 34px);
-  width: 21px;
-  height: 21px;
+  /* 24px: the smallest tap target the visual audit (and WCAG 2.5.8) allows */
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
   border-radius: 999px;
