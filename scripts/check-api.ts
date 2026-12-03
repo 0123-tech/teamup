@@ -28,8 +28,10 @@
  */
 import { createHash } from 'node:crypto'
 import { neon } from '@neondatabase/serverless'
+import { selfHost } from './lib/server.ts'
 import { totpNow } from '../api/_lib/totp.ts'
 
+await selfHost()
 const BASE = (process.env.BASE ?? 'http://localhost:3000').replace(/\/$/, '')
 
 const dbUrl = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL
