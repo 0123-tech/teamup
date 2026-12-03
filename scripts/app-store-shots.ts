@@ -121,7 +121,7 @@ async function shot(file: string, caption: string, sub: string) {
 }
 
 await tab('Find')
-await shot('1-find', 'Find people who round out your team', 'Ranked by what they bring that you don’t')
+await shot('1-find', 'Find people who round out your team', 'Ranked by how their skills complement yours')
 
 await page.locator('button.card').first().click()
 await settle()

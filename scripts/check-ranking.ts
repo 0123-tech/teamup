@@ -161,7 +161,7 @@ const lines = [score(complement).why, score(lazy).why, score(clone).why]
 chk('every reason line is short', lines.every((l) => l.length < 70), lines.join(' | '))
 chk(
   'a complementary candidate gets a reason, and it names a skill',
-  /^Does .+, you don't/.test(score(complement).why),
+  /^Brings .+/.test(score(complement).why),
   score(complement).why,
 )
 // Commitment scores but is never SAID: "serious to your all-in" read as a
