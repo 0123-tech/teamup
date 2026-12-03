@@ -7211,6 +7211,18 @@ button.bento-card.toggle-cell {
   margin-top: 0;
 }
 
+/* the empty-campus line kept --secondary (navy-grey, for light grounds) and
+   was navy on navy. Only shows with nobody else signed up, which is why
+   check:visual's seeded campus never saw it. */
+.surface-home .discover-zone .zone-empty {
+  color: #b9c4d6;
+}
+
+/* the overline's #4d6a9b is for light grounds: 2.2:1 here */
+.surface-home .discover-zone .overline {
+  color: #8fa6cc;
+}
+
 /* people cards sit ON navy: raised navy surfaces, gold % chips */
 .surface-home .discover-zone .person-mini {
   background: rgba(255, 255, 255, 0.07);
