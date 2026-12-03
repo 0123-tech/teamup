@@ -26,7 +26,9 @@
  */
 import { createHash } from 'node:crypto'
 import { neon } from '@neondatabase/serverless'
+import { selfHost } from './lib/server.ts'
 import { devices, webkit } from 'playwright'
+await selfHost()
 const BASE = (process.env.BASE ?? 'http://127.0.0.1:3000').replace(/\/$/, '')
 const db = neon(process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL!)
 const out: {ok:boolean;label:string;detail:string}[] = []
