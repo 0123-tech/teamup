@@ -48,8 +48,8 @@ Apple already indexes the name and subtitle, so "team", "teammates",
 >
 > FIND
 > • Browse students in your classes, your events, or all of campus
-> • Ranked by what they bring that you don't, how much time they can give,
->   and how they like to work
+> • Ranked by how their skills complement yours, how much time they can
+>   give, and how they like to work
 > • Say yes. If they say yes too, it's a match and you can chat
 >
 > BUILD A TEAM

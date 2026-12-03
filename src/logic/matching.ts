@@ -180,7 +180,7 @@ function explain(
       weight: WEIGHTS.skills * parts.skills,
       // skill names keep their own casing — lowercasing mangles the acronyms
       // in the catalog (UX Design, CAD & 3D modeling, BIM & Blueprints)
-      text: `Does ${best.name}, you don't`,
+      text: `Brings ${best.name}`,
     })
   }
 

@@ -948,7 +948,7 @@ I'm Caiden Katz, a second-year software engineering student at UCI. My team and 
 
 Does ASUCI's student newsletter take announcements? I'd love to share it with students early winter quarter. Here's a blurb ready to use as-is or cut down:
 
-Need a group? TeamUp is a free, student-built app (iPhone and web) for finding people at UCI to work with, by what they're good at and how they like to work. Sign up: https://teamup.college/join?src=asuci
+Need a team for a group project, a competition or a club event? TeamUp is a free app (iPhone and web), built by UCI students, that matches you with people whose skills complement yours and who work the way you do. Sign up: https://teamup.college/join?src=asuci
 
 TeamUp is an independent student project, not affiliated with UCI.
 
