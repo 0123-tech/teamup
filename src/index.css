@@ -12,11 +12,12 @@
   --bg: #eef3fb; /* campus-blue paper */
   --bg-elevated: #ffffff;
   --label: #17243b;
-  --secondary: rgba(23, 36, 59, 0.64);
+  --secondary: rgba(23, 36, 59, 0.72);
   /* 0.4 was 2.4:1 on white: timestamps and section headers ("Skills") were
-     below even the 3:1 large-text bar. 0.55 clears it and stays a step
-     fainter than --secondary. */
-  --tertiary: rgba(23, 36, 59, 0.55);
+     below even the 3:1 large-text bar. 0.55 cleared that but not AA (3.5:1 on
+     grey fills); 0.66 is 4.5:1+ on every ground it sits on, and --secondary
+     moved to 0.72 to stay a step darker (it sits on the segmented control). */
+  --tertiary: rgba(23, 36, 59, 0.66);
   --separator: rgba(23, 53, 107, 0.14);
   --fill: rgba(23, 53, 107, 0.07);
   --fill-strong: rgba(23, 53, 107, 0.15);
@@ -29,7 +30,7 @@
   --gold-soft: rgba(244, 185, 66, 0.2);
   --gold-ink: #7a5a10; /* brass as AA text on paper */
   --green: #2e7d46;
-  --red: #d3402e;
+  --red: #b83424; /* #d3402e was 4.2:1 on --bg; this is 5.3:1 */
   --tilt: 48deg; /* court camera angle */
 
   /* type: Bricolage (characterful display) / system stack (legible text) /
@@ -447,7 +448,7 @@ ul {
 }
 
 .skill-chip.needed .skill-dots {
-  color: rgba(138, 100, 19, 0.55);
+  color: var(--gold-ink);
 }
 
 .class-chip {
@@ -1617,7 +1618,7 @@ fieldset.field legend {
   font-weight: 600;
   letter-spacing: 1.2px;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.65);
 }
 
 .scoreboard-divider {
@@ -7677,7 +7678,7 @@ button.bento-card.toggle-cell {
 }
 
 .danger-text {
-  color: #c0392b !important;
+  color: var(--red) !important;
 }
 
 /* ==================================================================
@@ -8704,7 +8705,7 @@ button.bento-card.toggle-cell {
 
 .profile-sheet .skill-dots {
   color: var(--navy);
-  opacity: 0.55;
+  opacity: 0.75;
 }
 
 .ps-commit {
@@ -10572,8 +10573,8 @@ select.flow-field {
   cursor: pointer;
 }
 .report-block-opt input {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   accent-color: var(--red);
 }
 .report-submit {
