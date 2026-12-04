@@ -178,6 +178,17 @@
   .t2 { background: var(--mint); transform: rotate(0.8deg); }
   .t3 { background: var(--sun); transform: rotate(-0.6deg); }
 
+  /* ---- a peek inside: small, below the tiles, so the form stays the point ---- */
+  .peek { margin-top: 40px; }
+  .peek p { margin: 0 0 14px; font: 700 12px/1 var(--ui); letter-spacing: 0.032em; text-transform: uppercase; }
+  .shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-width: 640px; }
+  .shots img {
+    display: block; width: 100%; height: auto; aspect-ratio: 1290 / 2796;
+    border: 1px solid var(--carbon); border-radius: 16px; background: var(--mist);
+  }
+  .shots img:nth-child(1) { transform: rotate(-1.5deg); }
+  .shots img:nth-child(3) { transform: rotate(1.5deg); }
+
   /* ---- footer band ---- */
   footer {
     background: var(--concrete);
@@ -278,6 +289,14 @@
       <div class="tile t1">Match by skills<small>Not just who you already know. It puts people whose skills complement yours first.</small></div>
       <div class="tile t2">Any team, any major<small>Class projects, hackathons, research, clubs, film crews, study groups.</small></div>
       <div class="tile t3">Lock in your roster<small>Chat, invite, and build your court. Nobody joins without both sides saying yes.</small></div>
+    </div>
+    <div class="peek">
+      <p>A peek inside</p>
+      <div class="shots">
+        <img src="/join/find.jpg" alt="Find: classmates ranked by how their skills complement yours" loading="lazy" width="560" height="1213">
+        <img src="/join/court.jpg" alt="MyCourt: your team's roster and open roles" loading="lazy" width="560" height="1213">
+        <img src="/join/chat.jpg" alt="Chat: messaging a classmate about joining a team" loading="lazy" width="560" height="1213">
+      </div>
     </div>
   </div></section>
 </main>
