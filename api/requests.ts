@@ -20,6 +20,17 @@ import {
   membersOf,
 } from './_lib/teams.js'
 
+/** join_requests_guard refuses a pending row for someone already on the
+ *  roster — the race the roster check above it can't see. Say it as a 400. */
+async function alreadyOn<T>(write: Promise<T>, message: string): Promise<T> {
+  try {
+    return await write
+  } catch (err) {
+    if (err instanceof Error && /already on team/.test(err.message)) throw badRequest(message)
+    throw err
+  }
+}
+
 /**
  * The seats still free, by role. A request or invite names one of these: the
  * role used to be any string, so a stale tab or a crafted call could ask to
@@ -90,16 +101,19 @@ export default route({
       // showed the invitee their invite at all.
       const threadId = await ensureMatchThread(me, invitee)
       const msgId = `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
-      await db.transaction([
-        db`
-          insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
-          values (${id}, ${teamId}, ${invitee}, ${seat}, 'invite', 'pending', 0)
-        `,
-        db`
-          insert into messages (id, thread_id, from_id, body, team_id)
-          values (${msgId}, ${threadId}, ${me}, ${`Invited you to join ${team.name}`}, ${teamId})
-        `,
-      ])
+      await alreadyOn(
+        db.transaction([
+          db`
+            insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
+            values (${id}, ${teamId}, ${invitee}, ${seat}, 'invite', 'pending', 0)
+          `,
+          db`
+            insert into messages (id, thread_id, from_id, body, team_id)
+            values (${msgId}, ${threadId}, ${me}, ${`Invited you to join ${team.name}`}, ${teamId})
+          `,
+        ]),
+        'They’re already on this team.',
+      )
       // to the chat, where the invite card is answered
       await push([invitee], {
         title: `Invite to ${team.name}`,
@@ -118,10 +132,13 @@ export default route({
     await assertNoEventConflict(me, team.eventId)
     const attemptsUsed = await assertCanRequest(teamId, me)
 
-    await db`
-      insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
-      values (${id}, ${teamId}, ${me}, ${seat}, 'request', 'pending', ${attemptsUsed + 1})
-    `
+    await alreadyOn(
+      db`
+        insert into join_requests (id, team_id, user_id, role_label, direction, status, attempts)
+        values (${id}, ${teamId}, ${me}, ${seat}, 'request', 'pending', ${attemptsUsed + 1})
+      `,
+      'You’re already on this team.',
+    )
     await push([team.ownerId], {
       title: `${firstName(await nameOf(me))} asked to join ${team.name}`,
       body: `As ${seat}. Tap to answer.`,
@@ -201,23 +218,26 @@ export default route({
             ]
           : []),
         db`update join_requests set status = 'accepted', answered_at = now() where id = ${id}`,
+        db`
+          insert into team_members (team_id, user_id, role_label, status)
+          values (${request.teamId}, ${request.userId}, ${seatRole}, 'confirmed')
+          on conflict (team_id, user_id)
+            do update set status = 'confirmed', role_label = excluded.role_label
+        `,
         // An invite and a request can both be open for the same person — the
         // owner invited someone who had already asked. Seating them through
         // one must close the other, or the new member's chat still says
         // "tap to answer" and the owner sees a teammate asking to join.
         // Accepted, not deleted: the invite card reads its status, and
         // "You joined" is true where "Invite withdrawn" would not be.
-        // check:crowd found this.
+        // AFTER the roster insert on purpose: that insert takes the team-row
+        // lock, so an invite committed in the meantime is visible here, and
+        // one still arriving waits and is refused by join_requests_guard.
+        // check:crowd found both orders.
         db`
           update join_requests set status = 'accepted', answered_at = now()
            where team_id = ${request.teamId} and user_id = ${request.userId}
              and status = 'pending' and id <> ${id}
-        `,
-        db`
-          insert into team_members (team_id, user_id, role_label, status)
-          values (${request.teamId}, ${request.userId}, ${seatRole}, 'confirmed')
-          on conflict (team_id, user_id)
-            do update set status = 'confirmed', role_label = excluded.role_label
         `,
       ])
     } catch (err) {

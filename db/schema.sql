@@ -530,6 +530,32 @@ create trigger team_members_guard_trg
   before insert or update on team_members
   for each row execute function team_members_guard();
 
+-- Nobody gets a pending invite or request to a team they're already on. The
+-- API checks the roster first, but that's read-then-write: an owner's invite
+-- landing while the same person's request was being accepted read the old
+-- roster, and the new member was left holding an invite to their own team
+-- (check:crowd). This takes the same team-row lock as the roster trigger, so
+-- it waits for an accept in flight and then sees its roster row. The accept
+-- closes other pending rows AFTER its roster insert, under that lock, which
+-- covers the opposite order.
+create or replace function join_requests_guard() returns trigger as $jrguard$
+begin
+  if new.status <> 'pending' then
+    return new;
+  end if;
+  perform 1 from teams where id = new.team_id for update;
+  if exists (select 1 from team_members where team_id = new.team_id and user_id = new.user_id) then
+    raise exception 'already on team %', new.team_id;
+  end if;
+  return new;
+end;
+$jrguard$ language plpgsql;
+
+drop trigger if exists join_requests_guard_trg on join_requests;
+create trigger join_requests_guard_trg
+  before insert on join_requests
+  for each row execute function join_requests_guard();
+
 -- Email ownership is PROVEN now, not asserted. Before this, POST /api/auth
 -- took the address on trust: anyone who typed your @uci.edu got a session for
 -- your account and could rename it. Null means an account that predates
