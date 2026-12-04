@@ -143,6 +143,11 @@ chk(
   'without it, two accepts arriving together can both take the last seat',
 )
 chk(
+  'the join-request trigger is installed',
+  triggers.has('join_requests_guard_trg'),
+  'without it, an invite racing an accept leaves a member invited to their own team',
+)
+chk(
   'the thread-pruning trigger is installed',
   triggers.has('threads_prune_trg'),
   'without it, deleting an account leaves threads and messages nobody can reach',
