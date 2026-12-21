@@ -1,4 +1,10 @@
-# TeamUp — UCI team-drafting app (v1, iOS-ready)
+# TeamUp: developer notes
+
+> These notes began with v1 and parts are historical (v1 ran on seeded,
+> in-memory data; the app now reads everything from Postgres). For current
+> working notes, commands and the reasons behind the code, read
+> [`CLAUDE.md`](../CLAUDE.md). The project overview is the [README](../README.md).
+
 
 A UCI-gated app that matches students into project teams by skill. Browse a
 ranked grid → open a profile → **drag the person onto MyCourt** (a 3D arena
@@ -21,12 +27,9 @@ npm run dev          # UI only — Vite doesn't serve /api, so seeded data
 npm run dev:api      # UI + the real API (vercel dev), needs .env.local
 ```
 
-Sign in with your name and any `@uci.edu` email. **Email verification is
-currently off**: it can't be honest without a server (a client that generates
-and checks its own code verifies nothing), so rather than ship a fake one the
-app takes the address on trust and says so on the screen and in Settings. The
-seam for turning it back on is documented at the top of `api/auth/signin.ts` —
-it adds one step, it doesn't change the flow.
+Sign in with any `@uci.edu` email: the server emails a 6-digit code, and
+accounts can add an authenticator app as a second factor. See "Sign-in is two
+factors" in `CLAUDE.md`.
 
 ## Contributing (fresh clone)
 
@@ -511,8 +514,6 @@ Fixed during hardening:
   and fall back to the neutral card style when an event has no image.
 
 Deferred (known, out of tester scope):
-- Email verification is switched off entirely rather than mocked; the seam is
-  marked at the top of `api/auth/signin.ts`.
 - "Pending draft falls through" flows — candidates can't decline yet, so
   bench-promotion triggers only on open spots (remove/sub-out/resize).
 - Team state (courts, invites, chat) still resets on refresh — those tables
