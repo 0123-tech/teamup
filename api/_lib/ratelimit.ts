@@ -24,6 +24,15 @@ export interface Limit {
 export async function enforce(limits: Limit[]): Promise<void> {
   const db = sql()
 
+  // Record first, then count, so the count includes this attempt. Counting
+  // first and inserting after let a burst of parallel requests all read a
+  // count under the limit before any of them had written a row. This way
+  // every request in a burst sees the others' rows, so at most `max` pass.
+  // A refused attempt still counts toward the window, which is the point.
+  for (const limit of limits) {
+    await db`insert into auth_attempts (key) values (${limit.key})`
+  }
+
   for (const limit of limits) {
     const rows = (await db`
       select count(*)::int as n from auth_attempts
@@ -31,13 +40,9 @@ export async function enforce(limits: Limit[]): Promise<void> {
         and attempted_at > now() - make_interval(secs => ${limit.windowSeconds})
     `) as { n: number }[]
 
-    if ((rows[0]?.n ?? 0) >= limit.max) {
+    if ((rows[0]?.n ?? 0) > limit.max) {
       throw new ApiError(429, 'Too many attempts. Wait a few minutes and try again.')
     }
-  }
-
-  for (const limit of limits) {
-    await db`insert into auth_attempts (key) values (${limit.key})`
   }
 
   // Opportunistic cleanup so the table doesn't grow forever. Roughly 1 in 50

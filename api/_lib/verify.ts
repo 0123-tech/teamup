@@ -67,8 +67,15 @@ export async function issueCode(email: string): Promise<void> {
  * 2FA sign-in needed two emails.
  */
 export async function checkCode(email: string, code: string): Promise<void> {
+  // Count the attempt and read the row in ONE statement. Reading the count and
+  // incrementing it separately let a burst of parallel guesses all read
+  // "0 attempts" and all be checked, so MAX_ATTEMPTS only held for guesses
+  // sent one at a time. The row lock on update serialises them: exactly
+  // MAX_ATTEMPTS requests ever see attempts <= MAX_ATTEMPTS.
   const rows = (await sql()`
-    select code_hash, expires_at, attempts from email_codes where email = ${email}
+    update email_codes set attempts = attempts + 1
+    where email = ${email}
+    returning code_hash, expires_at, attempts
   `) as { code_hash: string; expires_at: string; attempts: number }[]
   const row = rows[0]
 
@@ -77,17 +84,13 @@ export async function checkCode(email: string, code: string): Promise<void> {
     await sql()`delete from email_codes where email = ${email}`
     throw badRequest('That code has expired. Ask for a new one.')
   }
-  if (row.attempts >= MAX_ATTEMPTS) {
+  if (row.attempts > MAX_ATTEMPTS) {
     await sql()`delete from email_codes where email = ${email}`
     throw badRequest('Too many tries on that code. Ask for a new one.')
   }
 
-  // count the attempt BEFORE deciding, so a crash mid-check can only ever
-  // cost the guesser an attempt, never give them a free one
-  await sql()`update email_codes set attempts = attempts + 1 where email = ${email}`
-
   if (row.code_hash !== hash(email, code.replace(/\D/g, ''))) {
-    const left = MAX_ATTEMPTS - row.attempts - 1
+    const left = MAX_ATTEMPTS - row.attempts
     throw badRequest(
       left > 0
         ? `That code isn't right. ${left} ${left === 1 ? 'try' : 'tries'} left.`
